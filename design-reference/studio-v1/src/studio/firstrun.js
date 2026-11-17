@@ -25,8 +25,12 @@
   const SPORTS = Object.keys(A.SPORT_CATALOG).filter((k) => k !== 'other');
   const STEPS = 5;
 
-  // High school classes still to graduate (a school year turns over in the summer).
-  const classYears = () => { const n = new Date(), y = n.getFullYear() + (n.getMonth() >= 6 ? 1 : 0); return [y, y + 1, y + 2, y + 3]; };
+  // Accounts are open to athletes 18 and over for now (the age check comes first), so the classes offered
+  // are the ones an adult can be in: this year's seniors and the two classes that have just graduated.
+  // When younger athletes can join, set ADULTS_ONLY to false to offer the four classes still in school.
+  // (A school year turns over in the summer.)
+  const ADULTS_ONLY = true;
+  const classYears = () => { const n = new Date(), y = n.getFullYear() + (n.getMonth() >= 6 ? 1 : 0); return ADULTS_ONLY ? [y, y - 1, y - 2] : [y, y + 1, y + 2, y + 3]; };
   const COLLEGE_YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Graduate'];
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const HOME = '../homepage-v2/index.html';
@@ -53,7 +57,7 @@
     const PRE = account ? 3 : 0, TOTAL = PRE + STEPS;
     const root = h(`<div class="fr" role="dialog" aria-modal="true" aria-label="Start your page">
       <header class="fr-top">
-        <div class="brand"><img src="assets/brand/athlesite-mark-on-light.svg" alt="Athlesite"><span>Studio</span></div>
+        <div class="brand"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"><span>Studio</span></div>
         <div class="fr-progress" role="progressbar" aria-label="Progress" aria-valuemin="1" aria-valuemax="${TOTAL}"><i></i></div>
         <div class="fr-top-end">
           <button type="button" class="link-btn fr-open">Open a page file</button>
@@ -181,7 +185,7 @@
         const el = h(`<div class="fr-step">${headA('Your account', 'Enter the code we emailed you', `Sent to ${esc(maskEmail(st.email))}. It may take a minute — check spam too.`)}
           <form class="fr-form" novalidate>
             <label class="field"><span class="field-label">Code</span><input name="code" class="fr-code" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" placeholder="Paste or type your code"></label>
-            <label class="fr-check"><input type="checkbox" name="terms"><span>I confirm I’m 18 or older and agree to Athlesite’s Terms and Privacy Policy.</span></label>
+            <label class="fr-check"><input type="checkbox" name="terms"><span>I confirm I’m 18 or older and agree to Athlesite’s <a href="${HOME.replace('index.html', 'terms.html')}" target="_blank" rel="noopener">Terms</a> and <a href="${HOME.replace('index.html', 'privacy.html')}" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
             <div class="fr-actions"><button type="submit" class="btn btn-go" disabled>Verify</button><button type="button" class="fr-skip fr-change">Use a different email</button><button type="button" class="fr-skip fr-resend"></button></div>
             <p class="fr-proto">Prototype: no email is sent, and any code works.</p>
           </form>
@@ -231,7 +235,7 @@
       () => {
         const el = h(`<div class="fr-step">${head(0, 'Where do you play?', 'About a minute. Everything can be changed later.')}
           <div class="fr-choices" role="group" aria-label="Level">
-            <button type="button" class="fr-choice" data-v="hs"><b>High school</b><span>Class year, recruiting</span></button>
+            <button type="button" class="fr-choice" data-v="hs"><b>High school</b><span>${ADULTS_ONLY ? 'Seniors and recent graduates' : 'Class year, recruiting'}</span></button>
             <button type="button" class="fr-choice" data-v="college"><b>College</b><span>Eligibility, NIL, the portal</span></button>
           </div>
           <div class="fr-years" hidden><p class="fr-label"></p><div class="fr-chips"></div></div>
@@ -405,5 +409,106 @@
     return { close };
   }
 
-  S.firstRun = { open };
+  /**
+   * Coming back: the email and its code, nothing else (no age check or terms a second time), then their page.
+   * Prototype: no email is sent, any code works, and the page is the one saved on this device.
+   *   S.firstRun.login({ hasPage, onIn() })
+   */
+  function login({ hasPage = false, onIn } = {}) {
+    let email = '', sentAt = 0, on = '';
+    const root = h(`<div class="fr is-account is-in" role="dialog" aria-modal="true" aria-label="Log in">
+      <header class="fr-top">
+        <div class="brand"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"><span>Studio</span></div>
+        <span class="fr-top-gap"></span>
+        <div class="fr-top-end"><a class="link-btn" href="${HOME}">Back to Athlesite</a></div>
+      </header>
+      <div class="fr-stage"></div>
+    </div>`);
+    const stage = root.querySelector('.fr-stage');
+    const behind = [...document.body.children].filter((el) => !el.inert && !el.matches('script,#studio-live,.toast'));
+    behind.forEach((el) => { el.inert = true; });
+    document.body.append(root);
+    document.body.classList.add('has-fr');
+    const close = () => {
+      behind.forEach((el) => { el.inert = false; });
+      root.classList.remove('is-in'); root.classList.add('is-out');
+      document.body.classList.remove('has-fr');
+      document.documentElement.classList.remove('fr-boot');
+      setTimeout(() => root.remove(), reduced() ? 0 : 420);
+    };
+    const head = (q, sub) => `<span class="fr-back fr-back-ghost" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</span>
+      <p class="fr-eyebrow">Welcome back</p>
+      <h1 class="fr-q" tabindex="-1">${q}</h1>${sub ? `<p class="fr-sub">${sub}</p>` : ''}`;
+    const show = (name, el, focus) => {
+      on = name;
+      stage.replaceChildren(el);
+      if (!reduced()) el.animate([{ opacity: 0, transform: 'translateX(28px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' });
+      (focus || el.querySelector('.fr-q')).focus({ preventScroll: true });
+    };
+    function askEmail() {
+      const el = h(`<div class="fr-step">${head('What’s your email?', 'We’ll email you a code to get back into your page.')}
+        <form class="fr-form" novalidate>
+          <label class="field"><span class="field-label">Email</span><input name="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" autocapitalize="none" placeholder="you@example.com" value="${esc(email)}"></label>
+          <p class="fr-error" role="alert" hidden></p>
+          <div class="fr-actions"><button type="submit" class="btn btn-go" disabled>Send code</button><a class="fr-skip" href="?start=1">New here? Create your Athlesite</a></div>
+        </form>
+      </div>`);
+      const f = el.querySelector('form'), btn = f.querySelector('.btn-go'), err = f.querySelector('.fr-error');
+      const sync = () => { email = f.email.value; btn.disabled = !email.trim(); err.hidden = true; };
+      f.addEventListener('input', sync);
+      sync();
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) { err.textContent = 'Enter your email address, like you@example.com.'; err.hidden = false; f.email.focus(); return; }
+        btn.disabled = true; btn.textContent = 'Sending…';
+        setTimeout(() => { sentAt = Date.now(); askCode(); }, 500);
+      });
+      show('email', el, f.email);
+    }
+    function askCode() {
+      const el = h(`<div class="fr-step">${head('Enter the code we emailed you', `Sent to ${esc(maskEmail(email))}. It may take a minute — check spam too.`)}
+        <form class="fr-form" novalidate>
+          <label class="field"><span class="field-label">Code</span><input name="code" class="fr-code" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" placeholder="Paste or type your code"></label>
+          <div class="fr-actions"><button type="submit" class="btn btn-go" disabled>Log in</button><button type="button" class="fr-skip fr-change">Use a different email</button><button type="button" class="fr-skip fr-resend"></button></div>
+          <p class="fr-proto">Prototype: no email is sent, and any code works.</p>
+        </form>
+      </div>`);
+      const f = el.querySelector('form'), btn = f.querySelector('.btn-go'), resend = f.querySelector('.fr-resend');
+      f.addEventListener('input', () => { btn.disabled = !f.code.value.trim(); });
+      const tick = () => {
+        if (on !== 'code' || !resend.isConnected) return;
+        const left = Math.ceil(30 - (Date.now() - sentAt) / 1000);
+        resend.disabled = left > 0;
+        resend.textContent = left > 0 ? `Resend in ${left}s` : 'Resend code';
+        if (left > 0) setTimeout(tick, 1000);
+      };
+      resend.addEventListener('click', () => { sentAt = Date.now(); tick(); });
+      f.querySelector('.fr-change').addEventListener('click', askEmail);
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (btn.disabled) return;
+        btn.disabled = true; btn.textContent = 'Checking…';
+        setTimeout(() => {
+          S.session = { email: email.trim() };
+          if (hasPage) { close(); if (onIn) onIn(); } else noPage();
+        }, 500);
+      });
+      show('code', el, f.code);
+      tick();
+    }
+    // The prototype keeps a page on the device it was made on, so a different device has nothing to open.
+    function noPage() {
+      const el = h(`<div class="fr-step"><span class="fr-back fr-back-ghost" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</span>
+        <h1 class="fr-q" tabindex="-1">There’s no page on this device yet.</h1>
+        <p class="fr-sub">Start one now. It takes about a minute.</p>
+        <div class="fr-actions"><a class="btn btn-go" href="?start=1">Create your Athlesite</a><a class="fr-skip" href="${HOME}">Back to Athlesite</a></div>
+        <p class="fr-proto">Prototype: pages are saved on the device they were made on.</p>
+      </div>`);
+      show('none', el);
+    }
+    askEmail();
+    return { close };
+  }
+
+  S.firstRun = { open, login };
 })();

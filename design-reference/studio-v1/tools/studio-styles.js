@@ -1,5 +1,5 @@
 // Steps for drive.js on studio.html: the live Studio has no test dropdown (only ?dev=1); Design shows the 15
-// homepage examples as "Styles from real pages"; using one puts its whole design on the page and keeps the
+// homepage examples as "Styles from the examples"; using one puts its whole design on the page and keeps the
 // athlete's own words; one undo brings their design back. Run at 1440x900 and 390x844. Must print PROBLEMS none.
 module.exports = async (t) => {
   const P = [];

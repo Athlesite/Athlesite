@@ -86,7 +86,10 @@
 
     function showSetup() {
       const p = get(), d = p.data;
-      const suggestion = d.slug || slugify(`${d.firstName} ${d.lastName}`);
+      // The suggestion is the name run together (jordanbell): the style the homepage and every example use.
+      // The hyphenated form (jordan-bell) is the fallback when that one can't be had.
+      const joined = slugify(`${d.firstName}${d.lastName}`.replace(/[\s-]+/g, '')), hyphened = slugify(`${d.firstName} ${d.lastName}`);
+      const suggestion = d.slug || (check(joined).ok ? joined : check(hyphened).ok ? hyphened : joined || hyphened);
       const { shown, hidden } = whatShows(p);
       dlg.innerHTML = `<div class="pub-card">
         <div class="pub-head"><h2 id="pub-title">Publish your page</h2>${closeBtn}</div>

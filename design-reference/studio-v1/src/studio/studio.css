@@ -27,7 +27,7 @@ svg.solid{fill:currentColor;stroke:none}
 /* — Top bar — */
 .bar{display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--paper);border-bottom:1px solid var(--line);min-width:0}
 .brand{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.01em}
-.brand img{width:24px;height:24px}
+.brand img{width:auto;height:24px}
 .bar-mid{flex:1;display:flex;justify-content:center;align-items:center;gap:10px;min-width:0}
 .bar-end{display:flex;align-items:center;gap:6px}
 .save-state{margin:0 6px;font:500 11px/1 "Geist Mono",monospace;letter-spacing:.04em;color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
@@ -125,8 +125,11 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 .grip svg{width:16px;height:16px}
 .grip-fixed::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--line)}
 .sec-open{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:9px 6px;text-align:left;min-width:0;border-radius:8px}
-.sec-name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.sec-name em{font-style:normal;color:var(--muted);font-weight:400;margin-left:6px}
+/* The section's name and its Private tag always show; a long title between them is what gets the "…".
+   (As one clipped line, a long title pushed the Private tag out of sight.) */
+.sec-name{display:flex;align-items:baseline;font-weight:500;white-space:nowrap;overflow:hidden;max-width:100%}
+.sec-name em{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;color:var(--muted);font-weight:400;margin-left:6px}
+.sec-name .sec-lock{flex:none}
 .sec-status{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .sec-row.is-empty{background:transparent;border-style:dashed}
 .sec-row.is-empty .sec-status{font-style:italic}
@@ -206,6 +209,10 @@ body:not(.is-ready) .pv-viewport{opacity:0}
   .save-state{font-size:0;gap:0}
   #play span{display:none}
 }
+
+/* A label's short form ("Visitor", "Publish" + dot) shows on phones only. This must stay above the phone
+   rules: placed after them it hid the short form there too, leaving an empty button. */
+.seg-short{display:none}
 
 /* — Phones: the page fills the screen, the tools are a bottom sheet — */
 @media (max-width:799px){
@@ -349,6 +356,15 @@ body.has-fr{overflow:hidden}
 .fr-progress{flex:1;max-width:320px;height:3px;margin:0 auto;border-radius:99px;background:var(--line);overflow:hidden}
 .fr-progress i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .55s var(--spring)}
 .fr-top-end{display:flex;align-items:center;gap:14px}
+.fr-top-gap{flex:1} /* the log-in screens have no progress bar: this holds its place so the link stays on the right */
+a.btn{text-decoration:none}
+/* Desktop: the progress bar keeps the middle of the bar on every screen. Sharing the space left over, it
+   slid sideways when "Open a page file" appeared after the account screens. */
+@media (min-width:800px){
+  .fr-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px) minmax(0,1fr)}
+  .fr-top-end{justify-self:end}
+  .fr-progress{width:100%;margin:0}
+}
 .fr-stage{overflow:auto;padding:clamp(28px,9vh,96px) 20px 56px;overscroll-behavior:contain}
 .fr-step{max-width:600px;margin:0 auto}
 .fr-back{display:inline-flex;align-items:center;gap:4px;margin:0 0 18px -6px;padding:6px 10px 6px 4px;border-radius:8px;color:var(--muted);font-weight:500;transition:color .2s,background .2s}
@@ -433,6 +449,9 @@ body.has-fr{overflow:hidden}
 .menu-wrap{position:relative}
 .file-btn-menu svg{width:16px;height:16px}
 .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:232px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:0 1px 2px rgba(0,0,0,.06),0 18px 40px -18px rgba(0,0,0,.3);transform-origin:top right;animation:menu-in .18s var(--ease)}
+/* Phones: the File menu hangs from the left edge of the screen. Hung from the button's right edge it ran off
+   the left of a 360px phone. (Kept after the rule above, which would otherwise win.) */
+@media (max-width:799px){.menu{position:fixed;top:calc(var(--bar-h) + 4px);left:10px;right:auto;transform-origin:top left}}
 @keyframes menu-in{from{opacity:0;transform:translateY(-4px) scale(.97)}}
 .menu [role=menuitem]{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:9px 10px;border-radius:8px;text-align:left;font-weight:500}
 .menu [role=menuitem]:hover,.menu [role=menuitem]:focus-visible{outline:0;background:var(--bg)}
@@ -502,15 +521,17 @@ body.has-fr{overflow:hidden}
 
 /* — Account screens before the setup (firstrun.js): date of birth, email, code + terms — */
 .fr-form .field select{padding:12px 34px 12px 14px;border-radius:11px;font-size:16px}
-.fr-dob>.field{flex:1 1 120px}
-.fr-dob>.field:first-child{flex:2 1 180px}
+/* Month, day and year stay on one line on a phone (wider minimums dropped Year onto a line of its own). */
+.fr-dob>.field{flex:1 1 72px}
+.fr-dob>.field:first-child{flex:2 1 140px}
 .fr-dob>.field.is-short{max-width:none}
 .fr-error{margin:0;font-size:14px;line-height:1.45;color:var(--danger)}
 .fr-form .field:has(.fr-code){max-width:360px}
 .fr-code{font-family:"Geist Mono",ui-monospace,monospace!important;letter-spacing:.2em}
 .fr-code::placeholder{font-family:Geist,system-ui,sans-serif;letter-spacing:0}
-.seg-short{display:none}
 .fr-check{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:4px 0;font-size:15px;line-height:1.45;cursor:pointer}
+.fr-check a{color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#B9B3A8}
+@media (hover:hover) and (pointer:fine){.fr-check a:hover{text-decoration-color:currentColor}}
 .fr-check input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--ink);cursor:pointer}
 .fr-proto{margin:0;font:500 11px/1.4 "Geist Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .fr-skip:disabled{opacity:.55;text-decoration:none;cursor:default}
@@ -518,8 +539,12 @@ body.has-fr{overflow:hidden}
 .fr.is-blocked .fr-progress{visibility:hidden}
 
 /* — Publish (publish.js): the button in the bar, and its dialog — */
-.btn-publish{min-height:34px;padding:0 16px;border-radius:999px;border-color:var(--ink);background:var(--ink);color:#fff;font-weight:600}
-@media (hover:hover) and (pointer:fine){.btn-publish:hover{border-color:#26262c;background:#26262c}}
+/* Publish is the Studio's one blue button: the homepage's blue, so "Create your Athlesite" there and Publish
+   here read as the same product's main action. Everything else stays ink. */
+.btn-publish{min-height:34px;padding:0 16px;border-radius:999px;border-color:var(--blue);background:var(--blue);color:#fff;font-weight:600}
+@media (hover:hover) and (pointer:fine){.btn-publish:hover{border-color:#1D4ED8;background:#1D4ED8}}
+.btn-go.pub-go{border-color:var(--blue);background:var(--blue)}
+@media (hover:hover) and (pointer:fine){.btn-go.pub-go:hover{border-color:#1D4ED8;background:#1D4ED8}}
 .btn-publish.is-live{border-color:var(--line);background:var(--paper);color:var(--ink);font-weight:500}
 @media (hover:hover) and (pointer:fine){.btn-publish.is-live:hover{border-color:#B9B3A8;background:var(--paper)}}
 .btn-publish i{width:7px;height:7px;border-radius:50%;background:#3A9A5B}
@@ -528,7 +553,7 @@ body.has-fr{overflow:hidden}
 .pub::backdrop{background:rgba(17,17,20,.38)}
 .pub[open]{animation:pub-in .22s cubic-bezier(.23,1,.32,1)}
 @keyframes pub-in{from{opacity:0;transform:translateY(8px) scale(.98)}}
-.pub-card{display:grid;gap:10px;padding:24px 24px 20px}
+.pub-card{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:24px 24px 20px} /* the column may shrink: the link field's own width pushed the whole sheet 3px off a 360px phone */
 .pub-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pub-head h2{margin:0;font:600 22px/1.2 Geist,system-ui,sans-serif;letter-spacing:-.02em}
 .pub-sub{margin:0 0 6px;color:var(--muted);font-size:15px;line-height:1.5}
@@ -537,7 +562,7 @@ body.has-fr{overflow:hidden}
 .pub-link:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.14)}
 .pub-link span{padding-left:14px;color:var(--muted);font:500 15px Geist,system-ui,sans-serif;white-space:nowrap}
 .pub-link input{flex:1;min-width:0;padding:12px 14px 12px 1px;border:0;background:none;font:500 16px Geist,system-ui,sans-serif;color:var(--ink);outline:0}
-.pub-check{margin:0;min-height:1.45em;font-size:13.5px;line-height:1.45;color:var(--danger)}
+.pub-check{margin:0;min-height:1.45em;font-size:13.5px;line-height:1.45;color:var(--danger);overflow-wrap:anywhere} /* a 30-letter link name wraps instead of running off the sheet */
 .pub-check.is-ok{color:#1F6B37}
 .pub-h{margin:10px 0 0;font-size:13px;font-weight:600}
 .pub-list{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
@@ -561,6 +586,8 @@ body.has-fr{overflow:hidden}
 @keyframes pub-up{from{transform:translateY(100%)}}
 @media (prefers-reduced-motion:reduce){.pub[open]{animation:none}}
 /* Sections a published page can't show yet (public-view.js PRIVATE_SECTIONS). */
+.private-note{margin:0 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#fff;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.private-note .sec-lock{margin:0 8px 0 0}
 .sec-lock{display:inline-block;margin-left:8px;padding:2px 7px;border:1px solid var(--line);border-radius:99px;font:500 11px/1.3 Geist,system-ui,sans-serif;color:var(--muted);vertical-align:1px}
 
 /* A visit that opens in the setup: nothing but the setup is drawn until it's up (studio.html sets fr-boot). */

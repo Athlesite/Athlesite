@@ -436,11 +436,11 @@
     function buildDesign() {
       const el = h('<div></div>');
 
-      // Styles from real pages: liked one on the homepage's wheel? Put its whole design on your page.
+      // Styles from the examples (fictional athletes, labelled as examples on the homepage): liked one on the homepage's wheel? Put its whole design on your page.
       const EX = A.EXAMPLES || {}, exKeys = [...EX_ORDER.filter((k) => EX[k]), ...Object.keys(EX).filter((k) => !EX_ORDER.includes(k))];
       let bStyles = null;
       if (exKeys.length && A.renderCard) {
-        bStyles = block('Styles from real pages', 'Like one? Use its whole design on your page. Your words and photos stay.');
+        bStyles = block('Styles from the examples', 'Like one? Use its whole design on your page. Your words and photos stay.');
         const strip = h('<div class="style-strip"></div>');
         exKeys.forEach((k) => {
           const ex = A.normalizeProfile(structuredClone(EX[k])), c = A.cardContext(ex);
@@ -522,7 +522,7 @@
       b3.querySelector('.block-body').append(fonts.el);
 
       // Photo treatment
-      const photo = Seg({ label: 'Photo treatment', onPick: (v) => store.commit((p) => { p.design.photo = v; }, { kind: 'design', key: 'photo' }) });
+      const photo = Seg({ label: 'Photo treatment', wrap: true, onPick: (v) => store.commit((p) => { p.design.photo = v; }, { kind: 'design', key: 'photo' }) });
       const b4 = block('Photo', 'How your photos are colored across the page.');
       b4.querySelector('.block-body').append(photo.el);
 
@@ -576,6 +576,8 @@
       const screen = { el, kicker: SECTION_NAMES[key], title: SECTION_NAMES[key], retitle: true };
       const parts = [];
 
+      // A section no published page shows yet says so at the top of its screen, not only on the list.
+      if ((A.PRIVATE_SECTIONS || []).includes(key)) parts.push(h('<p class="private-note"><span class="sec-lock">Private</span>Published pages don’t show this section yet. Build it now; only you see it for the time being.</p>'));
       // Content first (step 2): the section's own fields, from editors.js.
       if (S.editors && S.editors[key]) S.editors[key]().forEach((part) => parts.push(part.el ? Object.assign(part.el, { _part: part }) : part));
       if (key === 'cover') {

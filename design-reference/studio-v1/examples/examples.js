@@ -410,7 +410,7 @@
    "city": "Seattle",
    "state": "WA",
    "heightIn": 69,
-   "tagline": "Count the strokes. Trust the walls.",
+   "tagline": "In the water at 5 a.m. since I was eleven.",
    "bio": "Middle-distance freestyle and the 400 IM. I like the races long enough to need a plan and short enough that the plan has to work.\n\nI’ve been in the water at 5 a.m. since I was eleven. It’s still my favorite part of the day.",
    "highlightLinks": [
     {
@@ -1052,7 +1052,7 @@
    "state": "MN",
    "heightIn": 72,
    "weightLb": 190,
-   "tagline": "Win the draw. Win the shift.",
+   "tagline": "I’d rather take the faceoff than watch it.",
    "bio": "Two-way center. I take the big draws, kill penalties, and still find the net. Before college I played two years of junior hockey, eight hours from home, and it taught me how to be a pro before anyone was paying me like one.\n\nOff the ice I’m an engineering major and the guy who fixes everyone’s skate blades.",
    "highlightLinks": [
     {
@@ -1157,7 +1157,7 @@
    "weightLb": 152,
    "gpa": "3.4",
    "intendedMajor": "Criminal justice",
-   "tagline": "Hand fight. Head position. Finish.",
+   "tagline": "Six minutes is a long time if you’re ready for it.",
    "bio": "I started wrestling because I was the smallest kid in my class and tired of it. I kept wrestling because it’s the only sport where everything is on you.\n\nI’m a top-position wrestler: I like to ride, and I like the third period, when everybody else is tired.",
    "highlightLinks": [
     {
@@ -1287,7 +1287,7 @@
    "heightIn": 66,
    "gpa": "3.9",
    "intendedMajor": "Kinesiology",
-   "tagline": "The player. The teammate. The person.",
+   "tagline": "I’ll run all day if it means we keep the ball.",
    "bio": "I started playing at four because my sister did, and I kept playing because the field was the one place I never had to think about anything else.\n\nI’m a box-to-box midfielder. I like the ugly parts of the game: winning the second ball, the run nobody tracks, the pass before the assist. Off the field I coach a U8 team on Saturdays, and I’m pretty sure they teach me more than I teach them.\n\nI want to play in college somewhere that takes both the game and the classroom seriously.",
    "heroPhotoUrl": "assets/img/maya-rodriguez.webp",
    "heroPhotoAlt": "Maya Rodriguez standing on a soccer field in a green kit",
@@ -1557,7 +1557,7 @@
    "city": "San Diego",
    "state": "CA",
    "heightIn": 73,
-   "tagline": "Six rotations. One mindset.",
+   "tagline": "I want the ball at 24–24.",
    "bio": "I grew up in a family of swimmers and found volleyball by accident in seventh grade, when a coach asked the tall new girl if she wanted to try. I never left the gym.\n\nI play all six rotations. I care about the dig as much as the kill, and I’m the one talking to the setter between every point. Senior year, one more run.",
    "highlightLinks": [
     {

@@ -13,8 +13,8 @@ module.exports = async (t) => {
   const W = await t.ev(`return innerWidth`), H = await t.ev(`return innerHeight`);
   const tag = W < 640 ? 'phone' : 'desk';
   // The card nearest the middle of the screen (its name), and how many cards are hidden (one is "in" the phone).
-  const middle = () => t.ev(`const cs=[...document.querySelectorAll('#carousel .card')];return cs.map(e=>({e,r:e.getBoundingClientRect()})).sort((a,b)=>Math.abs(a.r.left+a.r.width/2-innerWidth/2)-Math.abs(b.r.left+b.r.width/2-innerWidth/2))[0].e.getAttribute('aria-label').split(',')[0]`);
-  const hidden = () => t.ev(`return [...document.querySelectorAll('#carousel .card')].filter(e=>e.style.visibility==='hidden').map(e=>e.getAttribute('aria-label').split(',')[0])`);
+  const middle = () => t.ev(`const cs=[...document.querySelectorAll('#carousel .card')];return cs.map(e=>({e,r:e.getBoundingClientRect()})).sort((a,b)=>Math.abs(a.r.left+a.r.width/2-innerWidth/2)-Math.abs(b.r.left+b.r.width/2-innerWidth/2))[0].e.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]`);
+  const hidden = () => t.ev(`return [...document.querySelectorAll('#carousel .card')].filter(e=>e.style.visibility==='hidden').map(e=>e.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0])`);
   const modal = () => t.ev(`const m=document.getElementById('modal'),f=document.getElementById('mFrame');return {open:m.classList.contains('is-open'),title:document.getElementById('modalTitle').textContent,style:document.getElementById('modalStyle').textContent,items:[...document.querySelectorAll('#modalList li')].map(l=>l.textContent),src:f.getAttribute('src'),screen:+getComputedStyle(document.getElementById('mScreen')).opacity,start:document.getElementById('modalStart').getAttribute('href'),full:document.getElementById('modalFull').getAttribute('href'),fullTarget:document.getElementById('modalFull').target,note:document.getElementById('modalNote').textContent,mainInert:document.querySelector('main').inert,navInert:document.getElementById('nav').inert,focus:document.activeElement&&(document.activeElement.id||document.activeElement.className)}`);
   // Frame times: rAF intervals for ms milliseconds; a frame over 20ms missed a 60fps beat.
   const frames = (ms) => t.ev(`return await new Promise(r=>{const out=[];let last=performance.now();const t0=last;const f=n=>{out.push(n-last);last=n;if(n-t0<${ms})requestAnimationFrame(f);else r({n:out.length,missed:out.filter(x=>x>20).length,worst:Math.round(Math.max(...out))})};requestAnimationFrame(f)})`);
@@ -33,8 +33,8 @@ module.exports = async (t) => {
         tag:(e.querySelector('.card-tag')||{}).textContent||'',fits:!n||widest<=n.clientWidth+1,
         imgs:[...e.querySelectorAll('img')].map(i=>({ok:i.naturalWidth>0,src:i.getAttribute('src')})),w:e.offsetWidth,h:e.offsetHeight}})`);
   expect('15 cards, one per example', info.length === 15, info.length);
-  expect('cards in the planned order (Jordan in the middle, looks alternate)', info.map((c) => c.label.split(',')[0]).join('|') === ORDER.join('|'), info.map((c) => c.label.split(',')[0]));
-  expect('every card shows its athlete\'s name', info.every((c) => c.name && c.label.toLowerCase().startsWith(c.name.toLowerCase().replace(/ /g, ' '))), info.filter((c) => !c.name).map((c) => c.label));
+  expect('cards in the planned order (Jordan in the middle, looks alternate)', info.map((c) => c.label.replace(/^Example page: /, '').split(',')[0]).join('|') === ORDER.join('|'), info.map((c) => c.label.replace(/^Example page: /, '').split(',')[0]));
+  expect('every card shows its athlete\'s name', info.every((c) => c.name && c.label.replace(/^Example page: /, '').toLowerCase().startsWith(c.name.toLowerCase().replace(/ /g, ' '))), info.filter((c) => !c.name).map((c) => c.label));
   expect('every name fits its card', info.every((c) => c.fits), info.filter((c) => !c.fits).map((c) => c.name));
   expect('neighbouring cards are different looks (round the loop too)', info.every((c, i) => c.look !== info[(i + 1) % info.length].look), info.map((c) => c.look));
   expect('every style label reads "<Look> · <Sport>"', info.every((c) => /^\w+ · .+/.test(c.tag)), info.map((c) => c.tag));
@@ -55,7 +55,7 @@ module.exports = async (t) => {
   await t.ev(`window.scrollTo(0, document.getElementById('styles').offsetTop); return 1`);
   await t.sleep(300);
   // Wait for a resting moment: click the card right in the middle.
-  const mid = await t.ev(`const cs=[...document.querySelectorAll('#carousel .card')].map(e=>({e,r:e.getBoundingClientRect()})).sort((a,b)=>Math.abs(a.r.left+a.r.width/2-innerWidth/2)-Math.abs(b.r.left+b.r.width/2-innerWidth/2));const r=cs[0].r;return {x:r.left+r.width/2,y:r.top+r.height/2,name:cs[0].e.getAttribute('aria-label').split(',')[0]}`);
+  const mid = await t.ev(`const cs=[...document.querySelectorAll('#carousel .card')].map(e=>({e,r:e.getBoundingClientRect()})).sort((a,b)=>Math.abs(a.r.left+a.r.width/2-innerWidth/2)-Math.abs(b.r.left+b.r.width/2-innerWidth/2));const r=cs[0].r;return {x:r.left+r.width/2,y:r.top+r.height/2,name:cs[0].e.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]}`);
   await startFrames();
   await t.click(mid.x, mid.y);
   await t.sleep(260); await t.shot(`s2-${tag}-2-opening`);
@@ -111,10 +111,10 @@ module.exports = async (t) => {
   m = await modal();
   expect('Escape closes', !m.open, m);
   expect('closed: page unloaded, homepage usable again, no card hidden', m.src === 'about:blank' && !m.mainInert && (await hidden()).length === 0, m);
-  expect('closed: focus on the card in the middle', (await t.ev(`return (document.activeElement.getAttribute('aria-label')||'').split(',')[0]`)) === four && (await middle()) === four, await t.ev(`return document.activeElement.getAttribute('aria-label')`));
+  expect('closed: focus on the card in the middle', (await t.ev(`return (document.activeElement.getAttribute('aria-label')||'').replace(/^Example page: /, '').split(',')[0]`)) === four && (await middle()) === four, await t.ev(`return document.activeElement.getAttribute('aria-label')`));
 
   // 7 · Open a card from the side: it glides to the middle while open
-  const side = await t.ev(`const cs=[...document.querySelectorAll('#carousel .card')].map(e=>({e,r:e.getBoundingClientRect()})).filter(o=>o.r.left>innerWidth/2+20&&o.r.right<innerWidth+40).sort((a,b)=>a.r.left-b.r.left);const o=cs[0];return o?{x:Math.min(innerWidth-8,o.r.left+o.r.width/2),y:o.r.top+o.r.height/2,name:o.e.getAttribute('aria-label').split(',')[0]}:null`);
+  const side = await t.ev(`const cs=[...document.querySelectorAll('#carousel .card')].map(e=>({e,r:e.getBoundingClientRect()})).filter(o=>o.r.left>innerWidth/2+20&&o.r.right<innerWidth+40).sort((a,b)=>a.r.left-b.r.left);const o=cs[0];return o?{x:Math.min(innerWidth-8,o.r.left+o.r.width/2),y:o.r.top+o.r.height/2,name:o.e.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]}:null`);
   if (side) {
     await t.click(side.x, side.y); await t.sleep(2200);
     m = await modal();
@@ -139,18 +139,18 @@ module.exports = async (t) => {
   expect('the carousel is one Tab stop', stops === 1, stops);
   await t.ev(`const h=document.querySelector('#styles .sec-head h2');h.setAttribute('tabindex','-1');h.focus();return 1`);
   let first = null;
-  for (let i = 0; i < 6 && !first; i++) { await t.key('Tab'); await t.sleep(120); first = await t.ev(`const a=document.activeElement;return a.classList.contains('card')?a.getAttribute('aria-label').split(',')[0]:null`); }
+  for (let i = 0; i < 6 && !first; i++) { await t.key('Tab'); await t.sleep(120); first = await t.ev(`const a=document.activeElement;return a.classList.contains('card')?a.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]:null`); }
   expect('Tab reaches a card', !!first, first);
   if (first) {
     await t.key('ArrowRight'); await t.sleep(1400);
     const nextKb = ORDER[(ORDER.indexOf(first) + 1) % 15];
-    const focused = await t.ev(`return document.activeElement.getAttribute('aria-label').split(',')[0]`);
+    const focused = await t.ev(`return document.activeElement.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]`);
     expect('→ moves focus to the next card and brings it to the middle', focused === nextKb && (await middle()) === nextKb, [focused, await middle(), nextKb]);
     await t.sleep(4200);
     expect('while a card has keyboard focus the carousel holds still', (await middle()) === nextKb, await middle());
     await t.key('ArrowLeft'); await t.sleep(200); await t.key('ArrowLeft'); await t.sleep(1500);
     const back2 = ORDER[(ORDER.indexOf(nextKb) + 13) % 15];
-    expect('← ← moves back two (wrapping)', (await t.ev(`return document.activeElement.getAttribute('aria-label').split(',')[0]`)) === back2 && (await middle()) === back2, [await middle(), back2]);
+    expect('← ← moves back two (wrapping)', (await t.ev(`return document.activeElement.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]`)) === back2 && (await middle()) === back2, [await middle(), back2]);
   }
   await t.ev(`document.activeElement.blur(); return 1`);
 
@@ -170,7 +170,7 @@ module.exports = async (t) => {
   // 10 · "Start with this style" lands in the Studio's setup with that design
   await t.ev(`location.reload(); return 1`); await t.sleep(2500);
   await t.ev(`document.getElementById('styles').scrollIntoView({block:'start'}); return 1`); await t.sleep(2600);
-  const c0 = await t.ev(`const cs=[...document.querySelectorAll('#carousel .card')].map(e=>({e,r:e.getBoundingClientRect()})).sort((a,b)=>Math.abs(a.r.left+a.r.width/2-innerWidth/2)-Math.abs(b.r.left+b.r.width/2-innerWidth/2));const r=cs[0].r;return {x:r.left+r.width/2,y:r.top+r.height/2,name:cs[0].e.getAttribute('aria-label').split(',')[0]}`);
+  const c0 = await t.ev(`const cs=[...document.querySelectorAll('#carousel .card')].map(e=>({e,r:e.getBoundingClientRect()})).sort((a,b)=>Math.abs(a.r.left+a.r.width/2-innerWidth/2)-Math.abs(b.r.left+b.r.width/2-innerWidth/2));const r=cs[0].r;return {x:r.left+r.width/2,y:r.top+r.height/2,name:cs[0].e.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]}`);
   await t.click(c0.x, c0.y); await t.sleep(1500);
   await t.clickSel('#modalStart'); await t.sleep(3200);
   const studio = await t.ev(`return {path:location.pathname.split('/').slice(-2).join('/'),q:location.search,fr:!!document.querySelector('.fr.is-in')}`);

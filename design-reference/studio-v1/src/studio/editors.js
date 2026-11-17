@@ -14,9 +14,13 @@
   const T = (o) => F.Text(o), Sel = (o) => F.Select(o);
 
   // — Layout helpers —
-  /** A titled block of controls. */
-  function group(title, hint, controls) {
-    const el = h(`<section class="block"><header><h3>${esc(title)}</h3>${hint ? `<p>${esc(hint)}</p>` : ''}</header><div class="block-body"></div></section>`);
+  // What a published page can't show yet (public-view.js: the product's public fields). The editor says so
+  // where the athlete types it, not only at Publish, so nobody adds a coach's email expecting it to be seen.
+  const isPrivate = (field) => !!A.PUBLIC_FIELDS && !A.PUBLIC_FIELDS.includes(field);
+  const PRIVATE_TAG = '<span class="sec-lock" title="Only you can see this for now. It isn’t on published pages yet.">Private</span>';
+  /** A titled block of controls. lock: everything in it is private for now. */
+  function group(title, hint, controls, lock) {
+    const el = h(`<section class="block"><header><h3>${esc(title)}${lock ? PRIVATE_TAG : ''}</h3>${hint ? `<p>${esc(hint)}</p>` : ''}</header><div class="block-body"></div></section>`);
     const body = el.querySelector('.block-body');
     controls.forEach((c) => body.appendChild(c.el));
     return { el, sync: (p, ch) => controls.forEach((c) => c.sync && c.sync(p, ch)) };
@@ -283,6 +287,7 @@
           T({ label: 'Position', path: 'data.position', max: 40, placeholder: 'Pick one or type your own', suggest: (p) => sportOf(p).positions.map((x) => x.label) }),
           when((p) => sportOf(p).number !== false, T({ label: 'Number', path: 'data.jerseyNumber', field: 'number', short: true, max: 3, inputmode: 'numeric', spell: false })),
         ]),
+        when((p) => isPrivate('jerseyNumber') && sportOf(p).number !== false, note('Your number is private for now. Published pages don’t show it yet.')),
       ]),
       group('Where you play', '', [
         choice({ label: 'Level', path: 'data.level', options: [{ id: 'hs', label: 'High school' }, { id: 'college', label: 'College' }] }),
@@ -293,10 +298,12 @@
           Sel({ label: 'Eligibility left', path: 'data.eligibility', options: opts('eligibility') }),
         ])),
         when((p) => p.data.level === 'college', toggle({ label: 'Redshirt', path: 'data.redshirt' })),
+        when((p) => isPrivate('schoolOrTeam') && p.data.level !== 'college', note('Your class year shows on your published page. Your school is private for now.')),
+        when((p) => isPrivate('schoolOrTeam') && p.data.level === 'college', note('Private for now. Published pages don’t show your school, year or eligibility yet.')),
       ]),
       group('Under your name', '', [
         T({ label: 'Headline', path: 'data.tagline', field: 'tagline', max: 90, placeholder: 'Driven by the chase. Focused on what’s next.', note: (p, v) => `${v.length} of 90 characters` }),
-      ]),
+      ], isPrivate('tagline')),
     ];
   }
 
@@ -531,10 +538,10 @@
         when((p) => p.data.level === 'college' && (!A.DRAFT_SPORTS || A.DRAFT_SPORTS.has(p.data.sport)), toggle({ label: 'Draft eligible', path: 'data.draftEligible' })),
         when((p) => p.data.level === 'college', row([Sel({ label: 'Division', path: 'data.division', options: divisionOpts }), T({ label: 'Conference', path: 'data.conference', max: 40, placeholder: 'Big Ten' })])),
         note('“Not open” never shows; only good news does.'),
-      ]),
-      group('Contact', 'The Contact buttons on your page use this.', [
-        T({ label: 'How coaches reach you', path: 'data.recruitingContact', field: 'contact', max: 120, spell: false, placeholder: 'Email, or a link like your recruiting form', note: (p, v) => (!v.trim() ? 'Empty: your page has no Contact button.' : A.links.isEmail(v) ? 'Coaches get an email with your name in the subject.' : linkNote(v, 'site')) }),
-      ]),
+      ], isPrivate('recruitingStatus')),
+      group('Contact', isPrivate('recruitingContact') ? 'Published pages don’t show contact details yet. Yours is saved here for when they can.' : 'The Contact buttons on your page use this.', [
+        T({ label: 'How coaches reach you', path: 'data.recruitingContact', field: 'contact', max: 120, spell: false, placeholder: 'Email, or a link like your recruiting form', note: (p, v) => (!v.trim() ? (isPrivate('recruitingContact') ? '' : 'Empty: your page has no Contact button.') : A.links.isEmail(v) ? (isPrivate('recruitingContact') ? 'Saved. Only you can see it for now.' : 'Coaches get an email with your name in the subject.') : linkNote(v, 'site')) }),
+      ], isPrivate('recruitingContact')),
       group('About you', '', [
         row([T({ label: 'Hometown', path: 'data.city', max: 40, placeholder: 'Columbus' }), T({ label: 'State', path: 'data.state', max: 20, short: true, placeholder: 'OH' })]),
         row([
@@ -544,13 +551,14 @@
         ]),
         row([T({ label: 'GPA', path: 'data.gpa', short: true, max: 5, inputmode: 'decimal', spell: false, placeholder: '3.8' }), T({ label: 'Intended major', path: 'data.intendedMajor', max: 40, placeholder: 'Kinesiology' })]),
         sportBox,
+        when(() => isPrivate('gpa'), note('Hometown, height and weight show on your published page. GPA, major and the rest here are private for now.')),
       ]),
-      group('Find me on', 'Your recruiting and results profiles. The name shown always comes from the link itself, so it can’t be faked.', [quick, profileList]),
+      group('Find me on', 'Your recruiting and results profiles. The name shown always comes from the link itself, so it can’t be faked.', [quick, profileList], isPrivate('profileLinks')),
       group('Social', 'Just your handle, without the @.', [
         row([T({ label: 'Instagram', path: 'data.social.instagram', max: 40, spell: false }), T({ label: 'X', path: 'data.social.twitter', max: 40, spell: false })]),
         row([T({ label: 'TikTok', path: 'data.social.tiktok', max: 40, spell: false }), T({ label: 'YouTube', path: 'data.social.youtube', max: 40, spell: false })]),
         row([T({ label: 'Hudl', path: 'data.social.hudl', max: 60, spell: false }), T({ label: 'Website', path: 'data.social.website', max: 80, spell: false, placeholder: 'yourname.com' })]),
-      ]),
+      ], isPrivate('social')),
     ];
   }
 

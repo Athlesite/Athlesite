@@ -11,10 +11,13 @@
   (function () {
     var q = new URLSearchParams(location.search), saved = null;
     try { saved = localStorage.getItem('athlesite-studio-v1'); } catch (e) {}
-    if (!q.get('a') && !q.get('ex') && (!saved || q.has('start'))) document.documentElement.classList.add('fr-boot');
+    if (!q.get('a') && !q.get('ex') && (!saved || q.has('start') || q.has('login'))) document.documentElement.classList.add('fr-boot');
   })();
 </script>
-<link rel="icon" href="assets/brand/athlesite-mark-on-light.svg">
+<!-- The same tab icon and A mark as the homepage (../homepage-v2/assets/brand), so the two read as one product. -->
+<link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/brand/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="src/card.css">
@@ -25,7 +28,7 @@
 
 <header class="bar">
   <h1 class="sr-only">Athlesite Studio: edit your page</h1>
-  <div class="brand"><img src="assets/brand/athlesite-mark-on-light.svg" alt="Athlesite"><span>Studio</span></div>
+  <div class="brand"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"><span>Studio</span></div>
   <div class="bar-mid">
     <div id="device-slot"></div>
     <div id="mode-slot"></div>

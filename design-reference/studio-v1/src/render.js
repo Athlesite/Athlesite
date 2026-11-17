@@ -603,12 +603,14 @@ d.classList.add('intro-running')})()</script>`;
     milestones: ['Add milestones', 'Awards, records, teams, camps, offers.'],
     gallery: ['Add photos', 'Game action, team moments, training.'],
     nil: ['Open to NIL?', 'Turn it on to show brands how to work with you.'],
-    details: ['Add your details', 'School, contact, measurables and recruiting profiles.'],
+    details: ['Add your details', 'Hometown, measurables, school and recruiting profiles.'],
   };
   /** Editor-only placeholder for an empty section: click it to start filling it in. */
   function emptyPrompt(c, key) {
     const [title, line] = PROMPTS[key] || ['Add this section', ''];
-    return `<section class="sec studio-empty" data-section="${key}"><div class="wrap"><div class="studio-empty-box"><strong>+ ${esc(title)}</strong><span>${esc(line)} Only you see this until it has something in it.</span></div></div></section>`;
+    // A section no published page shows yet (public-view.js) stays with the athlete even once it's filled in.
+    const kept = (A.PRIVATE_SECTIONS || []).includes(key) ? 'Only you see this section for now.' : 'Only you see this until it has something in it.';
+    return `<section class="sec studio-empty" data-section="${key}"><div class="wrap"><div class="studio-empty-box"><strong>+ ${esc(title)}</strong><span>${esc(line)} ${kept}</span></div></div></section>`;
   }
 
   function renderSite(profile, opts = {}) {

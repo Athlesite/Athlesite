@@ -213,7 +213,7 @@
     try { res = await S.files.open(file); }
     catch (e) { toast(e.friendly ? e.message : 'That file couldn’t be opened.', { error: true }); return; }
     const name = A.fullName(res.profile.data) || 'the page';
-    if (afterOpen) { const close = afterOpen; afterOpen = null; close(); store.load(res.profile); }
+    if (afterOpen) { const close = afterOpen; afterOpen = null; close(); settleAddress(); store.load(res.profile); }
     else if (hasPage()) store.commit((d) => { d.data = res.profile.data; d.design = res.profile.design; }, { kind: 'load' });
     else store.load(res.profile);
     panel.go('home', { back: true, focusTitle: false });
@@ -244,6 +244,14 @@
   // ?slug=<name>: the link they claimed on the homepage, cleaned to the product's rule (a letter first,
   // then a–z, 0–9 and single hyphens, 3–30). Only a suggestion: it's checked again at Publish.
   const cleanSlug = (v) => { const s = String(v || '').toLowerCase().replace(/[^a-z0-9-]+/g, '').replace(/--+/g, '-').replace(/^[^a-z]+/, '').slice(0, 30).replace(/-+$/, ''); return s.length >= 3 ? s : ''; };
+  // The setup is over (finished, cancelled, or a page file opened): the address stops asking for it, so a
+  // reload opens the page they made instead of the first question again. Phones reload background tabs often.
+  function settleAddress() {
+    const u = new URL(location.href);
+    if (!u.searchParams.has('start') && !u.searchParams.has('login')) return;
+    ['start', 'from', 'look', 'slug', 'account', 'login'].forEach((k) => u.searchParams.delete(k));
+    try { history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) {}
+  }
   function startFirstRun({ replacing = false, from = '', look = '', slug = '', account = false } = {}) {
     menu(false);
     const start = startingDesign({ from, look });
@@ -251,6 +259,7 @@
       replacing, design: start.design, account,
       onDone: (p) => {
         afterOpen = null;
+        settleAddress();
         if (cleanSlug(slug)) p.data.slug = cleanSlug(slug);
         if (replacing) store.commit((d) => { d.data = p.data; d.design = p.design; }, { kind: 'load' });
         else store.load(p);
@@ -266,7 +275,7 @@
         announce('Your page is ready. Click anything on it to change it.');
       },
       onOpenFile: (close) => { afterOpen = close; fileInput.click(); },
-      onCancel: () => { afterOpen = null; },
+      onCancel: () => { afterOpen = null; settleAddress(); },
     });
     return run;
   }
@@ -320,7 +329,9 @@
   const q = new URLSearchParams(location.search);
   const saved = store.readSaved();
   const example = exampleOf(q.get('ex'));
-  const fresh = !A.ATHLETES[q.get('a')] && !example && (!saved || q.has('start'));
+  // ?login=1 (the homepage's "Log in"): email and code, then the page saved here. No setup, no age check again.
+  const login = q.has('login') && !q.has('start') && !A.ATHLETES[q.get('a')] && !example;
+  const fresh = !login && !A.ATHLETES[q.get('a')] && !example && (!saved || q.has('start'));
   if (example) store.load(example);
   else if (A.ATHLETES[q.get('a')]) store.load(structuredClone(A.ATHLETES[q.get('a')]));
   else if (saved) store.load(saved, { save: false });
@@ -330,6 +341,7 @@
   S.photos.cleanup(S.photos.refsIn(saved || store.get()).concat(S.photos.refsIn(store.get())));
   panel.go('home', { focusTitle: false });
   if (q.get('device') === 'phone') { preview.setDevice('phone'); device.set('phone', true); }
-  if (!fresh) document.documentElement.classList.remove('fr-boot');
+  if (!fresh && !login) document.documentElement.classList.remove('fr-boot');
+  if (login) S.firstRun.login({ hasPage: !!saved, onIn: () => { settleAddress(); announce('Welcome back. This is your page.'); } });
   if (fresh) startFirstRun({ replacing: !!saved, from: q.get('from') || '', look: q.get('look') || '', slug: q.get('slug') || '', account: !saved && q.get('account') !== '0' });
 })();

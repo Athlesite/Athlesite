@@ -27,6 +27,9 @@
     // The design is a proposed public addition (an allow-listed presentation config), kept so the page
     // keeps its look.
     out.design = structuredClone(src.design);
+    // Without thumbnails a film Reel would show the cover photo again for every video, so a published page
+    // lists its videos instead. Presentation only: no field is added or removed.
+    out.design.layout = Object.assign({}, out.design.layout, { film: 'list' });
     if (mode === 'minor') {
       const last = String(out.data.lastName || '').trim();
       out.data.lastName = last ? last[0].toUpperCase() + '.' : '';

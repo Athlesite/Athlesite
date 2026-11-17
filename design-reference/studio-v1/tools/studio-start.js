@@ -32,7 +32,7 @@ module.exports = async (t) => {
   await passAccount(t);
   await t.clickSel('.fr-choice[data-v=hs]'); await t.sleep(350);
   await t.shot('start-1b');
-  await t.clickSel('.fr-chip[data-y="2028"]'); await t.sleep(700);
+  await t.clickSel('.fr-chip[data-y="2027"]'); await t.sleep(700);
   // 2 · Name
   expect('name step focuses First name', await t.ev(`return document.activeElement && document.activeElement.name === 'first'`), 'focus elsewhere');
   expect('Continue waits for a first name', await t.ev(`return document.querySelector('.fr-form .btn-go').disabled`), 'enabled');
@@ -66,7 +66,7 @@ module.exports = async (t) => {
   expect('a tip points at the other looks', /four more looks/.test((await q('.panel-hint')) || ''), await q('.panel-hint'));
   await t.shot('start-6');
   const d = await data();
-  expect('profile has what they entered', d.firstName === 'Riley' && d.lastName === 'Okonkwo-Brandt' && d.sport === 'basketball' && d.position === 'Point guard' && d.jerseyNumber === '3' && d.classYear === '2028' && d.level === 'hs', d);
+  expect('profile has what they entered', d.firstName === 'Riley' && d.lastName === 'Okonkwo-Brandt' && d.sport === 'basketball' && d.position === 'Point guard' && d.jerseyNumber === '3' && d.classYear === '2027' && d.level === 'hs', d);
   expect('nothing from the catalog filled in', d.stats.length === 0 && d.highlightLinks.length === 0 && !d.bio, { stats: d.stats.length });
   expect('photo kept as a stored reference', /^idb:/.test(d.heroPhotoUrl), d.heroPhotoUrl);
   expect('a fresh page has no undo history', !(await t.ev(`return Athlesite.studio.store.canUndo()`)), 'can undo');

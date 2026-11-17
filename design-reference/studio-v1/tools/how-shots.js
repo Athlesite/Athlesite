@@ -34,15 +34,28 @@ module.exports = async (t) => {
     await t.send('DOM.setFileInputFiles', { files, objectId: r.result.result.objectId });
   };
   // Scroll the tools sheet so an element sits near its top: the sheet scrolls inside .screen, so a plain
-  // scrollIntoView can leave it below the phone's edge (the "Styles from real pages" strip pushed the looks down).
+  // scrollIntoView can leave it below the phone's edge (the "Styles from the examples" strip pushed the looks down).
   const toView = (sel) => t.ev(`const s = document.querySelector('.screen'), c = document.querySelector(${JSON.stringify(sel)}); if (!s || !c) return 0; s.scrollTop += c.getBoundingClientRect().top - s.getBoundingClientRect().top - 56; return 1`);
-  // No blinking caret or focus ring frozen mid-blink in a still picture, and no prototype-only notes
-  // (the Publish dialog's "Prototype: nothing goes online") in pictures of the product.
-  const calm = () => t.ev(`if (!document.getElementById('how-calm')) document.head.insertAdjacentHTML('beforeend', '<style id="how-calm">*{caret-color:transparent!important}:focus-visible{outline:none!important}.pub-proto{display:none!important}</style>'); return 1`);
+  // No blinking caret or focus ring frozen mid-blink in a still picture, and nothing prototype-only in
+  // pictures of the product (the "Prototype: …" notes, and "Open a page file", which won't ship).
+  const calm = () => t.ev(`if (!document.getElementById('how-calm')) document.head.insertAdjacentHTML('beforeend', '<style id="how-calm">*{caret-color:transparent!important}:focus-visible{outline:none!important}.pub-proto,.fr-proto,.fr-open{display:none!important}</style>'); return 1`);
 
-  // ———— 1 · Create: the real setup ————
-  await t.ev(`localStorage.clear(); indexedDB.deleteDatabase('athlesite-studio-photos'); setTimeout(() => location.href = location.pathname + '?start=1&account=0', 50); return 1`);
+  // ———— 1 · Create: the account first (date of birth, email, the code), then the real setup ————
+  await t.ev(`localStorage.clear(); indexedDB.deleteDatabase('athlesite-studio-photos'); setTimeout(() => location.href = location.pathname + '?start=1', 50); return 1`);
   await t.sleep(3200);
+  await calm();
+  const fill = (sel, val) => t.ev(`const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(val)}; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); e.blur(); return 1`);
+  // Jordan is 18: a senior, Class of 2027.
+  await fill('.fr-form select[name=m]', '3'); await fill('.fr-form input[name=d]', '14'); await fill('.fr-form input[name=y]', String(new Date().getFullYear() - 18));
+  await shot('account-1', '.fr-form .btn-go');
+  await t.clickSel('.fr-form .btn-go'); await t.sleep(900);
+  await fill('.fr-form input[name=email]', 'jordan.bell@example.com');
+  await shot('account-2', '.fr-form .btn-go');
+  await t.clickSel('.fr-form .btn-go'); await t.sleep(1300);
+  await fill('.fr-form input[name=code]', '204819');
+  await t.ev(`const c = document.querySelector('.fr-form input[name=terms]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); return 1`);
+  await shot('account-3', '.fr-form .btn-go');
+  await t.clickSel('.fr-form .btn-go'); await t.sleep(1400);
   await calm();
   await t.clickSel('.fr-choice[data-v=hs]'); await t.sleep(700);
   await shot('create-1', '.fr-chip[data-y="2027"]');
@@ -113,7 +126,11 @@ module.exports = async (t) => {
   if (await t.ev(`return document.querySelector('.pub-go').disabled`)) problems.push('Publish refused jordanbell: ' + await t.ev(`return document.querySelector('.pub-check').textContent`));
   await shot('live-3', '.pub-go');
   await t.clickSel('.pub-go'); await t.sleep(1000);
-  await shot('live-4');
+  await shot('live-4', '.pub-copy');
+  // Share begins where Publish ends: Copy link pressed. The button's own "copied" state (publish.js) is set
+  // here, since headless Chrome has no clipboard to write to.
+  await t.ev(`document.querySelector('.pub-copy').textContent = 'Link copied'; return 1`);
+  await shot('share-0');
 
   // ———— 4 · Share: his link, opened on someone else's phone ————
   // The opening, held where his name fills the screen, then the settled page (the homepage scrolls it).

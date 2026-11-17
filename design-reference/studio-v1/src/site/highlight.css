@@ -121,6 +121,10 @@
 .look-highlight .contact-card .contact-status i{background:var(--on-accent);box-shadow:none}
 .look-highlight .contact-card .contact-notes,.look-highlight .contact-card .contact-line,.look-highlight .contact-card .profiles-label{color:inherit;opacity:1}
 @media (max-width:820px){.look-highlight .details-grid{grid-template-columns:minmax(0,1fr)}}
+/* No contact card (a published page today, or nothing filled in yet): the facts take the full width, in
+   three columns on wide screens, instead of leaving the card's side of the row empty. */
+.look-highlight .details-grid:not(:has(.contact-card)){grid-template-columns:minmax(0,1fr)}
+@media (min-width:1000px){.look-highlight .details-grid:not(:has(.contact-card)) .facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* Footer */
 .look-highlight .foot{padding-top:clamp(20px,2.5vw,40px);overflow:hidden}

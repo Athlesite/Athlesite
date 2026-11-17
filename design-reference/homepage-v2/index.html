@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#F3F1EC">
 <title>Athlesite — Your story. One home.</title>
-<meta name="description" content="Athlesite gives every athlete their own premium website: one link for coaches, scouts, brands and everyone else.">
+<meta name="description" content="Athlesite gives every athlete their own professional website: one link for coaches, scouts, brands and everyone else.">
 <!-- Tab icon: the metallic A mark the page opens with (from Logo Sheet/athlesite-a-mark-clean-transparent-2048.png). -->
 <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/brand/favicon-64.png">
@@ -50,16 +50,17 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .btn{display:inline-flex;align-items:center;gap:12px;white-space:nowrap;min-height:52px;padding:0 26px;border:0;border-radius:999px;font:600 15px/1 var(--sans);letter-spacing:-.01em;text-decoration:none;cursor:pointer;transition:transform .22s var(--ease),background .22s,box-shadow .28s var(--ease),color .2s}
 .btn svg{width:18px;height:18px;transition:transform .28s var(--ease)}
 .btn:active{transform:scale(.97);transition-duration:.08s}
-.btn-blue{background:var(--blue);color:#fff;box-shadow:0 10px 30px -12px #2563ebcc}
+.btn-blue{background:var(--blue);color:#fff}
 .btn-light{background:#fff;color:var(--ink)}
 .btn-ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px currentColor}
 /* Hover only with a mouse: on a phone a tap leaves the hover lift stuck on the button. */
 @media(hover:hover) and (pointer:fine){
   .btn:hover svg{transform:translate(3px,-3px)}
-  .btn-blue:hover{background:#2f6df0;transform:translateY(-2px);box-shadow:0 18px 40px -14px #2563ebee}
+  .btn-blue:hover{background:#2f6df0;transform:translateY(-2px)}
   .btn-light:hover{transform:translateY(-2px);box-shadow:0 14px 36px -14px #0008}
   .btn-ghost:hover{background:#0000000a}
-  .nav-links a:hover{opacity:1}
+  .nav-links a:hover,.nav-login:hover{opacity:1}
+  .nav-menu a:hover{background:var(--bg)}
   .modal-nav:hover{background:#ffffff2e}
   .footer a:hover{color:#fff}
 }
@@ -86,11 +87,22 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .nav-links{display:flex;gap:30px;font-size:14px;font-weight:500}
 .nav-links a{text-decoration:none;opacity:.82;transition:opacity .2s}
 .nav .btn{min-height:42px;padding:0 18px;font-size:14px}
-@media(max-width:860px){.nav-links{display:none}}
-@media(max-width:480px){.nav .btn{position:relative;min-height:38px;padding:0 14px;font-size:13px}.nav .btn::after{content:"";position:absolute;inset:-3px 0}.brand .word{display:none}.hero-row{flex-direction:column;align-items:flex-start;gap:20px}}
+/* Log in sits beside the button; on phones it moves into Menu with the page links. */
+.nav-end{display:flex;align-items:center;gap:20px}
+.nav-login{font-size:14px;font-weight:500;text-decoration:none;opacity:.82;transition:opacity .2s}
+.nav-menu-btn{display:none;align-items:center;gap:8px;min-height:38px;padding:0 14px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 32%,transparent);font:500 13px/1 var(--sans);color:inherit;cursor:pointer;user-select:none;-webkit-user-select:none}
+.nav-menu-btn i{width:14px;height:6px;border-block:1.5px solid currentColor}
+.nav-menu-btn:active{transform:scale(.97)}
+.nav-menu{position:absolute;top:calc(100% - 8px);right:var(--gutter);display:grid;min-width:220px;padding:8px;border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px #0000000f,0 24px 50px -20px #0b0b0f73}
+.nav-menu[hidden]{display:none}
+.nav-menu a{padding:13px 14px;border-radius:10px;font-size:15px;font-weight:500;text-decoration:none}
+.nav-menu a:active{background:var(--bg)}
+@media(max-width:860px){.nav-links,.nav-login{display:none}.nav-menu-btn{display:inline-flex}.nav-end{gap:10px}}
+@media(min-width:861px){.nav-menu{display:none}}
+@media(max-width:480px){.nav{gap:12px}.nav .btn{position:relative;min-height:38px;padding:0 14px;font-size:13px}.nav .btn::after{content:"";position:absolute;inset:-3px 0}.brand .word{display:none}.hero-row{flex-direction:column;align-items:flex-start;gap:20px}}
 
 /* ---------- Scene 1 · Hero → the athlete becomes the website ---------- */
-.hero-scene{position:relative;height:290vh;background:var(--bg)}
+.hero-scene{position:relative;height:250vh;background:var(--bg)}
 .hero-sticky{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
 .hero-media{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform,clip-path;background:var(--night)}
 /* The photo gets its own layer, so the shrinking clip around it redraws only the clip, not the photo (half
@@ -105,6 +117,9 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .hero-title .accent{color:var(--blue-light)}
 .hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;margin-top:clamp(20px,3vh,34px)}
 .hero-row p{max-width:420px;margin:0;color:#ffffffd0;font-size:clamp(15px,1.15vw,18px)}
+.hero-cta{display:grid;justify-items:end;gap:10px;flex:none}
+.hero-cta small{color:#ffffffb3;font-size:13px}
+@media(max-width:480px){.hero-cta{justify-items:start}}
 .scroll-cue{position:absolute;right:var(--gutter);top:50%;translate:0 -50%;display:flex;flex-direction:column;align-items:center;gap:12px;color:#ffffff99;font:500 12px var(--mono);letter-spacing:.24em;writing-mode:vertical-rl}
 .scroll-cue i{width:1px;height:64px;background:linear-gradient(#fff0,#fff);animation:cue 1.8s var(--ease) infinite}
 @media(max-width:640px){.scroll-cue{display:none}} /* on a phone it runs into the eyebrow */
@@ -115,6 +130,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .reveal-head{text-align:center;opacity:0;will-change:transform,opacity;padding:0 var(--gutter)}
 .reveal-head h2{margin:8px 0 0;font:400 clamp(30px,3.4vw,54px)/1 var(--display);letter-spacing:-.01em;text-transform:uppercase}
 .reveal-head h2 .serif-i{font-size:1.12em;color:var(--blue)}
+@media(max-width:640px){.reveal-head h2{line-height:1.12}} /* two lines on a phone: the italic word's tails clear the capitals under them */
 
 /* The browser window the photo shrinks into. */
 .win{--winW:min(1100px,84vw,calc((100svh - 270px) / .6));width:var(--winW);border-radius:14px;opacity:0;box-shadow:0 0 0 1px #0000001a,0 50px 90px -40px #0b0b0f80,0 20px 40px -24px #0b0b0f59}
@@ -235,7 +251,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .modal{--ph:min(78svh,680px);position:fixed;inset:0;z-index:90;display:flex;padding:24px;overflow-y:auto;overscroll-behavior:contain;visibility:hidden}
 .modal.is-open{visibility:visible}
 /* No backdrop blur: a full-screen blur is redrawn whenever anything behind it moves, too much for laptop graphics chips. */
-.modal-scrim{position:fixed;inset:0;background:#0b0b0fd1;opacity:0}
+.modal-scrim{position:fixed;inset:0;background:#0b0b0ff2;opacity:0} /* dark enough that the section's own words don't read through the example's */
 .modal-box{position:relative;display:grid;grid-template-columns:auto minmax(0,420px);gap:clamp(24px,3vw,48px);align-items:center;margin:auto;max-width:calc(100vw - 2 * (clamp(8px,2vw,28px) + 60px))} /* room for the arrows */
 /* The same generic phone as Section 03 (no device details). Its screen shows a 390-wide page, scaled. */
 .m-phone{position:relative;height:var(--ph);width:calc(20px + (var(--ph) - 20px) * 390 / 844)}
@@ -275,7 +291,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 }
 
 /* ---------- Scene 3 · How it works (pinned) ---------- */
-.how{height:420vh;background:var(--paper)}
+.how{height:380vh;background:var(--paper)}
 @media(max-width:640px){.hero-scene{height:240vh}.how{height:300vh}} /* phones: less scrolling through the two pinned stretches */
 .how-sticky{position:sticky;top:0;height:100vh;height:100svh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,80px);padding:96px var(--gutter) 48px;max-width:1400px;margin:0 auto}
 .how-steps{display:grid;gap:clamp(10px,2vh,20px)}
@@ -299,9 +315,6 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* Where the next touch lands, like a screen recording. */
 .tap{position:absolute;z-index:3;width:10cqw;height:10cqw;margin:-5cqw 0 0 -5cqw;border-radius:50%;background:#0b0b0f2e;box-shadow:0 0 0 .5cqw #ffffffd9,0 0 0 .8cqw #0b0b0f33;opacity:0;transform:scale(.6);transition:opacity .2s,transform .35s var(--ease);pointer-events:none}
 .tap.is-on{opacity:1;transform:none}
-/* The Studio's own message toast (studio.css .toast, at its phone position), in the screen's units. */
-.hf-toast{position:absolute;z-index:3;left:50%;bottom:35.9cqw;margin:0;padding:2.82cqw 4.1cqw;border-radius:3.08cqw;background:#0B0B0F;color:#fff;font:500 3.59cqw/1.45 var(--sans);white-space:nowrap;box-shadow:0 4.6cqw 10.3cqw -4.1cqw #00000073;opacity:0;transform:translate(-50%,2.6cqw);transition:opacity .25s,transform .4s var(--ease)}
-.hf-toast.is-on{opacity:1;transform:translate(-50%,0)}
 /* Desktop: the steps column is as tall as the phone, with the section label level with the top of the
    screen and the steps centred under it, so the section starts where the phone starts. */
 @media(min-width:801px){
@@ -316,7 +329,28 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .phone{width:auto;height:min(60svh,560px);order:-1} /* the real screens need the room */
   .step{grid-template-columns:40px 1fr}.step h3{font-size:34px}
   .step:not(.is-active){display:none}
+  .step.is-active p{height:auto} /* only one step shows here, so no height to animate: a third line on a 360px phone was cut off */
 }
+
+/* ---------- Why make one (get your name out) ---------- */
+.coach{background:var(--bg)}
+.coach-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:center;gap:clamp(32px,6vw,96px);max-width:1400px;margin:0 auto}
+.coach h2{margin:14px 0 0;font:400 clamp(48px,6.2vw,104px)/.9 var(--display);letter-spacing:-.012em;text-transform:uppercase}
+.coach h2 .serif-i{font-size:1.1em;color:var(--blue)}
+.coach-lead{max-width:44ch;margin:clamp(20px,3vh,30px) 0 0;color:var(--ink-2);font-size:clamp(17px,1.25vw,19px)}
+/* Four things, numbered like the steps above. */
+.coach-list{display:grid;gap:0;margin:clamp(24px,4vh,40px) 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.coach-list li{display:grid;grid-template-columns:56px minmax(0,1fr);column-gap:18px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line)}
+.coach-list li>span{font:500 13px/1 var(--mono);letter-spacing:.14em;color:var(--blue)}
+.coach-list b{font-weight:600;font-size:clamp(17px,1.3vw,19px);letter-spacing:-.01em}
+.coach-list p{margin:4px 0 0;color:var(--ink-2);font-size:16px}
+.coach-shot{margin:0}
+.coach-win{border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #0000001a,0 50px 90px -40px #0b0b0f80,0 20px 40px -24px #0b0b0f59}
+.coach-win img{width:100%;height:auto}
+.coach-shot figcaption{display:flex;align-items:center;gap:10px;margin-top:16px;color:var(--muted);font-size:13px}
+.coach-shot figcaption b{padding:5px 10px 4px;border-radius:99px;background:var(--blue);color:#fff;font:500 12px/1.4 var(--mono);letter-spacing:.2em;text-transform:uppercase}
+@media(max-width:860px){.coach-grid{grid-template-columns:1fr}.coach-list li{grid-template-columns:40px minmax(0,1fr);column-gap:12px}}
+@media(max-width:640px){.coach-win{max-width:330px;margin:0 auto}.coach-shot figcaption{justify-content:center}}
 
 /* ---------- FAQ ---------- */
 /* FAQ: the question column on the left stays in view beside the answers; each question is its own soft card
@@ -324,33 +358,35 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(32px,6vw,104px);align-items:start;max-width:1400px;margin:0 auto}
 .faq-intro{position:sticky;top:120px;display:grid;justify-items:start;gap:18px}
 /* Heading: the page's condensed face, the second line in a quiet grey (two tones, not the italic accent word). */
-.faq h2{margin:0;font:400 clamp(56px,6.4vw,108px)/.9 var(--display);letter-spacing:-.005em;text-transform:uppercase}
+.faq h2{margin:0;font:400 clamp(56px,6.4vw,108px)/1.04 var(--display);letter-spacing:-.005em;text-transform:uppercase} /* 1.04, not .9: the Q's tail and the comma ran into the line below */
 .faq h2 span{color:#86878A} /* the quiet tone, still 3:1 on the cream (large text) */
 .faq-intro>p{max-width:30ch;margin:0;color:var(--ink-2);font-size:clamp(16px,1.2vw,18px)}
-/* Still have a question: a white card like the questions beside it, the Instagram mark in a cream circle. */
-.faq-ask{display:flex;align-items:center;gap:14px;width:min(100%,380px);margin-top:clamp(10px,2vh,20px);padding:14px 18px 14px 14px;border-radius:18px;background:#fff;color:var(--ink);text-decoration:none;box-shadow:0 0 0 1px rgba(110,98,78,.12),0 1px 2px rgba(110,98,78,.06);transition:box-shadow .3s var(--ease),transform .2s var(--ease)}
-.faq-ask>i{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--bg)}
+/* Still have a question: one quiet link, the Instagram mark in a white circle. */
+.faq-ask{display:inline-flex;align-items:center;gap:14px;margin-top:clamp(10px,2vh,20px);padding:6px 0;color:var(--ink);text-decoration:none}
+.faq-ask>i{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(110,98,78,.14)}
 .faq-ask>i svg{width:20px;height:20px}
 .faq-ask>span{display:grid;gap:2px;min-width:0}
 .faq-ask b{font-weight:600;font-size:16px;letter-spacing:-.01em}
 .faq-ask small{color:var(--muted);font-size:14px}
-.faq-ask-go{flex:none;width:18px;height:18px;margin-left:auto;color:var(--muted);transition:transform .3s var(--ease),color .2s}
+.faq-ask-go{flex:none;width:18px;height:18px;margin-left:4px;color:var(--muted);transition:transform .3s var(--ease),color .2s}
 .faq-ask:active{transform:scale(.98)}
-@media(hover:hover) and (pointer:fine){.faq-ask:hover{box-shadow:0 0 0 1px rgba(110,98,78,.2),0 16px 34px -20px rgba(60,48,30,.38)}.faq-ask:hover .faq-ask-go{color:var(--ink);transform:translate(2px,-2px)}}
-#qas{display:grid;gap:10px}
-.qa{border-radius:18px;background:#fff;box-shadow:0 0 0 1px rgba(110,98,78,.12),0 1px 2px rgba(110,98,78,.06);transition:box-shadow .3s var(--ease)}
-.qa.is-open{box-shadow:0 0 0 1px rgba(110,98,78,.16),0 16px 34px -20px rgba(60,48,30,.38)}
-.qa button{display:flex;align-items:center;justify-content:space-between;gap:20px;width:100%;padding:22px 22px 22px 26px;border:0;background:none;text-align:left;font:500 clamp(17px,1.35vw,20px)/1.3 var(--sans);letter-spacing:-.01em;cursor:pointer}
-/* The sign: a plus in a small cream circle that turns into a minus when open, dark when open. */
-.qa button i{flex:none;position:relative;width:32px;height:32px;border-radius:50%;background:var(--bg);transition:background .3s,color .3s}
-.qa button i::before,.qa button i::after{content:"";position:absolute;left:10px;top:15.25px;width:12px;height:1.5px;background:currentColor;transition:transform .35s var(--ease)}
+@media(hover:hover) and (pointer:fine){.faq-ask:hover .faq-ask-go{color:var(--ink);transform:translate(2px,-2px)}}
+/* The questions: a numbered list between hairlines, set like the steps in "How it works" (mono number, then
+   the words), so the section belongs to this page. No cards, no round buttons. */
+#qas{display:grid;border-top:1px solid var(--line)}
+.qa{border-bottom:1px solid var(--line)}
+.qa button{display:grid;grid-template-columns:56px minmax(0,1fr) 24px;align-items:baseline;column-gap:18px;width:100%;padding:26px 0;border:0;background:none;text-align:left;font:500 clamp(19px,1.6vw,24px)/1.25 var(--sans);letter-spacing:-.015em;cursor:pointer}
+.qa-n{font:500 13px/1 var(--mono);letter-spacing:.14em;color:var(--blue)}
+/* The sign: a plain plus that closes to a minus. */
+.qa button i{position:relative;align-self:center;width:24px;height:24px}
+.qa button i::before,.qa button i::after{content:"";position:absolute;left:5px;top:11.25px;width:14px;height:1.5px;background:currentColor;transition:transform .35s var(--ease)}
 .qa button i::after{transform:rotate(90deg)}
-.qa.is-open button i{background:var(--ink);color:#fff}
 .qa.is-open button i::after{transform:rotate(0)}
 .qa-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--ease)}
 .qa.is-open .qa-body{grid-template-rows:1fr}
 .qa-body>div{overflow:hidden}
-.qa-body p{margin:0;padding:0 64px 24px 26px;color:var(--ink-2);max-width:640px}
+.qa-body p{margin:0;padding:0 42px 28px 74px;color:var(--ink-2);max-width:700px}
+@media(max-width:640px){.qa button{grid-template-columns:34px minmax(0,1fr) 24px;column-gap:12px;padding:22px 0}.qa-body p{padding:0 8px 24px 46px}}
 /* Phones and tablets: heading, line, the questions, then "Still have a question?" after them. */
 @media(max-width:860px){.faq{grid-template-columns:1fr;row-gap:18px}.faq-intro{display:contents}#qas{order:1;margin-top:10px}.faq-ask{order:2;margin-top:14px;justify-self:start}}
 
@@ -368,6 +404,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .claim-input input{flex:1;min-width:0;height:100%;border:0;background:none;color:#fff;font:inherit;outline:none}
 .claim-input:focus-within{box-shadow:inset 0 0 0 1.5px var(--blue-light)}
 .claim-note{margin-top:16px;min-height:1.5em;color:#ffffff80;font-size:13px}
+.claim-fine{margin:6px 0 0;color:#ffffff80;font-size:13px}
 @media(max-width:640px){.claim-form .btn{flex:1 1 100%;justify-content:center}} /* full width under the full-width field */
 /* The page closes on the logo: the A mark and the wordmark as a lockup, with plain links beside it and the
    fine print under it. Sized so the brand files stay sharp: every copy of the logo is a raster image (no
@@ -395,6 +432,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .footer a{margin:-12px 0;padding:12px 0;text-decoration:none} /* a 44px tap target without moving the line */
 .footer-fine{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;margin-top:clamp(40px,7vh,72px);color:#ffffff73;font-size:13px}
 .footer-fine a{color:#ffffffc2}
+.footer-legal{display:flex;flex-wrap:wrap;gap:4px 18px}
 @media(max-width:640px){.footer-row{flex-direction:column;align-items:flex-start}.footer-links{gap:4px 22px}.footer-fine{flex-direction:column}}
 
 /* ---------- Entrance ---------- */
@@ -428,22 +466,28 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
     <img class="mark on-light" src="assets/brand/athlesite-mark-on-light.svg" alt="" width="150" height="110">
     <span class="wordwrap"><img class="word on-dark" src="assets/brand/athlesite-wordmark-on-dark.png" alt="" width="369" height="28"><img class="word on-light" src="assets/brand/athlesite-wordmark-on-light.png" alt="" width="369" height="28"></span>
   </a>
-  <nav class="nav-links" aria-label="Primary"><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#faq">FAQ</a></nav>
-  <a class="btn btn-blue" href="../studio-v1/studio.html?start=1">Create your Athlesite</a>
+  <nav class="nav-links" aria-label="Primary"><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a></nav>
+  <div class="nav-end">
+    <a class="nav-login" href="../studio-v1/studio.html?login=1">Log in</a>
+    <!-- Phones: the page links and Log in live behind Menu (the bar only has room for the mark and the button). -->
+    <button class="nav-menu-btn" id="navMenuBtn" type="button" aria-expanded="false" aria-controls="navMenu"><i aria-hidden="true"></i>Menu</button>
+    <a class="btn btn-blue" href="../studio-v1/studio.html?start=1">Create your Athlesite</a>
+  </div>
+  <nav class="nav-menu" id="navMenu" aria-label="Menu" hidden><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a><a href="../studio-v1/studio.html?login=1">Log in</a></nav>
 </header>
 
 <main id="main" tabindex="-1">
 <!-- Scene 1: the athlete becomes the website -->
 <section class="hero-scene" id="top" aria-labelledby="hero-title">
   <div class="hero-sticky" id="heroSticky">
-    <div class="hero-media" id="heroMedia"><img src="assets/img/athlete-towel.png" alt="Football athlete on the sideline after a night game" width="1536" height="1024" fetchpriority="high"></div>
+    <div class="hero-media" id="heroMedia"><img src="assets/img/athlete-towel.webp" alt="Football athlete on the sideline after a night game" width="1536" height="1024" fetchpriority="high"></div>
     <div class="hero-shade" id="heroShade"></div>
     <div class="hero-copy" id="heroCopy">
       <p class="eyebrow">Athlesite · The athlete’s own website</p>
       <h1 class="hero-title" id="hero-title"><span><b>Your story</b></span><span class="accent"><b>One home</b></span></h1>
       <div class="hero-row">
         <p>A website that looks like you went pro. One link for coaches, scouts, brands and everyone who should know your name.</p>
-        <a class="btn btn-light" href="../studio-v1/studio.html?start=1">Create your Athlesite <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="hero-cta"><a class="btn btn-light" href="../studio-v1/studio.html?start=1">Create your Athlesite <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a><small>Open to athletes 18 and over for now.</small></div>
       </div>
     </div>
     <div class="scroll-cue" id="scrollCue" aria-hidden="true">SCROLL<i></i></div>
@@ -451,7 +495,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
     <div class="endstate">
     <div class="reveal-head" id="revealHead">
       <p class="eyebrow">This is Jordan’s</p>
-      <h2>One link. <span class="serif-i">Everything</span> they need to see.</h2>
+      <h2><span class="serif-i">Everything</span> they need, at one link.</h2>
     </div>
     <div class="win" id="win" aria-hidden="true">
       <div class="win-bar"><i></i><i></i><i></i>
@@ -486,7 +530,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 <!-- Scene 2: momentum carousel of athlete sites -->
 <section class="section styles" id="styles" aria-labelledby="styles-title">
   <div class="sec-head rise">
-    <div><p class="eyebrow">02 · Made to feel like you</p><h2 id="styles-title">Same ambition.<br><span class="serif-i">Your own</span> look.</h2></div>
+    <div><p class="eyebrow">Made to feel like you</p><h2 id="styles-title">No two pages<br>look <span class="serif-i">alike.</span></h2></div>
     <p>Every Athlesite starts in the same studio and ends up looking like its athlete. Drag through fifteen examples, then open one up.</p>
   </div>
   <div class="carousel" id="carousel" role="list" aria-label="Example athlete websites"></div>
@@ -498,14 +542,39 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 <section class="how" id="how" aria-labelledby="how-title">
   <div class="how-sticky">
     <div class="how-steps">
-      <p class="eyebrow" id="how-title">03 · From athlete to Athlesite</p>
-      <div class="step is-active"><span>01</span><h3>Create</h3><p>Your name, your sport, your story. Guided, not a blank page.</p></div>
-      <div class="step"><span>02</span><h3>Personalize</h3><p>Pick a style, your colors, your photos. It stays premium whatever you choose.</p></div>
-      <div class="step"><span>03</span><h3>Publish</h3><p>It stays private until you publish it. You can take it down any time.</p></div>
-      <div class="step"><span>04</span><h3>Share</h3><p>One link in your bio, your emails, your film. That’s the whole pitch.</p></div>
+      <p class="eyebrow" id="how-title">From athlete to Athlesite</p>
+      <div class="step is-active"><span>01</span><h3>Create</h3><p>Answer a few questions about you and your sport. It takes about a minute.</p></div>
+      <div class="step"><span>02</span><h3>Personalize</h3><p>Choose a look, then change the colors, fonts and photos until it feels like you.</p></div>
+      <div class="step"><span>03</span><h3>Publish</h3><p>It stays private until you publish it. You can unpublish it any time.</p></div>
+      <div class="step"><span>04</span><h3>Share</h3><p>Put your link in your bio, your messages and your highlight videos. It opens on any phone.</p></div>
       <div class="how-progress"><i id="howBar"></i></div>
     </div>
     <div class="phone" aria-hidden="true"><div class="phone-screen" id="howScreen"></div></div>
+  </div>
+</section>
+
+<!-- Why make one: the athlete getting their name out (their brand, NIL, exposure); coaches are one audience of several -->
+<section class="section coach" id="why" aria-labelledby="why-title">
+  <div class="coach-grid">
+    <div class="coach-copy rise">
+      <p class="eyebrow">Why make one</p>
+      <h2 id="why-title">Get your name<br><span class="serif-i">out there.</span></h2>
+      <p class="coach-lead">Your Athlesite is the one page online that’s all yours. Put the link wherever people look you up and let it do the introducing.</p>
+      <ol class="coach-list">
+        <li><span>01</span><div><b>Your brand</b><p>Your name, your colors and your photo, in a look nobody else has.</p></div></li>
+        <li><span>02</span><div><b>One link, everywhere</b><p>In your Instagram bio, your messages and your highlight videos.</p></div></li>
+        <li><span>03</span><div><b>NIL and brands</b><p>When a business asks who you are, send one link.</p></div></li>
+        <li><span>04</span><div><b>Coaches and scouts</b><p>Who you are and your film, on the first screen.</p></div></li>
+      </ol>
+    </div>
+    <figure class="coach-shot rise">
+      <div class="coach-win">
+        <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><div class="url"><svg viewBox="0 0 12 12" fill="none"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor" stroke-width="1.2"/></svg><span>athlesite.com/<span class="slug">aaliyahgrant</span></span></div></div>
+        <!-- The top of Aaliyah's page (../studio-v1/site.html?ex=aaliyah-grant&view=public), photographed at desktop and phone size. -->
+        <picture><source media="(max-width:640px)" srcset="assets/img/why-aaliyah-phone.webp" width="780" height="1688"><img src="assets/img/why-aaliyah-desktop.webp" alt="An example athlete page: Aaliyah Grant, point guard, her name in large type over a photo of her dribbling" width="1120" height="700" loading="lazy" decoding="async"></picture>
+      </div>
+      <figcaption><b>Example</b>Aaliyah Grant is a fictional athlete.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -522,12 +591,12 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       </a>
     </div>
     <div class="rise" id="qas">
-      <div class="qa"><button aria-expanded="false">What is an Athlesite?<i></i></button><div class="qa-body"><div><p>A professional website for an athlete, at one link you own: your story, your film, your stats and what a coach looks for first, from position and class year to height and weight.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false">Can high-school athletes sign up?<i></i></button><div class="qa-body"><div><p>Athlesite is built for high-school athletes and recruiting. At launch, accounts are open to athletes 18 and over. Accounts for younger athletes, set up with a parent or guardian, are on the way.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false">Do I need to know how to build a website?<i></i></button><div class="qa-body"><div><p>No. A guided setup asks for your information and media, and the studio handles the design. You choose the style; it always looks finished.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false">Do I need to be recruited or have an NIL deal?<i></i></button><div class="qa-body"><div><p>No. Start where you are today. Your site can introduce you before a recruiting conversation or business opportunity exists.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false">Who controls what’s public?<i></i></button><div class="qa-body"><div><p>You do. Your page stays private until you publish it, and you can take it private again at any time.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false">Are the athletes shown here real customers?<i></i></button><div class="qa-body"><div><p>No. The athletes and pages here are fictional examples, and the images are illustrative. No endorsements or recruiting outcomes are implied.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">01</span><span class="qa-q">What is an Athlesite?</span><i></i></button><div class="qa-body"><div><p>A professional website for an athlete, at one link you own: your story, your film, your stats and what a coach looks for first, from position and class year to height and weight.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">02</span><span class="qa-q">Can high-school athletes sign up?</span><i></i></button><div class="qa-body"><div><p>Athlesite is built for high-school athletes and recruiting. At launch, accounts are open to athletes 18 and over. Accounts for younger athletes, set up with a parent or guardian, are on the way.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">03</span><span class="qa-q">Do I need to know how to build a website?</span><i></i></button><div class="qa-body"><div><p>No. A guided setup asks for your information and media, and the studio handles the design. You choose the style; it always looks finished.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">04</span><span class="qa-q">Do I need to be recruited or have an NIL deal?</span><i></i></button><div class="qa-body"><div><p>No. Start where you are today. Your site can introduce you before a recruiting conversation or business opportunity exists.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">05</span><span class="qa-q">Who controls what’s public?</span><i></i></button><div class="qa-body"><div><p>You do. Your page stays private until you publish it, and you can unpublish it at any time.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">06</span><span class="qa-q">Are the athletes shown here real customers?</span><i></i></button><div class="qa-body"><div><p>No. The athletes and pages here are fictional examples, and the images are illustrative. No endorsements or recruiting outcomes are implied.</p></div></div></div>
     </div>
   </div>
 </section>
@@ -537,9 +606,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   <h2 class="claim-line" id="claim-title" aria-label="Claim your Athlesite link"><span class="dom">athlesite.com/</span><span class="slug" id="claimSlug">yourname</span><i class="caret" aria-hidden="true"></i></h2>
   <form class="claim-form" id="claimForm">
     <label class="claim-input"><span>athlesite.com/</span><input id="claimInput" name="slug" autocomplete="off" spellcheck="false" placeholder="yourname" aria-label="Your link name" aria-describedby="claimNote" maxlength="30"></label>
-    <button class="btn btn-blue" type="submit">Claim it <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="btn btn-blue" type="submit">Claim it</button>
   </form>
   <p class="claim-note" id="claimNote" aria-live="polite"></p>
+  <p class="claim-fine">Accounts are open to athletes 18 and over for now.</p>
 </section>
 </main>
 
@@ -550,7 +620,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <img class="footer-word" src="assets/brand/athlesite-wordmark-on-dark-1200.webp" alt="" width="1200" height="92" loading="lazy" decoding="async">
     </a>
     <div class="footer-end">
-      <nav class="footer-links" aria-label="Footer"><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#faq">FAQ</a><a href="../studio-v1/studio.html?start=1">Create your Athlesite</a></nav>
+      <nav class="footer-links" aria-label="Footer"><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a><a href="../studio-v1/studio.html?login=1">Log in</a><a href="../studio-v1/studio.html?start=1">Create your Athlesite</a></nav>
       <!-- Athlesite's own accounts, as in every earlier homepage draft (Logo Sheet/athlesite-homepage-v2-footer-*.html).
            On the right (Willy), but on their own line under the page links with a label, not mixed in with them. -->
       <div class="footer-follow"><span>Follow Athlesite</span><div class="footer-social">
@@ -559,13 +629,13 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       </div></div>
     </div>
   </div>
-  <div class="footer-fine"><span>© 2026 Athlesite</span><span>Example athletes on this page are fictional.</span><a href="#top">Back to top ↑</a></div>
+  <div class="footer-fine"><span class="footer-legal">© 2026 Athlesite<a href="terms.html">Terms</a><a href="privacy.html">Privacy</a></span><span>Example athletes on this page are fictional.</span><a href="#top">Back to top ↑</a></div>
 </footer>
 
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal-scrim" id="modalScrim"></div>
-  <button class="modal-nav prev" id="modalPrev" aria-label="Previous site">←</button>
-  <button class="modal-nav next" id="modalNext" aria-label="Next site">→</button>
+  <button class="modal-nav prev" id="modalPrev" aria-label="Previous example">←</button>
+  <button class="modal-nav next" id="modalNext" aria-label="Next example">→</button>
   <button class="modal-close" id="modalClose" aria-label="Close">×</button>
   <div class="modal-box">
     <div class="m-phone" id="mPhone">
@@ -578,7 +648,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <h3 id="modalTitle"></h3>
       <p id="modalDesc"></p>
       <ul id="modalList"></ul>
-      <div class="modal-actions"><a class="btn btn-blue" href="../studio-v1/studio.html?start=1" id="modalStart">Start with this style <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a class="btn btn-ghost" href="../studio-v1/site.html" id="modalFull" target="_blank" rel="noopener">See the full page</a></div>
+      <div class="modal-actions"><a class="btn btn-blue" href="../studio-v1/studio.html?start=1" id="modalStart">Start with this style</a><a class="btn btn-ghost" href="../studio-v1/site.html" id="modalFull" target="_blank" rel="noopener">See the full page</a></div>
       <p class="modal-note" id="modalNote"></p>
     </div>
   </div>
@@ -626,6 +696,9 @@ if (!reduced) {
   addEventListener('wheel', e => {
     if (e.ctrlKey || e.defaultPrevented || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     if ($('#modal').classList.contains('is-open')) return;
+    // A trackpad already scrolls smoothly and sends many small moves: left alone, it keeps its own feel and
+    // momentum. Only a mouse wheel's big steps are eased (they'd jerk the scroll-driven scenes otherwise).
+    if (e.deltaMode === 0 && Math.abs(e.deltaY) < 40) return;
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1;
     if (!driving) target = current = scrollY;
@@ -653,6 +726,7 @@ const shade = $('#heroShade'), copy = $('#heroCopy'), cue = $('#scrollCue'), hea
 const win = $('#win'), screenEl = $('#winScreen'), slugEl = $('#urlSlug');
 const siteParts = [...document.querySelectorAll('.site > *')];
 const SLUG = 'jordanbell';
+const claimSec = $('#claim');
 let geo = null;
 function measure() {
   const s = sticky.getBoundingClientRect(), r = screenEl.getBoundingClientRect();
@@ -694,7 +768,8 @@ function heroFrame() {
     el.style.transform = `translate3d(0,${(16 * (1 - t)).toFixed(2)}px,0)`;
   });
   // Light bar as soon as the copy has gone: white links would sit on the cream that opens round the photo.
-  nav.classList.toggle('is-light', p > .24 || scene.getBoundingClientRect().bottom < 80);
+  // ...and dark again over the black Claim section and footer: the cream bar turned a muddy grey there.
+  nav.classList.toggle('is-light', claimSec.getBoundingClientRect().top > 40 && (p > .24 || scene.getBoundingClientRect().bottom < 80));
 }
 
 /* ---------- Scene 3: how it works, on the real Studio and the real page ---------- */
@@ -714,17 +789,17 @@ function shotEl(name) {
   }
   return shotImg.get(name);
 }
-// Each beat: a frame (weight = its share of the step's scroll), its tap, the toast, or the page scrolling.
+// Each beat: a frame (weight = its share of the step's scroll), its tap, or the page scrolling.
 const beat = (name, o = {}) => SHOTS.has(name) ? Object.assign({ name, w: 1, tap: SHOTS.get(name).tap }, o) : null;
 const BEATS = [
-  ['create-1', 'create-2', 'create-3', 'create-4', 'create-5', 'create-6'].map(n => beat(n)),
+  ['account-1', 'account-2', 'account-3', 'create-1', 'create-2', 'create-3', 'create-4', 'create-5', 'create-6'].map(n => beat(n)),
   ['style-1', 'style-2', 'style-3', 'style-4', 'style-5'].map(n => beat(n)),
   ['live-1', 'live-2', 'live-3', 'live-4'].map(n => beat(n)),
-  [beat('live-4', { tap: null, toast: true }), beat('share-1'), beat('share-page', { w: 3, scroll: true })],
+  // Share starts on the Studio's own "Link copied" (share-0: the Copy link button after it is pressed).
+  [beat('share-0') || beat('live-4', { tap: null }), beat('share-1'), beat('share-page', { w: 3, scroll: true })],
 ].map(list => list.filter(Boolean));
 const tapEl = Object.assign(document.createElement('i'), { className: 'tap' });
-const toastEl = Object.assign(document.createElement('p'), { className: 'hf-toast', textContent: 'Link copied: athlesite.com/jordanbell' });
-howScreen.append(tapEl, toastEl);
+howScreen.append(tapEl);
 // The frames load (and decode, off the main thread) once the section is near, not with the page.
 let howWarm = false;
 function warmHow() {
@@ -733,7 +808,7 @@ function warmHow() {
   (async () => { for (const im of shotImg.values()) { if (!im.src) im.src = im.dataset.src; try { await im.decode(); } catch (e) {} } })();
 }
 new IntersectionObserver(([e]) => { if (e.isIntersecting) warmHow(); }, { rootMargin: '150% 0px' }).observe(how);
-let howStep = -1, howOn = null, howTap = '', howToast = false, howY = '';
+let howStep = -1, howOn = null, howTap = '', howY = '';
 function showShot(name) {
   if (name === howOn) return;
   const im = shotEl(name);
@@ -763,8 +838,6 @@ function howFrame() {
     if (tap) { tapEl.style.left = b.tap.x + '%'; tapEl.style.top = b.tap.y + '%'; }
     tapEl.classList.toggle('is-on', !!tap);
   }
-  const toast = !!b.toast && t > .08;
-  if (toast !== howToast) { howToast = toast; toastEl.classList.toggle('is-on', toast); }
   // The page scrolls its first screens (only the image moves: no repaint).
   if (b.scroll) {
     const tall = SHOTS.get(b.name).tall, k = easeIO(ramp(t, .12, .92)) * (tall - 1);
@@ -819,7 +892,7 @@ function choices(p, c) {
     tone && p.design.photo !== (look.photo || 'color') ? tone :
     `${d.level === 'college' ? 'College' : 'High school'} recruiting details`;
   return [
-    cover && `${cover.label} cover${lay.mirror ? ', mirrored' : ''}`,
+    cover && `${/cover$/i.test(cover.label) ? cover.label : cover.label + ' cover'}${lay.mirror ? ', mirrored' : ''}`, // "Magazine cover", not "Magazine cover cover"
     `${c.palette.label} colors${p.design.accent ? ', their own accent' : ''}`,
     c.type.label && `${c.type.label} type${c.type.note ? ': ' + c.type.note.charAt(0).toLowerCase() + c.type.note.slice(1) : ''}`,
     extra,
@@ -1166,6 +1239,14 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
 });
+
+/* ---------- Phones: Menu ---------- */
+const menuBtn = $('#navMenuBtn'), navMenu = $('#navMenu');
+const setMenu = open => { navMenu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); };
+menuBtn.addEventListener('click', () => setMenu(navMenu.hidden));
+navMenu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+document.addEventListener('pointerdown', e => { if (!navMenu.hidden && !e.target.closest('#navMenu, #navMenuBtn')) setMenu(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !navMenu.hidden) { setMenu(false); menuBtn.focus(); } });
 
 /* ---------- FAQ: one open at a time ---------- */
 document.querySelectorAll('.qa button').forEach(btn => btn.addEventListener('click', () => {

@@ -110,6 +110,10 @@
 .look-cinematic .contact-card{background:var(--surface);border:1px solid var(--line);padding:32px}
 .look-cinematic .contact-card:not(:has(.contact-status)) .btn{margin-top:0}
 @media (max-width:820px){.look-cinematic .details-grid{grid-template-columns:minmax(0,1fr)}}
+/* No contact card (a published page today, or nothing filled in yet): the facts take the full width, in
+   three columns on wide screens, instead of leaving the card's side of the row empty. */
+.look-cinematic .details-grid:not(:has(.contact-card)){grid-template-columns:minmax(0,1fr)}
+@media (min-width:1000px){.look-cinematic .details-grid:not(:has(.contact-card)) .facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* Footer */
 .look-cinematic .foot{border-top:1px solid var(--line)}
