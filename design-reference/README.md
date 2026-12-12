@@ -18,6 +18,7 @@ this folder is served by the Next.js app (it serves `public/` and `src/app/` onl
 | `index.html` | Start page: the flow, the examples, links to everything below |
 | `01-COMPARISON.md` | The Studio lab vs the product on `main` (fresh read-only comparison) |
 | `02-VISIBILITY-MATRIX.md` | Every field: adult, minor, owner preview, guardian review, public |
+| `04-TECHNICAL-HANDOFF.md` | Start here for integration: source of truth, what's functional vs prototype, backend needs, risks, plan |
 | `03-BACKEND-HOOKS.md` | Every place in the lab where a stand-in does the backend's job |
 | `studio-v1/` | Snapshot of the Studio lab: the editor (`studio.html`), athlete pages (`site.html`), the five looks, 15 examples, tests (`tools/`), and its own notes (`HANDOFF.md`, `PORTING.md`, `DECISIONS-SESSION-7.md`) |
 | `homepage-v2/` | Snapshot of the homepage design (it loads the Studio's looks and examples from `../studio-v1/`) |
