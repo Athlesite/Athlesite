@@ -248,7 +248,12 @@ export function privateDraftSuite(open) {
         await db.run(
           `update public.athlete_profile_drafts set slug = '${slug}' where owner_user_id = '${uid}'`
         );
-        await refused(restore(), code);
+        await assert.rejects(restore(), (error) => {
+          assert.equal(error.code, code);
+          // Only PGlite passes the detail on.
+          if (slug === "admin" && "detail" in error) assert.equal(error.detail, "slug:reserved-slug");
+          return true;
+        });
         assert.equal(await db.liveOf(uid), undefined);
       }
       // The way out: save another username first.
@@ -694,10 +699,23 @@ export function privateDraftSuite(open) {
       await db.invite(email);
       await db.call(`private.open_account_deletion('${uid}')`);
       await db.run(
-        `update public.account_deletions set closed_at = now() where owner_user_id = '${uid}'`
+        `update public.account_deletions set opened_at = '2000-01-01', closed_at = now()
+         where owner_user_id = '${uid}'`
       );
       assert.equal(await db.call(`private.open_account_deletion('${uid}')`), "opened");
+      // The wait for late uploads is counted from this time, so it must not be the old one.
+      const [record] = await db.rows(
+        `select closed_at, opened_at > now() - interval '1 hour' as recent
+         from public.account_deletions where owner_user_id = $1`, [uid]
+      );
+      assert.deepEqual(record, { closed_at: null, recent: true });
       assert.equal(await db.callAs(uid, calls.attest()), "refused");
+    });
+
+    test("one can be opened after the Auth user is already gone", async () => {
+      const { uid } = await db.athlete();
+      await db.run(`delete from auth.users where id = '${uid}'`);
+      assert.equal(await db.call(`private.open_account_deletion('${uid}')`), "opened");
     });
 
     test("an unknown or missing account is refused", async () => {

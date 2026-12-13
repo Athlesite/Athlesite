@@ -237,6 +237,50 @@ describe("races", { skip }, () => {
       assert.equal(await db.callAs(late.uid, "public.participation_allows_retention()"), false);
     });
 
+    test("attesting twice at once makes one record, and both succeed", async () => {
+      const who = await db.user();
+      await db.invite(who.email);
+      const attest = (s) => s.callAs(who.uid, calls.attest());
+      assert.deepEqual(await overlap(attest, attest), { value: "already_initialized" });
+      const events = await db.rows(
+        "select 1 as n from public.participation_events where owner_user_id = $1", [who.uid]
+      );
+      assert.equal(events.length, 1);
+    });
+
+    test("an account deletion commits first: the waiting claim is refused", async () => {
+      const who = await db.user();
+      await db.invite(who.email);
+      const result = await overlap(open(who), (s) => s.callAs(who.uid, calls.attest()));
+      assert.deepEqual(result, { value: "refused" });
+      const [invite] = await db.rows(
+        "select owner_user_id from public.pilot_invites where email = $1", [who.email]
+      );
+      assert.equal(invite.owner_user_id, null);
+    });
+
+    test("the owner deletes a row while a create waits: create restores it", async () => {
+      for (const table of ["athlete_profile_drafts", "athlete_profiles"]) {
+        const who = await db.athleteWithDraft();
+        const result = await overlap(
+          (s) => s.as(who.uid, () => s.run(`delete from public.${table}`)),
+          create(who, fieldsFor(who.uid, who.slug))
+        );
+        assert.equal(result.value.created, table === "athlete_profile_drafts");
+        assert.equal((await db.draftOf(who.uid)).draft_id, result.value.draft_id);
+        assert.equal((await db.liveOf(who.uid)).slug, who.slug);
+      }
+    });
+
+    // Otherwise a save and the removal of the account could each wait for the other.
+    test("a save does not lock the Auth user", async () => {
+      const who = await db.athleteWithDraft();
+      await first.run("begin");
+      await save(who, { bio: "x" })(first);
+      await second.run(`select 1 from auth.users where id = '${who.uid}' for update nowait`);
+      await first.run("commit");
+    });
+
     test("the owner deletes the draft while a save waits", async () => {
       const who = await db.athleteWithDraft();
       const remove = (s) =>
