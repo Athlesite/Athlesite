@@ -103,7 +103,6 @@
         layout: { cover: '', stats: '', gallery: '', film: '', mirror: false }, // variation ids ('' = the look's default); mirror flips the cover
         order: null,          // null = the look's own order; an array once the athlete rearranges
         hidden: [],           // section keys the athlete turned off
-        mark: { kind: 'initials', text: '' }, // brand kit grows this in step 3
         intro: true,          // the look's opening animation on each visit
       },
     };
@@ -147,6 +146,8 @@
     d.heroPhotoPositionY = clamp(Number(d.heroPhotoPositionY), 0, 1, 0.3);
     d.heroPhotoZoom = clamp(Number(d.heroPhotoZoom), 1, 1.8, 1);
     const g = Object.assign({}, base.design, src.design || {});
+    // Only the keys the product's design contract knows (design-settings.ts): its check refuses any other.
+    for (const k of Object.keys(g)) if (!(k in base.design)) delete g[k];
     if (Array.isArray(g.order)) {
       const known = new Set(DEFAULT_ORDER);
       g.order = g.order.filter((k) => known.delete(k)); // drops unknown keys and duplicates
@@ -156,9 +157,9 @@
       g.order = null;
     }
     g.hidden = Array.isArray(g.hidden) ? g.hidden.filter((k) => k in SECTIONS) : [];
-    g.mark = Object.assign({}, base.design.mark, g.mark || {});
     g.intro = g.intro !== false;
     g.layout = Object.assign({}, base.design.layout, g.layout || {});
+    for (const k of Object.keys(g.layout)) if (!(k in base.design.layout)) delete g.layout[k];
     g.layout.mirror = g.layout.mirror === true;
     if (!['', 'color', 'mono', 'duotone'].includes(g.photo)) g.photo = '';
     if (typeof g.type !== 'string') g.type = '';

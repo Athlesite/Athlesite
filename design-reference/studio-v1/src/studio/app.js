@@ -126,9 +126,25 @@
   device.set('desktop', true);
   $('#device-slot').append(device.el);
 
+  // Phones: in visitor view the page can also be seen the way a computer shows it, shrunk to fit,
+  // so an athlete building on their phone can check the desktop page without another device.
+  // Editing always uses the phone view (a quarter-size page is too small to tap).
+  let smallPick = 'phone';
+  const small = S.ui.Seg({ label: 'See your page on', onPick: (v) => {
+    smallPick = v; preview.setSmallView(v);
+    announce(v === 'computer' ? 'Computer view: your page as a laptop shows it, shrunk to fit your screen.' : 'Phone view.');
+  } });
+  small.items([{ id: 'phone', label: 'Phone' }, { id: 'computer', label: 'Computer' }]);
+  small.set('phone', true);
+  const smallWrap = document.createElement('div');
+  smallWrap.className = 'pv-size';
+  smallWrap.append(small.el);
+  $('#canvas').append(smallWrap);
+
   let sheetBeforeVisit = '';
   const showMode = (v) => {
     preview.setMode(v); document.body.classList.toggle('is-visitor', v === 'visitor');
+    preview.setSmallView(v === 'visitor' ? smallPick : 'phone');
     // Phones: a visitor sees the page, not the tools. The sheet drops to its handle and comes back
     // to where it was on Edit (a full sheet used to cover the whole page in visitor view).
     if (narrow()) {
@@ -149,7 +165,7 @@
   const saveEl = $('#save-state');
   store.onSaveState((s) => {
     saveEl.dataset.state = s;
-    saveEl.textContent = s === 'error' ? 'Couldn’t save on this device' : s === 'saving' ? 'Saving…' : 'Saved on this device';
+    saveEl.textContent = s === 'error' ? 'Couldn’t save your draft' : s === 'saving' ? 'Saving…' : 'Draft saved';
   });
 
   // — Toast: a short confirmation (saved, opened) or problem, also read out to screen readers —

@@ -64,3 +64,15 @@ and college to pros, amateurs and Olympic-style sports. Willy: "replace some of 
     - its wheel order lists the old example names (the new three go to the end until it's updated);
     - Jordan's window hard-codes "Class of 2027";
     - its "High school / College recruiting details" line only knows two levels.
+
+## design-v1.1 (2026-12-13), after CFul's backend update
+12. **The design object matches CFul's contract (`src/lib/design-settings.ts`, merged to the product's `main`).**
+    The lab's look option ids, section keys, layout options and defaults already matched. The unused
+    `design.mark` placeholder is removed, because his strict parser rejects unknown keys. `normalizeProfile` now
+    drops any design or layout key the contract doesn't list.
+13. **Save status reads "Draft saved"**, plus "Saving…" and "Couldn't save your draft". It matches the
+    draft/published split.
+14. **Computer view on phones (CFul's ask).** In visitor view on a phone, a Phone / Computer switch floats above
+    the sheet. Computer shows the 1440-wide page shrunk to fit. Editing stays phone-only.
+15. **No manual Save button (pushback, for Willy and CFul).** Autosave plus "Draft saved" plus Publish changes is
+    clearer than Save next to Publish.

@@ -47,25 +47,30 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     const thumb = host.querySelector('.pv-thumb');
     let [front, back] = host.querySelectorAll('iframe');
     let device = 'desktop', mode = 'edit', active = null;
+    let small = 'phone'; // on a phone: 'phone' fills the screen, 'computer' shows the desktop page shrunk to fit
     let gen = 0, latest = null, pendingIntro = false, fading = null, firstPaint = true;
     let rafId = 0, loading = false, tintTimer = 0;
 
     // — Sizing: a 1440-wide desktop (scaled to fit) or a 390×844 phone. On a narrow screen the
-    //   page simply fills the canvas at its real width. —
+    //   page simply fills the canvas at its real width, or, to check the computer view from a
+    //   phone, the 1440-wide page shrinks to the screen's width (about a quarter size). —
     function layout() {
       const W = host.clientWidth, H = host.clientHeight;
       const narrow = innerWidth < 800;
       let w, h, scale;
-      if (narrow) { w = W; h = H; scale = 1; }
+      const shrunk = narrow && small === 'computer';
+      if (shrunk) { w = SIZES.desktop[0]; scale = (W - 24) / w; h = (H - 24) / scale; }
+      else if (narrow) { w = W; h = H; scale = 1; }
       else if (device === 'phone') { [w, h] = SIZES.phone; scale = Math.min(1, (H - 48) / (h + 2 * PHONE_BEZEL), (W - 48) / (w + 2 * PHONE_BEZEL)); }
       else { w = SIZES.desktop[0]; scale = Math.min(1, (W - 48) / w); h = Math.max(560, (H - 48) / scale); }
       viewport.classList.toggle('is-phone', device === 'phone' && !narrow);
-      viewport.classList.toggle('is-fill', narrow);
+      viewport.classList.toggle('is-fill', narrow && !shrunk);
+      viewport.classList.toggle('is-shrunk', shrunk);
       viewport.style.setProperty('--pv-s', scale);
       Object.assign(viewport.style, {
         width: w + 'px', height: h + 'px', transform: `scale(${scale})`,
         left: Math.round((W - w * scale) / 2) + 'px',
-        top: narrow ? '0px' : Math.round(Math.max(24, (H - h * scale) / 2)) + 'px',
+        top: shrunk ? '12px' : narrow ? '0px' : Math.round(Math.max(24, (H - h * scale) / 2)) + 'px',
       });
     }
 
@@ -324,10 +329,19 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     let deviceToken = 0;
     function setDevice(next) {
       if (next === device) return;
+      resize(() => { device = next; });
+    }
+    /** On a phone: the phone view ↔ the computer view shrunk to fit, with the same dip. */
+    function setSmallView(next) {
+      if (next === small) return;
+      if (innerWidth >= 800) { small = next; return; }
+      resize(() => { small = next; });
+    }
+    function resize(change) {
       const my = ++deviceToken;
       const apply = () => {
         const anchor = anchorOf(front);
-        device = next;
+        change();
         layout();
         restore(front, anchor);
       };
@@ -351,7 +365,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     addEventListener('resize', layout);
     layout();
     return {
-      update, setDevice, setMode, setActive, reveal, layout,
+      update, setDevice, setSmallView, setMode, setActive, reveal, layout,
       setInset(px) { inset = Math.max(0, px || 0); },
       play: () => latest && update(latest, { intro: true }),
       get device() { return device; },

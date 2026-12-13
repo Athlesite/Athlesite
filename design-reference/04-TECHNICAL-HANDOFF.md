@@ -1,15 +1,15 @@
 # 04 · Technical handoff: frontend → backend
 
-For CFul, answering his five questions (2026-12-12). Checked against GitHub the same day.
+For CFul, answering his five questions (2026-12-12). Updated 2026-12-13 for `design-v1.1` (§6).
 
 ## 1. Source of truth
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | branch **`claude/studio-design-reference` @ `d667cb0`**, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy's design lab @ `e9676ca`. |
+| Latest approved frontend | tag **`design-v1.1`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy's design lab @ `0783016`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
-| Product (your side) | `main` @ `ef04553` (**2026-10-14**) | Your newer backend work isn't on GitHub yet. Pushing it is step 1 for "one source of truth". |
+| Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
 
 The branch adds only `design-reference/` plus two ignore lines in `eslint.config.mjs`. It changes no app code, schema, RLS, Storage, auth or env, so it can't conflict with your work.
 
@@ -42,8 +42,8 @@ paths), `is_published`, the published-profile RPC (the 18 public fields), the sl
 
 **Missing (needs backend work):**
 1. **Design settings storage:** look, palette, accent, fonts, cover, layouts, section order and hidden sections,
-   as one versioned, allow-listed design JSON (proposed `design` column). Without it every page renders the
-   default look. It's needed for launch.
+   as one versioned, allow-listed design JSON. **Built since this was written:** `src/lib/design-settings.ts`
+   and its persistence on `main` (PRs #38/#39). It matches the Studio exactly (§6).
 2. **Draft vs. published copy, for "Publish changes"** (decided). Today one row plus `is_published` means
    every save goes live. Publish changes needs a published snapshot kept separately from the private draft
    (a published-revision column or table) and a "publish = copy draft → published" action. The public RPC
@@ -116,3 +116,43 @@ a short, listed change on top (a new tag, `design-v1.1` and so on), never a sile
 4. Port the athlete page looks and `/[slug]`.
 5. Port the Studio (setup + editor + publish) onto the existing save/upload/publish logic.
 6. Port the homepage last. It's the most self-contained.
+
+## 6. `design-v1.1`: checked against your merged backend (2026-12-13)
+
+**The changes since `design-v1`:**
+
+1. **Design settings now match your contract exactly.** I checked `src/lib/design-settings.ts` on `main` against
+   the Studio. All of these are identical:
+   - every look's palette, font-pairing and cover ids;
+   - the section keys and their default order;
+   - the layout options and the defaults.
+
+   The one difference was ours: the Studio's design object still carried an unused placeholder,
+   `mark: { kind, text }`. Your `parseDesignSettings` rejects unknown keys, so it would have refused every save.
+   It's gone. The Studio's loader now also drops any design or layout key your contract doesn't list, so pages
+   saved earlier come out clean.
+2. **Save status reads "Draft saved"** (also "Saving…" and "Couldn't save your draft"). It replaces "Saved on this
+   device". This is the wording for your autosave of the private draft (PR #40).
+3. **Computer view on phones.** The Studio already had a Desktop / Phone switch in its toolbar on computers. On
+   a phone, "View as visitor" now shows a **Phone / Computer** switch. Computer view shows the full desktop
+   page shrunk to the phone's width (about a quarter size) for checking layout, photos and colours.
+   - Editing always uses the phone view, because a quarter-size page is too small to tap.
+   - Code: `setSmallView` in `src/studio/preview.js` and `.pv-size` in `studio.css`.
+
+**Your five asks for the frontend:**
+
+| Ask | Where it is in the design |
+| --- | --- |
+| All five styles on desktop and mobile | Every look at desktop and phone sizes, covered by the design tests (`tools/run-all.js`) |
+| Desktop/mobile preview in Studio | Toolbar Desktop / Phone on computers. Phone / Computer in visitor view on phones (above). |
+| Clear Save, Preview, Publish Changes | **Save** = autosave with a status line, so there's no Save button. A second button beside Publish would make athletes wonder which one puts the page live. **Preview** = "View as visitor" (public fields only). **Publish / Publish changes / Unpublish** = `src/studio/publish.js`. Publish changes only lights up when something public changed. |
+| Edit without losing changes | Autosave after every change (debounced 400 ms), a save when the tab closes, and undo/redo. All of it is in `src/studio/store.js`, where `commit()` is the single entry point. Your draft autosave plugs in there. |
+| Clean handoff | This file, plus `02-VISIBILITY-MATRIX.md` (fields) and `03-BACKEND-HOOKS.md` (every place the UI touches the backend) |
+
+**Lab-only things not to port:**
+- the **File** menu (Save to a file, Open a file, Ctrl/Cmd+S), which is the prototype's stand-in for an account;
+- the **test athlete** picker;
+- the `?a=`, `?ex=` and `?device=` URL switches;
+- `localStorage`/IndexedDB storage (§4.5).
+
+"Start a new page…" stays a product question: should an account have one page or several?
