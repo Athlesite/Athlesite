@@ -70,7 +70,7 @@ The same checks (`scripts/m1-draft-fields-suite.mjs`) run in two places:
 | Where | What | When |
 | --- | --- | --- |
 | PGlite 0.3.16 | PostgreSQL 17 compiled to WebAssembly, one connection | Every `npm test` |
-| A `postgres:17` container | A real server, with several connections | Every `npm test` in CI. Locally with Docker and `ATHLESITE_POSTGRES_TESTS=1` |
+| A `postgres:17.12` container, pinned by digest | A real server, with several connections | Every `npm test` in CI. Locally with Docker and `ATHLESITE_POSTGRES_TESTS=1` |
 
 The container has no network, password or secret, and is deleted afterwards. It cannot reach a hosted
 project. CI fails, rather than skips, if it cannot start.

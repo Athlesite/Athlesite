@@ -14,7 +14,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
-export const POSTGRES_IMAGE = "postgres:17";
+/** Pinned by digest, so the server changes only when this line does. */
+export const POSTGRES_IMAGE =
+  "postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9";
 
 /**
  * In CI these tests must run, and a missing Docker is a failure. Elsewhere they are
