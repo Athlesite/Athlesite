@@ -1,12 +1,14 @@
 # Proposal: private drafts and explicit Publish Changes
 
-Status: **proposed. No migration, function or route exists.** The detail is in the
-[M1 specification](private-draft-m1-spec.md). Aligned with `main` @ `f90e99e`; live database
-state comes from the founder record in `docs/ai/NOW.md` and was not verified.
+Status: **proposed. Nothing is deployed.** The detail is in the
+[M1 specification](private-draft-m1-spec.md). Aligned with `main` @ `846d062`. Migration histories
+were read live by a founder on 2026-12-13.
 
 Founder decisions already made: one private draft covering content **and** design; switching looks
 resets incompatible palette, type and cover; invitation-only pilot enforced by the database;
-immutable published photos.
+immutable published photos; **during the 18+ pilot, creating and saving a draft require an approved
+adult record**. That last one is a pilot limit, not a permanent restriction on minors: the
+specification (section 5) lists what guardian support needs later.
 
 ## The problem today
 
@@ -77,23 +79,23 @@ or giving up immutable published photos.
 
 ## Migrations
 
-Four guardian migrations (`20261013000001`, `20261014000001`–`3`) are recorded as not in
-production, and `supabase db push` applies every file a database lacks. Manual SQL and ledger
-repair are ruled out. Before anything, a founder reads the migration history of **every**
-persistent database and checks unpushed work.
+Athlete production has 11 migrations and no guardian one. Ops has 2 of its own. Runtime Acceptance has
+23: the base 11, the 4 guardian files in this repository, and 8 whose files are on no GitHub branch.
 
-| Option | What it means |
-| --- | --- |
-| A. Finish guardian first | Clear the gates in `RUNBOOK-phase2-acceptance.md`, including the stop before arming |
-| **B. Move guardian files aside (preferred if clean)** | A reviewed PR moves the four out unchanged; they return later with newer timestamps, arming last. Ruled out if any persistent database has one applied |
+The guardian files stay unchanged and where they are. M1 is released from a **separate folder** holding
+exactly the 11 base files and M1, checked against the target's history before anything is applied. The
+procedure, the reserved version and the CLI risks are in the specification, section 14. This replaces
+the earlier choice between finishing guardian first and moving its files aside. Manual SQL and ledger
+repair stay ruled out.
 
 M3, showing design publicly, **widens the public projection** and needs separate approval.
 
 ## Sequence
 
 1. First coding milestone: the draft field contract (no database). **Done**, merged in PR #43.
-2. Founder: migration histories; disposable project; gates H0 and H1.
-3. Publisher hosting and guardian sequencing decisions.
+2. Founder: migration histories (**done**); disposable project; gates H0 and H1. Meanwhile the SQL is
+   written and tested in `db/m1/`, starting with the field checks in PR #45.
+3. Publisher hosting decision.
 4. SQL, publisher and app code with contract tests. Merged, not deployed.
 5. M1, then M1b, on non-production; H1-D, H1-R, and H2 to H6.
 6. Production M1, publisher and app; verify with publishing off. No draft photo access yet.
@@ -107,8 +109,9 @@ off until a founder approves turning it back on.
 ## Founder decisions before SQL
 
 1. Publisher credential, after H0.
-2. Who writes SQL and contract scripts: this repository's Claude settings deny edits under
-   `supabase/**` and to several of those scripts.
-3. Migration ordering, after the histories.
+2. ~~Who writes SQL.~~ **Decided 2026-12-13:** Claude writes development SQL in `db/m1/` only. Edits under
+   `supabase/**` stay denied, so a founder adds the finished migration and its hash pin.
+3. ~~Migration ordering.~~ **Decided 2026-12-13:** the separate release folder, with `20261012000002`
+   provisionally reserved.
 4. The revoked grants, three-bucket Storage policies and invitation design.
 5. The photo URL policy.

@@ -1,6 +1,7 @@
 # M1 specification: private drafts, invitations and publishing
 
-Status: **specification only. No SQL, function or route exists. Not approved for execution.**
+Status: **specification. Nothing is deployed or approved for deployment.** The field checks of
+section 6 exist as development SQL outside the migrations folder (section 13).
 Rationale and founder decisions are in [`private-draft-publish.md`](private-draft-publish.md).
 Where the two differ, this file governs.
 
@@ -193,6 +194,17 @@ Owner `postgres`, `set search_path = ''`, references schema-qualified, `EXECUTE`
 | `is_publicly_referenced_media(name)` (replaced) | `anon`, `authenticated` | true only when a published row names exactly this object in its owner's `hero/` folder |
 | `revoke_pilot_invite(email)`, `open_account_deletion(uid)`, `close_account_deletion(uid)`, `set_publishing(bool)` | none (founder, SQL editor) | section 9 |
 
+**Adults only during the 18+ pilot (founder decision, 2026-12-13).** Creating and saving a draft
+require an approved **adult** participation record. This is narrower than today's rule: Phase 1b lets
+an approved minor store a profile, though not publish it, and replacing
+`participation_allows_retention()` removes that. It affects no one in production today, because
+nothing on `main` can create a minor's record. It is a limit of this pilot, **not a permanent restriction on minors**.
+
+*Guardian compatibility, future work.* Before any approved minor uses the product, a reviewed forward
+migration must let `private.owner_eligible` distinguish storing from publishing again, and decide how
+guardian approval, invitations and account deletion combine. Any guardian migration that replaces a
+function M1 also replaces must be reviewed against M1 first, because the later one wins.
+
 **Claim and attest**, one transaction: owner lock; find the invite already claimed by `auth.uid()`,
 else lock (`for update`) the unclaimed invite for the **confirmed** email now in `auth.users`,
 normalized as stored. The email is the one read inside this transaction; a change committing later
@@ -229,7 +241,8 @@ Errors: `PT409` stale; `42501` not eligible; `23514` invalid field; `23505` slug
 
 The allow-list, and the rules the database must apply. `src/lib/draft-fields.ts` (merged, PR #43) is
 the same contract in the application; a shared set of accept and reject cases tests both. It is not
-enforcement, since the athlete's browser runs it.
+enforcement, since the athlete's browser runs it. **Where the two cannot match exactly, the database
+is the stricter one**, and `db/m1/README.md` (PR #45) lists every difference.
 
 The application accepts athlete input only as JSON text and sends the **checked result**, never the
 original text: the `value` of `validateDraftFields` as `p_fields`, the `changes` of
@@ -252,11 +265,12 @@ Text is measured in characters; NUL and unpaired surrogates are refused. JSON si
 | `highlight_links` | array of exactly `{label, url}` strings, at most 16,384 bytes |
 | `recruiting_status` | `open`, `not_open` or `undecided` |
 | `nil_open` | boolean |
-| `design_settings` | object under 4,096 bytes matching `src/lib/design-settings.ts` (keys and per-look values). In create and save it is the **complete** value, every key including every `layout` key, or `{}` for all defaults; any other partial value is refused. Stored written out in full |
+| `design_settings` | object under 4,096 bytes matching `src/lib/design-settings.ts` (keys and per-look values). The database takes only the **complete** value, every key including every `layout` key, with the accent in upper case. The application turns `{}` (all defaults) and partial changes into that before sending |
 
 **Highlight URL:** stored without surrounding whitespace, and either empty, `https://…`, or a
 YouTube form the profile page embeds (also without a scheme or with `http`), which is never used
-as a link destination.
+as a link destination. The database accepts only plain host names and refuses what only a URL parser
+could judge, such as a user name, an IP address or an international name.
 
 Zero height or weight means "not shown", as today. A caller can never set owner, ids, `revision`,
 `design_settings_version`, timestamps or `is_published`. An unknown key is refused.
@@ -353,9 +367,11 @@ access to draft Storage; M1b adds it only after H1-D and H1-R (section 2). Then:
 app, verification with publishing off, founder switches it on. Recheck that the legacy bucket is
 still empty after the proven upload drain.
 
-Before M1: every persistent database's migration history is checked. If unapplied guardian files
-are moved, every pinned path and contract that names them changes in the same PR. Guardian arming
-is staged on its own, never in the same push. If the guardian hook is armed, the publisher role
+M1 also creates the `private` schema if it is missing, with no access for any client role: production
+has none, because a guardian migration introduces it.
+
+Before its first change, M1 reads the migration ledger and aborts unless it holds exactly the 11 base
+versions of section 14. If the guardian hook is ever armed in the same database, the publisher role
 needs `EXECUTE` on its pre-request dispatcher or its calls fail.
 
 Rollback is forward only: `set_publishing(false)` (waits for commits holding the switch and
@@ -393,7 +409,7 @@ is involved, or its privacy is in doubt, also run the draft Storage rollback (se
 ## 12. Hosted testing
 
 **Minimum to start:** a disposable project on production's Postgres version and plan; a separate
-clone for its CLI link; recorded migration histories for every persistent database; four test
+release folder for its CLI link (section 14); four test
 identities (invited, second invited, uninvited, revoked); no production data.
 
 | Gate | Question | Before |
@@ -410,7 +426,65 @@ identities (invited, second invited, uninvited, revoked); no production data.
 
 H0 on a disposable prototype informs the decision; rerun it against the final migrations.
 
-## 13. First coding milestone
+## 13. Coding milestones
 
-Done. `src/lib/draft-fields.ts`, merged in PR #43 (`f90e99e`): the section 6 contract as a validator,
-partial patches and the domain mapping. Nothing calls it yet. When the SQL is written, shared cases hold the two to the same behavior.
+1. `src/lib/draft-fields.ts`, merged in PR #43: the section 6 contract as a validator, partial patches
+   and the domain mapping. Nothing calls it yet.
+2. PR #45 (draft): the same contract as private PostgreSQL functions in `db/m1/`, with shared cases.
+   No table, grant, policy or publishing function.
+
+M1 is written in `db/m1/`, which nothing deploys, and becomes one migration only when it is finished,
+reviewed and approved.
+
+## 14. Migration histories and the release folder
+
+Migration histories, read live by a founder on 2026-12-13. They show which **versions** were applied,
+not that the database still matches the files.
+
+| Project | Applied | Detail |
+| --- | --- | --- |
+| Athlete production | 11 | The base set, through `20261012000001`. No guardian migration |
+| Original Athlesite / Ops | 2 | Ops only: `20260905191404`, `20260906145046` |
+| Runtime Acceptance | 23 | The 11 base, the 4 guardian files in this repository, and **8 more with no file on any GitHub branch**, through `20261019000001`. Includes the arming migration |
+
+Production and Runtime Acceptance stay separate. M1 is never tested on or applied to Runtime
+Acceptance or Ops.
+
+**The four guardian files stay exactly as they are:** not edited, renamed, moved, reordered or deleted.
+`supabase db push` applies every file a database lacks, so a release is **never pushed from a checkout
+of this repository**. It is pushed from a folder built for that one release.
+
+**Version.** `20261012000002` is provisionally reserved for M1. It sorts after the last base migration and
+before the first guardian one, so production and a rebuild from the repository apply the same order,
+and guardian can follow later without an out-of-order override. Recheck every ledger before the file
+is created.
+
+**Procedure.** The tool does not exist yet. Each check stops the release when it fails.
+
+1. A reviewed manifest lists the source commit, the 12 files with their SHA-256, the expected ledger
+   before and after, and the exact CLI version. All 11 base files are listed; only 5 of them are pinned
+   in `scripts/sql-contract.mjs` today.
+2. A script builds a **new** folder outside every checkout from that commit, not from the working tree.
+   It stops if the folder exists, a hash differs, or there is any file beyond those 12 and a minimal
+   configuration.
+3. Only that folder is linked, so no existing link is replaced. A founder supplies the expected project
+   reference from outside the repository, and it must equal the link. Environment variables that
+   could redirect the CLI must be unset.
+4. The remote ledger must be exactly the 11 base versions.
+5. A dry run must list M1 and nothing else.
+6. After founder approval: push, then read the ledger again. It must be exactly those 12.
+
+An empty test project first gets a release of the 11 base files on their own, expecting an empty ledger.
+Then M1 is released exactly as above.
+
+The manifest, dry-run output and both ledger readings are kept, so anyone can rebuild the folder and
+compare it.
+
+**CLI risks.** The current CLI is version 3. Refusing unknown remote versions and out-of-order files was
+confirmed only in version 2's source, so the script makes these checks itself and they are rehearsed
+on a disposable project. In version 3 `db push` targets the local database unless given `--remote`.
+The CLI compares versions, not contents. In version 2 each file commits on its own, so an earlier file
+stays applied when a later one fails.
+
+**Guardian later** uses the same procedure with a longer manifest, the arming migration in a release of
+its own, and a review against M1 first (section 5).
