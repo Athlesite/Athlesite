@@ -12,7 +12,13 @@
  * which is not approved.
  */
 
-import { MAX_HERO_ZOOM, MIN_HERO_ZOOM, type AthleteProfileData } from "@/lib/athlete-profile";
+import {
+  isReservedSlug,
+  isValidSlugFormat,
+  MAX_HERO_ZOOM,
+  MIN_HERO_ZOOM,
+  type AthleteProfileData,
+} from "@/lib/athlete-profile";
 import {
   toAthleteProfileData,
   toAthleteProfileUpdateRow,
@@ -27,6 +33,7 @@ import {
 } from "@/lib/design-settings";
 import { applyDesignSettingsPatch } from "@/lib/design-settings-persistence";
 import { isMediaPathForOwnerSlot, type MediaSlot } from "@/lib/media-paths";
+import { getYouTubeVideoId } from "@/lib/youtube";
 
 export const DRAFT_LIMITS = {
   /** Characters (code points) in `bio`. */
@@ -35,8 +42,18 @@ export const DRAFT_LIMITS = {
   text: 500,
   /** Bytes of `highlight_links` as PostgreSQL prints `jsonb`. */
   highlightLinksBytes: 16 * 1024,
-  /** Bytes of the supplied `design_settings` JSON. */
+  /** `design_settings`, measured the same way, must be UNDER this. */
   designSettingsBytes: 4096,
+} as const;
+
+/**
+ * PROPOSED, not yet approved. Deliberately wide, to catch typing mistakes and
+ * not to judge an athlete's body. Zero is also accepted: the current forms can
+ * produce it, and a profile simply does not show it.
+ */
+export const BODY_LIMITS = {
+  heightIn: { min: 12, max: 108 },
+  weightLb: { min: 20, max: 800 },
 } as const;
 
 /** Enough to show an athlete what is wrong without echoing a hostile payload back. */
@@ -66,6 +83,9 @@ export type DraftViolation = {
     | "invalid-characters"
     | "invalid-value"
     | "invalid-path"
+    | "invalid-slug"
+    | "reserved-slug"
+    | "insecure-url"
     | "incomplete";
 };
 
@@ -129,13 +149,46 @@ function text(limit: number): Rule {
 
 const shortText = text(DRAFT_LIMITS.text);
 
-const wholeNumberOrNull: Rule = (value, fail) => {
-  if (value === null) return null;
-  if (typeof value !== "number" || !Number.isInteger(value)) return fail("wrong-type");
-  // The column is a PostgreSQL integer. No narrower range has been decided.
-  if (value < 0 || value > 2_147_483_647) return fail("out-of-range");
-  return value;
+function bodyMeasure({ min, max }: { min: number; max: number }): Rule {
+  return (value, fail) => {
+    if (value === null) return null;
+    if (typeof value !== "number" || !Number.isInteger(value)) return fail("wrong-type");
+    if (value !== 0 && (value < min || value > max)) return fail("out-of-range");
+    return value;
+  };
+}
+
+/** The same rules the profile forms apply, from the same functions. */
+const slug: Rule = (value, fail, context) => {
+  const candidate = shortText(value, fail, context);
+  if (typeof candidate !== "string") return;
+  if (!isValidSlugFormat(candidate)) return fail("invalid-slug");
+  if (isReservedSlug(candidate)) return fail("reserved-slug");
+  return candidate;
 };
+
+/**
+ * A highlight URL may be empty (an unfilled slot), an `https://` address, or any
+ * YouTube form the profile page already embeds, including one typed without a
+ * scheme or with `http`: those are shown as an HTTPS embed and never used as a
+ * link. Anything else would become a link's `href` as written.
+ */
+function acceptableLink(url: string): boolean {
+  const trimmed = url.trim();
+  if (trimmed === "") return true;
+
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1].toLowerCase();
+  const webOrBare = scheme === undefined || scheme === "http" || scheme === "https";
+  if (webOrBare && getYouTubeVideoId(trimmed) !== null) return true;
+
+  if (!/^https:\/\/[^\s/?#\\][^\s\\]*$/i.test(trimmed)) return false;
+  try {
+    new URL(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function numberBetween(min: number, max: number): Rule {
   return (value, fail) => {
@@ -161,11 +214,29 @@ function photoPath(slot: MediaSlot): Rule {
   };
 }
 
-/** Byte length of the links as `jsonb::text`, which adds a space after `:` and `,`. */
-function jsonbTextBytes(links: { label: string; url: string }[]): number {
-  const compact = new TextEncoder().encode(JSON.stringify(links)).length;
-  // Per link: two colons and one comma inside it. Between links: one comma.
-  return compact + links.length * 3 + Math.max(links.length - 1, 0);
+/** How many spaces `jsonb::text` adds: one after every `:` and every `,`. */
+function separators(value: unknown): number {
+  if (typeof value !== "object" || value === null) return 0;
+  const items = Object.values(value);
+  const colons = Array.isArray(value) ? 0 : items.length;
+  return items.reduce<number>(
+    (total, item) => total + separators(item),
+    colons + Math.max(items.length - 1, 0)
+  );
+}
+
+/**
+ * Byte length of a value as `jsonb::text` would print it. Infinite when it cannot
+ * be turned into JSON at all (circular, a BigInt, nested too deeply).
+ */
+function jsonbTextBytes(value: unknown): number {
+  try {
+    const json = JSON.stringify(value);
+    if (json === undefined) return 0;
+    return new TextEncoder().encode(json).length + separators(JSON.parse(json));
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
 }
 
 const highlightLinks: Rule = (value, fail) => {
@@ -185,30 +256,23 @@ const highlightLinks: Rule = (value, fail) => {
     characters += label.length + url.length;
     if (characters > DRAFT_LIMITS.highlightLinksBytes) return fail("too-large");
     if (!storable(label) || !storable(url)) return fail("invalid-characters", `[${index}]`);
+    if (!acceptableLink(url)) return fail("insecure-url", `[${index}].url`);
     links.push({ label, url });
   }
 
   return jsonbTextBytes(links) > DRAFT_LIMITS.highlightLinksBytes ? fail("too-large") : links;
 };
 
-/** Whether the supplied design JSON is small enough to be worth parsing. */
+/** Checked before parsing, so a huge value costs nothing but its serialization. */
 function designFits(value: unknown): boolean {
-  try {
-    const json = JSON.stringify(value);
-    return (
-      json === undefined ||
-      new TextEncoder().encode(json).length <= DRAFT_LIMITS.designSettingsBytes
-    );
-  } catch {
-    // Circular, or holding a BigInt: not something JSON can carry.
-    return false;
-  }
+  return jsonbTextBytes(value) < DRAFT_LIMITS.designSettingsBytes;
 }
 
 /**
- * A complete design value. A partial one is refused here because storing it
- * would reset the athlete's other choices; partial changes go through
- * `applyDraftPatch`.
+ * A complete design value, or `{}`, which the specification stores as "all
+ * defaults" and which is returned here written out in full. Any other partial
+ * value is refused because storing it would reset the athlete's other choices;
+ * partial changes go through `applyDraftPatch`.
  */
 const designSettings: Rule = (value, fail) => {
   if (!designFits(value)) return fail("too-large");
@@ -223,6 +287,7 @@ const designSettings: Rule = (value, fail) => {
 
   const stored = serializeDesignSettings(parsed.value);
   const supplied = plainEntries(value);
+  if (supplied?.size === 0) return stored;
   const layout = plainEntries(supplied?.get("layout"));
   const complete =
     Object.keys(stored).every((key) => supplied?.get(key) !== undefined) &&
@@ -233,7 +298,7 @@ const designSettings: Rule = (value, fail) => {
 
 /** The allow-list. `Record` makes a column added to DraftFields a compile error until listed. */
 const RULES: Record<keyof DraftFields, Rule> = {
-  slug: shortText,
+  slug,
   first_name: shortText,
   last_name: shortText,
   sport: shortText,
@@ -242,8 +307,8 @@ const RULES: Record<keyof DraftFields, Rule> = {
   school_or_team: shortText,
   city: shortText,
   state: shortText,
-  height_in: wholeNumberOrNull,
-  weight_lb: wholeNumberOrNull,
+  height_in: bodyMeasure(BODY_LIMITS.heightIn),
+  weight_lb: bodyMeasure(BODY_LIMITS.weightLb),
   bio: text(DRAFT_LIMITS.bio),
   hero_photo_position_x: numberBetween(0, 1),
   hero_photo_position_y: numberBetween(0, 1),

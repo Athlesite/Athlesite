@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { createEmptyAthleteProfile } from "@/lib/athlete-profile";
+import { createEmptyAthleteProfile, isReservedSlug } from "@/lib/athlete-profile";
 import { toAthleteProfileUpdateRow } from "@/lib/db-mappers";
 import {
   createDefaultDesignSettings,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/design-settings";
 import {
   applyDraftPatch,
+  BODY_LIMITS,
   DRAFT_FIELD_NAMES,
   DRAFT_LIMITS,
   fromDraftFields,
@@ -181,7 +182,7 @@ describe("size limits", () => {
   });
 
   test("highlight links are measured as PostgreSQL prints them", () => {
-    const link = (length: number) => [{ label: "", url: "a".repeat(length) }];
+    const link = (length: number) => [{ label: "", url: "https://".padEnd(length, "a") }];
     const printedEmpty = '[{"url": "", "label": ""}]';
     const largest = DRAFT_LIMITS.highlightLinksBytes - printedEmpty.length;
     value(check(fields({ highlight_links: link(largest) })));
@@ -191,6 +192,15 @@ describe("size limits", () => {
   test("oversized link arrays are refused", () => {
     const many = Array.from({ length: 100_000 }, () => ({ label: "", url: "" }));
     rejects("highlight_links", many, "highlight_links:too-large");
+  });
+
+  test("design size is measured as jsonb text and must be under the limit", () => {
+    // `{"x": ""}` is nine bytes around the string.
+    const sized = (bytes: number) => ({ x: "a".repeat(bytes - '{"x": ""}'.length) });
+    assert.deepEqual(codes(check(fields({ design_settings: sized(4095) }))), [
+      "design_settings.x:unknown-key",
+    ]);
+    rejects("design_settings", sized(4096), "design_settings:too-large");
   });
 
   test("an oversized design value is refused before it is parsed", () => {
@@ -294,15 +304,136 @@ describe("partial updates", () => {
     );
   });
 
-  test("a full save refuses a partial design value rather than resetting it", () => {
-    rejects("design_settings", {}, "design_settings:incomplete");
+  test("a full save reads {} as all defaults and writes them out", () => {
+    assert.deepEqual(
+      value(check(fields({ design_settings: {} }))).design_settings,
+      serializeDesignSettings(createDefaultDesignSettings())
+    );
+  });
+
+  test("a full save refuses any other partial design value rather than resetting it", () => {
     rejects("design_settings", { look: "editorial" }, "design_settings:incomplete");
+    rejects("design_settings", { layout: {} }, "design_settings:incomplete");
   });
 
   test("an oversized stored value can be fixed by the change that edits it", () => {
     const stored = fields({ bio: "a".repeat(DRAFT_LIMITS.bio + 1) });
     assert.deepEqual(codes(patch({ city: "Austin" }, stored)), ["bio:too-long"]);
     assert.equal(value(patch({ bio: "Short" }, stored)).bio, "Short");
+  });
+});
+
+describe("slugs follow the existing profile rules", () => {
+  test("valid ones are accepted", () => {
+    for (const candidate of ["abc", "test-athlete", "a1-b2", "a".repeat(30)]) {
+      assert.equal(value(patch({ slug: candidate })).slug, candidate);
+    }
+  });
+
+  test("badly formed ones are refused", () => {
+    for (const candidate of [
+      "",
+      "ab",
+      "a".repeat(31),
+      "1abc",
+      "-abc",
+      "a--b",
+      "Abc",
+      "a b",
+      "a_b",
+      "a/b",
+      " abc",
+    ]) {
+      rejects("slug", candidate, "slug:invalid-slug");
+    }
+  });
+
+  test("reserved names are refused", () => {
+    for (const candidate of ["admin", "guardian", "edit-profile", "privacy", "jordan-bell", "www"]) {
+      assert.ok(isReservedSlug(candidate));
+      // "www" happens to be long enough to pass the format rule.
+      rejects("slug", candidate, "slug:reserved-slug");
+    }
+  });
+});
+
+describe("highlight URLs", () => {
+  const link = (url: string) => [{ label: "Film", url }];
+  const id = "dQw4w9WgXcQ";
+
+  test("empty slots, https links and embeddable YouTube forms are accepted", () => {
+    for (const url of [
+      "",
+      "   ",
+      "https://www.hudl.com/video/1",
+      "HTTPS://example.com/a?b=c#d",
+      `youtube.com/watch?v=${id}`,
+      `www.youtube.com/shorts/${id}`,
+      `http://youtu.be/${id}`,
+      `https://m.youtube.com/embed/${id}`,
+    ]) {
+      assert.deepEqual(value(patch({ highlight_links: link(url) })).highlight_links, link(url));
+    }
+  });
+
+  test("everything else is refused", () => {
+    for (const url of [
+      "http://www.hudl.com/video/1",
+      "www.hudl.com/video/1",
+      "//evil.example",
+      "/relative",
+      "javascript:alert(1)",
+      "  JavaScript:alert(1)",
+      "java\nscript:alert(1)",
+      `javascript://youtube.com/watch?v=${id}%0aalert(1)`,
+      "data:text/html,x",
+      "mailto:a@example.com",
+      "ftp://example.com",
+      "https:example.com",
+      "https:/example.com",
+      "https://",
+      "https://a b.com",
+      "https://\\evil.example",
+      "http://youtube.com/notavideo",
+    ]) {
+      rejects("highlight_links", link(url), "highlight_links[0].url:insecure-url");
+    }
+  });
+
+  test("the error names the link at fault", () => {
+    rejects(
+      "highlight_links",
+      [...link("https://ok.example"), ...link("http://no.example")],
+      "highlight_links[1].url:insecure-url"
+    );
+  });
+});
+
+describe("height and weight", () => {
+  test("accept unset, zero and both ends of the proposed range", () => {
+    const { heightIn, weightLb } = BODY_LIMITS;
+    for (const height_in of [null, 0, heightIn.min, heightIn.max]) {
+      assert.equal(value(patch({ height_in })).height_in, height_in);
+    }
+    for (const weight_lb of [null, 0, weightLb.min, weightLb.max]) {
+      assert.equal(value(patch({ weight_lb })).weight_lb, weight_lb);
+    }
+  });
+
+  test("refuse values just outside it", () => {
+    const { heightIn, weightLb } = BODY_LIMITS;
+    for (const height of [1, heightIn.min - 1, heightIn.max + 1]) {
+      rejects("height_in", height, "height_in:out-of-range");
+    }
+    for (const weight of [1, weightLb.min - 1, weightLb.max + 1]) {
+      rejects("weight_lb", weight, "weight_lb:out-of-range");
+    }
+  });
+
+  test("an out-of-range stored value is reported, and can be fixed in the same change", () => {
+    const stored = fields({ weight_lb: 5000 });
+    assert.deepEqual(codes(patch({ city: "Austin" }, stored)), ["weight_lb:out-of-range"]);
+    assert.equal(value(patch({ weight_lb: 185 }, stored)).weight_lb, 185);
   });
 });
 
