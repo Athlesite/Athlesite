@@ -1,8 +1,10 @@
 # NOW — Athlesite current state
 
-Checkpoint updated: 2026-10-14 · repository base `main` @
-`a2752f2e97bbd24b2409f0422767b3d77cec8bc7` (Phase 2 production readiness merged;
-runtime acceptance remains pending). Live Phase 1b checkpoint below is unchanged.
+Checkpoint updated: 2026-12-13 · repository base `main` @
+`cf2ad48111583101ff01632b635de2df662a8dab` (PR #47, M1 slice 2, merged). **This update covers
+the M1 private-draft work only** (first entry under "In flight") and the migration counts,
+which a founder read live on 2026-12-13. Everything else was last reconciled on 2026-10-14
+at `a2752f2`.
 
 Refreshed for the **Phase 1b live checkpoint reconciliation**, using the founder's
 production handoff. **Phase 1a — LIVE + HEALTHY. Phase 1b — LIVE + STRUCTURALLY VERIFIED.**
@@ -49,6 +51,27 @@ refreshed these docs. Merged branches have since been deleted.
 
 ## In flight
 
+- **M1 private drafts — SQL MERGED, NOTHING DEPLOYED.** Invited adults edit a private draft;
+  publishing is a separate step. All M1 SQL is in `db/m1/`, which no tool deploys; start with
+  its `README.md`. No app code uses it and today's editor is unchanged.
+  - **On `main`:** field rules (PR #45), PostgreSQL 17 tests in CI (PR #46), invitations,
+    eligibility, the draft table and the create and save functions (PR #47).
+  - **Open drafts:** PR #40, the governing specification, cutover requirements and the design
+    for ending unclaimed invitations; PR #42, the H0/H1 test plan and runner.
+  - **Founder decisions, 2026-12-13:** 18+ invited pilot; athletes lose direct writes to
+    `athlete_profiles` when M1 is applied; text-only drafts are fine in development, but
+    photo upload and display must work before the first athlete-facing pilot; opening an
+    account deletion must also end an unclaimed invitation (later slice).
+  - **Next:** gates H0 (can the publisher's credential be limited?) and H1 (is the published
+    photo bucket closed to athletes?) on an empty, disposable Supabase project. Neither has
+    run and no project exists.
+  - **Open:** H0-15, how the publisher's credential is renewed. It waits for Supabase's answer
+    on API keys limited to a custom role. Do not assume that is supported.
+  - **Do not apply M1 on its own.** It needs publishing, the new editor and the later gates,
+    released together (`private-draft-cutover.md` in PR #40).
+  - **Migrations, read live 2026-12-13:** production 11 (unchanged), Ops 2, Runtime
+    Acceptance 23. Never release from a checkout of this repository: it also holds four
+    guardian files that production lacks.
 - **Phase 2 production readiness — MERGED, NOTHING DEPLOYED.** Current repository
   base is `main` @ `a2752f2`; runtime-gap acceptance patch is on
   `codex/phase2-runtime-acceptance-gaps` from that exact commit. The readiness package,
