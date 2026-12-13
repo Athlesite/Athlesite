@@ -252,6 +252,14 @@ describe("races", { skip }, () => {
       assert.equal(removed.code, undefined);
       assert.equal(await db.draftOf(saving.uid), undefined);
 
+      const finishing = await db.athlete();
+      const after = await overlap(
+        create(finishing, fieldsFor(finishing.uid, "just-in-time")), remove(finishing)
+      );
+      assert.equal(after.code, undefined);
+      assert.equal(await db.draftOf(finishing.uid), undefined);
+      assert.equal(await db.liveOf(finishing.uid), undefined);
+
       const creating = await db.athlete();
       const result = await overlap(
         remove(creating), create(creating, fieldsFor(creating.uid, "too-late"))

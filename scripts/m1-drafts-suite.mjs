@@ -239,6 +239,24 @@ export function privateDraftSuite(open) {
       assert.deepEqual(await db.liveOf(uid), live);
     });
 
+    test("restoring the live row needs a username that is still acceptable and free", async () => {
+      const taken = await db.athleteWithDraft();
+      const { uid, draft } = await db.athleteWithDraft();
+      await db.as(uid, () => db.run("delete from public.athlete_profiles"));
+      const restore = () => db.callAs(uid, calls.create(fieldsFor(uid, "sent-but-unused")));
+      for (const [slug, code] of [["admin", "23514"], [taken.slug, "23505"]]) {
+        await db.run(
+          `update public.athlete_profile_drafts set slug = '${slug}' where owner_user_id = '${uid}'`
+        );
+        await refused(restore(), code);
+        assert.equal(await db.liveOf(uid), undefined);
+      }
+      // The way out: save another username first.
+      await db.callAs(uid, calls.save(draft, { slug: "free-again" }));
+      await restore();
+      assert.equal((await db.liveOf(uid)).slug, "free-again");
+    });
+
     test("a refused create leaves no draft and no reservation", async () => {
       const taken = await db.athleteWithDraft();
       const { uid } = await db.athlete();
@@ -653,6 +671,33 @@ export function privateDraftSuite(open) {
       // The same person signing up again does not get the old invitation back.
       const again = await db.user(email);
       assert.equal(await db.callAs(again.uid, calls.attest()), "refused");
+    });
+
+    // Opening a deletion also revokes the invitation, which would hide a missing fence.
+    // These two cases have no revoked invitation, so only the open record can refuse.
+    test("the open record is enough by itself", async () => {
+      const waiting = await db.user();
+      await db.invite(waiting.email);
+      assert.equal(await db.call(`private.open_account_deletion('${waiting.uid}')`), "opened");
+      assert.equal(await db.callAs(waiting.uid, calls.status()), "revoked");
+      assert.equal(await db.callAs(waiting.uid, calls.attest()), "refused");
+
+      const { uid, draft } = await db.athleteWithDraft();
+      await db.run(`insert into public.account_deletions (owner_user_id) values ('${uid}')`);
+      await refused(db.callAs(uid, calls.save(draft, { bio: "x" })), "42501");
+      assert.equal(await db.callAs(uid, "public.participation_allows_retention()"), false);
+      assert.equal(await db.callAs(uid, calls.accept("'v2', 'v2', 'v2'")), "refused");
+    });
+
+    test("opening a closed deletion opens it again", async () => {
+      const { uid, email } = await db.user();
+      await db.invite(email);
+      await db.call(`private.open_account_deletion('${uid}')`);
+      await db.run(
+        `update public.account_deletions set closed_at = now() where owner_user_id = '${uid}'`
+      );
+      assert.equal(await db.call(`private.open_account_deletion('${uid}')`), "opened");
+      assert.equal(await db.callAs(uid, calls.attest()), "refused");
     });
 
     test("an unknown or missing account is refused", async () => {

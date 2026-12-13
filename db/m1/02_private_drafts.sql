@@ -339,8 +339,11 @@ begin
      and not exists (select 1 from public.pilot_invites i where i.owner_user_id = p_owner) then
     raise exception 'no such account' using errcode = 'P0002';
   end if;
-  insert into public.account_deletions (owner_user_id) values (p_owner)
-  on conflict (owner_user_id) do nothing;
+  -- A closed record is opened again; reporting it as open would leave no fence.
+  insert into public.account_deletions as d (owner_user_id) values (p_owner)
+  on conflict (owner_user_id) do update
+    set opened_at = clock_timestamp(), closed_at = null
+    where d.closed_at is not null;
   v_opened := found;
   perform private.end_participation(p_owner);
   return case when v_opened then 'opened' else 'already_open' end;
@@ -660,6 +663,13 @@ begin
 
   perform 1 from public.athlete_profiles p where p.owner_user_id = v_owner for update;
   if not found then
+    if v_has_draft then
+      -- Checked when it was saved, but the reserved names may have grown since.
+      v_problem := private.draft_field_violation(v_owner, 'slug', to_jsonb(v_draft.slug));
+      if v_problem is not null then
+        raise exception 'invalid draft field' using errcode = '23514', detail = 'slug' || v_problem;
+      end if;
+    end if;
     insert into public.athlete_profiles (owner_user_id, slug, is_published)
     values (v_owner, case when v_has_draft then v_draft.slug else p_fields ->> 'slug' end, false);
   end if;

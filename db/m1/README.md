@@ -31,7 +31,7 @@ invitation for their confirmed email address by attesting (`initialize_adult_par
 | `PT409` (HTTP 409) | The draft was saved elsewhere, deleted or replaced | Reload; never resend over it |
 | `42501` | Not eligible, or signed out | Read `participation_status()` |
 | `23514` | A field is not acceptable; `details` is `field:code` | Show it on the field |
-| `23505` | Username taken, on create only | Ask for another |
+| `23505` | Username taken, on create only | Ask for another. If a draft already exists, **save** the new username first: create then uses the draft's, not the one sent |
 
 Things that may surprise:
 - Creating a draft also makes an unpublished live row. It reserves the username and holds **nothing else**,
@@ -58,7 +58,9 @@ Things that may surprise:
 - **Closing an account deletion.** It needs a proven limit on late uploads (gate H4). Until then a
   deletion, once opened, stays open, and its invitation row, which holds an email address, is kept.
 - Updating `scripts/delete-athlete-account.mjs`, which does not know drafts. The draft is removed with the
-  Auth user, its last step. For the pilot, run `open_account_deletion` **before** that tool.
+  Auth user, its last step. For the pilot, run `open_account_deletion` **before** that tool. Without it,
+  removing the Auth user while the athlete is creating a draft or attesting can deadlock. PostgreSQL then
+  cancels one of the two and nothing partial is kept; if it was the removal, run it again.
 - The checks at cutover: exact migration history, no profile rows, no stored photos.
 
 ### Guardian support later
