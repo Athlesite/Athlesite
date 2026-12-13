@@ -5,6 +5,8 @@ import { tmpdir, hostname } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { bindOperation, REFUSAL } from "./binding.mjs";
 import { createInventory, KEY_STATE } from "./checkpoints.mjs";
 import {
@@ -50,52 +52,98 @@ function lockFileIn(dir) {
   return readdirSync(dir).filter((f) => f.startsWith("lock-"));
 }
 
+/** Workers still running, so a failed assertion cannot leave one behind. */
+const workers = new Set();
+afterEach(async () => {
+  await Promise.all([...workers].map((worker) => worker.kill()));
+});
+
 /**
- * Spawns a separate OS process that tries to acquire the lock and, on success, holds it.
+ * Starts a separate OS process that tries to acquire the lock when told to, reports the result,
+ * and then STAYS ALIVE until told to stop.
  *
  * A real child process is the only honest test of exclusivity: in-process calls share a pid and
- * would pass even against a check-then-write implementation.
+ * would pass even against a check-then-write implementation. Staying alive matters as much: a
+ * holder that has exited is a dead holder, which a later contender may rightly reclaim from, so
+ * two successes then prove nothing. No step waits on the clock.
  */
-function spawnWorker({ lockDir, operationId, holdMs = 0, release = false }) {
+function startWorker({ lockDir, operationId, release = false }) {
   // Inputs travel by environment, not argv: `node -e` does not keep argv[1] for the script, so
   // a positional list silently shifts and the first value is read as the second.
   const source = `
+import { createInterface } from "node:readline";
 import { acquireLock, releaseLock } from ${JSON.stringify(STORE_URL)};
 const lockDir = process.env.W_LOCK_DIR;
 const operationId = process.env.W_OP_ID;
 const identity = { environment: ${JSON.stringify(ENV)}, uid: ${JSON.stringify(UID)}, operationId, lockDir };
+const commands = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+const report = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+report({ ready: true });
+await commands.next(); // "go"
 const r = acquireLock(identity);
-process.stdout.write(JSON.stringify({ ok: r.ok === true, refusal: r.refusal ?? null, reclaimed: r.reclaimedFrom ?? null }));
-if (r.ok) {
-  await new Promise((res) => setTimeout(res, Number(process.env.W_HOLD_MS)));
-  if (process.env.W_RELEASE === "1") releaseLock(identity);
-}
+report({ ok: r.ok === true, refusal: r.refusal ?? null, reclaimed: r.reclaimedFrom ?? null });
+await commands.next(); // resolves when the test closes stdin
+if (r.ok && process.env.W_RELEASE === "1") releaseLock(identity);
 `;
-  return new Promise((resolveP, rejectP) => {
-    const child = spawn(process.execPath, ["--input-type=module", "-e", source], {
-      stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        W_LOCK_DIR: lockDir,
-        W_OP_ID: operationId,
-        W_HOLD_MS: String(holdMs),
-        W_RELEASE: release ? "1" : "0",
-      },
-    });
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (c) => {
-      out += c;
-    });
-    child.stderr.on("data", (c) => {
-      err += c;
-    });
-    child.on("error", rejectP);
-    child.on("close", (code) => {
-      if (out.trim() === "") return rejectP(new Error(`worker produced no output (code ${code}): ${err}`));
-      resolveP({ ...JSON.parse(out.trim()), code, stderr: err });
-    });
+  const child = spawn(process.execPath, ["--input-type=module", "-e", source], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      W_LOCK_DIR: lockDir,
+      W_OP_ID: operationId,
+      W_RELEASE: release ? "1" : "0",
+    },
   });
+  let stderr = "";
+  child.stderr.on("data", (c) => {
+    stderr += c;
+  });
+  const reports = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const nextReport = async () => {
+    const { value, done } = await reports.next();
+    if (done) throw new Error(`worker ended without reporting: ${stderr}`);
+    return JSON.parse(value);
+  };
+  const closed = once(child, "close");
+
+  const worker = {
+    ready: nextReport(),
+    async attempt() {
+      await this.ready;
+      child.stdin.write("go\n");
+      return nextReport();
+    },
+    isAlive: () => child.exitCode === null && child.signalCode === null,
+    /** Lets the worker finish normally, and waits until the process is gone. */
+    async finish() {
+      child.stdin.end();
+      await closed;
+      workers.delete(worker);
+    },
+    /** Ends the process without letting it run anything further, as a crash would. */
+    async kill() {
+      child.kill("SIGKILL");
+      await closed;
+      workers.delete(worker);
+    },
+  };
+  workers.add(worker);
+  return worker;
+}
+
+/**
+ * Starts two contenders, waits until both are up, then releases them together. Returns their
+ * results with both processes still running.
+ */
+async function contend(lockDir, operationIds) {
+  const contenders = operationIds.map((operationId) => startWorker({ lockDir, operationId }));
+  await Promise.all(contenders.map((worker) => worker.ready));
+  const results = await Promise.all(contenders.map((worker) => worker.attempt()));
+  assert.ok(
+    contenders.every((worker) => worker.isAlive()),
+    "both contenders must still be running when their results are read"
+  );
+  return { contenders, results };
 }
 
 describe("resolveWorkDir", () => {
@@ -448,12 +496,9 @@ describe("operation lock — exclusivity", () => {
 describe("operation lock — two competing worker processes", () => {
   test("exactly one of two concurrent processes acquires the lock", async () => {
     const lockDir = tempDir();
-    const [a, b] = await Promise.all([
-      spawnWorker({ lockDir, operationId: "op-worker-a0000", holdMs: 1200 }),
-      spawnWorker({ lockDir, operationId: "op-worker-b0000", holdMs: 1200 }),
-    ]);
-    const winners = [a, b].filter((r) => r.ok);
-    const losers = [a, b].filter((r) => !r.ok);
+    const { results } = await contend(lockDir, ["op-worker-a0000", "op-worker-b0000"]);
+    const winners = results.filter((r) => r.ok);
+    const losers = results.filter((r) => !r.ok);
     assert.equal(winners.length, 1, `exactly one worker must win, got ${winners.length}`);
     assert.equal(losers.length, 1);
     assert.equal(losers[0].refusal, REFUSAL.LOCK_HELD);
@@ -461,27 +506,50 @@ describe("operation lock — two competing worker processes", () => {
 
   test("two concurrent processes sharing one operation id still cannot both proceed", async () => {
     const lockDir = tempDir();
-    const [a, b] = await Promise.all([
-      spawnWorker({ lockDir, operationId: "op-shared-00000", holdMs: 1200 }),
-      spawnWorker({ lockDir, operationId: "op-shared-00000", holdMs: 1200 }),
-    ]);
-    assert.equal([a, b].filter((r) => r.ok).length, 1, "a shared operation id is not a licence to double-run");
+    const { results } = await contend(lockDir, ["op-shared-00000", "op-shared-00000"]);
+    assert.equal(results.filter((r) => r.ok).length, 1, "a shared operation id is not a licence to double-run");
+  });
+
+  test("a contender is refused for as long as the owner is alive", async () => {
+    const lockDir = tempDir();
+    const owner = startWorker({ lockDir, operationId: "op-owner-000000" });
+    assert.equal((await owner.attempt()).ok, true);
+
+    for (const operationId of ["op-later-a00000", "op-later-b00000"]) {
+      const contender = startWorker({ lockDir, operationId });
+      const result = await contender.attempt();
+      assert.equal(result.ok, false);
+      assert.equal(result.refusal, REFUSAL.LOCK_HELD);
+      assert.ok(owner.isAlive(), "the owner must have been running during the attempt");
+      await contender.finish();
+    }
+    assert.equal(
+      inspectLock({ environment: ENV, uid: UID, lockDir }).holder.operationId,
+      "op-owner-000000"
+    );
   });
 
   test("a second process is admitted only after the holder releases", async () => {
     const lockDir = tempDir();
-    const first = await spawnWorker({ lockDir, operationId: "op-first-w00000", holdMs: 50, release: true });
-    assert.equal(first.ok, true);
-    const second = await spawnWorker({ lockDir, operationId: "op-second-w0000", holdMs: 0, release: true });
-    assert.equal(second.ok, true);
-    assert.equal(second.reclaimed, null, "a released lock is simply gone, not reclaimed");
+    const first = startWorker({ lockDir, operationId: "op-first-w00000", release: true });
+    assert.equal((await first.attempt()).ok, true);
+    await first.finish();
+
+    const second = startWorker({ lockDir, operationId: "op-second-w0000", release: true });
+    const result = await second.attempt();
+    assert.equal(result.ok, true);
+    assert.equal(result.reclaimed, null, "a released lock is simply gone, not reclaimed");
   });
 
-  test("a lock abandoned by a crashed process is reclaimed, and says so", async () => {
+  test("a lock abandoned by a crashed process is reclaimed only once it has exited", async () => {
     const lockDir = tempDir();
-    // The worker exits without releasing — the lock file survives its pid.
-    const crashed = await spawnWorker({ lockDir, operationId: "op-crashed-0000", holdMs: 0, release: false });
-    assert.equal(crashed.ok, true);
+    const crashed = startWorker({ lockDir, operationId: "op-crashed-0000" });
+    assert.equal((await crashed.attempt()).ok, true);
+    const early = acquireLock({ environment: ENV, uid: UID, operationId: "op-recover-0000", lockDir });
+    assert.equal(early.ok, false, "the holder is still running");
+
+    // Killed without releasing — the lock file survives its pid.
+    await crashed.kill();
     assert.equal(lockFileIn(lockDir).length, 1, "the abandoned lock file is still there");
 
     const next = acquireLock({ environment: ENV, uid: UID, operationId: "op-recover-0000", lockDir });
@@ -722,14 +790,11 @@ describe("operation lock — the dead-holder recovery RACE, with two real proces
     const lockDir = tempDir();
     plantLock(lockDir, { operationId: "op-dead-race-001", pid: deadPid() });
 
-    const [a, b] = await Promise.all([
-      spawnWorker({ lockDir, operationId: "op-race-a000001", holdMs: 1500 }),
-      spawnWorker({ lockDir, operationId: "op-race-b000001", holdMs: 1500 }),
-    ]);
+    const { results } = await contend(lockDir, ["op-race-a000001", "op-race-b000001"]);
 
-    const winners = [a, b].filter((r) => r.ok);
+    const winners = results.filter((r) => r.ok);
     assert.equal(winners.length, 1, `exactly one worker may recover the dead lock, got ${winners.length}`);
-    const loser = [a, b].find((r) => !r.ok);
+    const loser = results.find((r) => !r.ok);
     assert.equal(loser.refusal, REFUSAL.LOCK_HELD);
   });
 
@@ -737,31 +802,26 @@ describe("operation lock — the dead-holder recovery RACE, with two real proces
     const lockDir = tempDir();
     plantLock(lockDir, { operationId: "op-dead-race-002", pid: deadPid() });
 
-    const [a, b] = await Promise.all([
-      spawnWorker({ lockDir, operationId: "op-race-a000002", holdMs: 1500 }),
-      spawnWorker({ lockDir, operationId: "op-race-b000002", holdMs: 1500 }),
-    ]);
-    const winnerOp = a.ok ? "op-race-a000002" : "op-race-b000002";
-    assert.equal([a, b].filter((r) => r.ok).length, 1);
+    const { results } = await contend(lockDir, ["op-race-a000002", "op-race-b000002"]);
+    const winnerOp = results[0].ok ? "op-race-a000002" : "op-race-b000002";
+    assert.equal(results.filter((r) => r.ok).length, 1);
 
-    // Both workers have exited by now and neither released, so the file left behind must be the
-    // WINNER's record — not a record written by the loser over the top of it.
+    // Both workers are still running and neither has released, so the file must be the WINNER's
+    // record — not a record written by the loser over the top of it.
     const seen = inspectLock({ environment: ENV, uid: UID, lockDir });
     assert.equal(seen.present, true, "the loser must not have removed the winner's lock");
     assert.equal(seen.holder.operationId, winnerOp);
   });
 
   test("repeating the race ten times never admits two workers", async () => {
-    // A single pass can pass by luck of scheduling. Ten passes with a short hold make the
-    // interleaving vary, and the invariant has to hold in all of them.
+    // A single pass can pass by luck of scheduling. Ten passes let the interleaving vary, and
+    // the invariant has to hold in all of them.
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const lockDir = tempDir();
       plantLock(lockDir, { operationId: `op-dead-loop-${String(attempt).padStart(3, "0")}`, pid: deadPid() });
-      const [a, b] = await Promise.all([
-        spawnWorker({ lockDir, operationId: "op-loop-a000001", holdMs: 60 }),
-        spawnWorker({ lockDir, operationId: "op-loop-b000001", holdMs: 60 }),
-      ]);
-      assert.equal([a, b].filter((r) => r.ok).length, 1, `attempt ${attempt}: exactly one worker must win`);
+      const { contenders, results } = await contend(lockDir, ["op-loop-a000001", "op-loop-b000001"]);
+      assert.equal(results.filter((r) => r.ok).length, 1, `attempt ${attempt}: exactly one worker must win`);
+      await Promise.all(contenders.map((worker) => worker.finish()));
     }
   });
 });
