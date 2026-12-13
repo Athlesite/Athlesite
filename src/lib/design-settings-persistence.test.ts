@@ -144,6 +144,11 @@ describe("invalid input is rejected", () => {
     ]);
   });
 
+  test("a misspelled key is rejected even when its value is undefined", () => {
+    assert.deepEqual(rejections({ pallete: undefined }), ["pallete:unknown-key"]);
+    assert.deepEqual(rejections({ layout: { miror: undefined } }), ["layout.miror:unknown-key"]);
+  });
+
   test("a malformed value or layout", () => {
     assert.deepEqual(rejections({ accent: "url(x)" }), ["accent:malformed-accent"]);
     assert.deepEqual(rejections({ layout: null }), ["layout:not-an-object"]);

@@ -33,9 +33,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** An explicit `undefined` means "not supplied", never "reset to the default". */
-function supplied(value: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined));
+/**
+ * An explicit `undefined` on a known field means "not supplied", never "reset to
+ * the default". An unknown key is kept whatever its value, so the parser still
+ * rejects a misspelling.
+ */
+function supplied(value: Record<string, unknown>, known: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([key, entry]) => entry !== undefined || !Object.prototype.hasOwnProperty.call(known, key)
+    )
+  );
 }
 
 /**
@@ -58,7 +66,7 @@ export function applyDesignSettingsPatch(current: DesignSettings, patch: unknown
 
   // Read the look from `changes`, never from `patch`: own keys only, so an
   // inherited value cannot switch looks.
-  const changes = supplied(patch);
+  const changes = supplied(patch, serializeDesignSettings(current));
 
   // With an unknown look, normalizing falls back to the default look, so only the
   // look itself is reported, not the stored choices the athlete did not touch.
@@ -70,7 +78,7 @@ export function applyDesignSettingsPatch(current: DesignSettings, patch: unknown
   const merged: Record<string, unknown> = { ...serializeDesignSettings(base), ...changes };
 
   if (isPlainObject(changes.layout)) {
-    merged.layout = { ...base.layout, ...supplied(changes.layout) };
+    merged.layout = { ...base.layout, ...supplied(changes.layout, base.layout) };
   }
 
   return parseDesignSettings(merged);
