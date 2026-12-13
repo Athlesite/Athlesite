@@ -362,6 +362,8 @@ draft table. **At cutover it must be updated to this workflow or refuse to repor
 
 ## 10. Cutover and rollback
 
+What the app must do at the same moment is in [`private-draft-cutover.md`](private-draft-cutover.md).
+
 M1 is one transaction with publishing **off**. It locks `athlete_profiles` exclusively and aborts
 if any profile row or legacy object exists, or either new bucket already exists. M1 gives no
 access to draft Storage; M1b adds it only after H1-D and H1-R (section 2). Then: publisher,
