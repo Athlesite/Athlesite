@@ -269,8 +269,9 @@ Text is measured in characters; NUL and unpaired surrogates are refused. JSON si
 
 **Highlight URL:** stored without surrounding whitespace, and either empty, `https://…`, or a
 YouTube form the profile page embeds (also without a scheme or with `http`), which is never used
-as a link destination. The database accepts only plain host names and refuses what only a URL parser
-could judge, such as a user name, an IP address or an international name.
+as a link destination. The application and the database apply the same explicit rule (PR #45): plain
+host names only, refusing what only a URL parser could judge, such as a user name, an IP address or an
+international name.
 
 Zero height or weight means "not shown", as today. A caller can never set owner, ids, `revision`,
 `design_settings_version`, timestamps or `is_published`. An unknown key is refused.
@@ -445,7 +446,12 @@ not that the database still matches the files.
 | --- | --- | --- |
 | Athlete production | 11 | The base set, through `20261012000001`. No guardian migration |
 | Original Athlesite / Ops | 2 | Ops only: `20260905191404`, `20260906145046` |
-| Runtime Acceptance | 23 | The 11 base, the 4 guardian files in this repository, and **8 more with no file on any GitHub branch**, through `20261019000001`. Includes the arming migration |
+| Runtime Acceptance | 23 | The 11 base, the 4 guardian files in this repository, and **8 more that are not on GitHub**, through `20261019000001`. Includes the arming migration |
+
+The 8 files exist, committed but not pushed, in a founder's local clone (found 2026-12-13). None of them
+creates or replaces a function that M1 replaces. They still need the review against M1 described in
+section 5 before guardian is released: two of them can create a minor's record, which M1's adult-only
+rule would then stop from saving.
 
 Production and Runtime Acceptance stay separate. M1 is never tested on or applied to Runtime
 Acceptance or Ops.

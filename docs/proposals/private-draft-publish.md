@@ -80,7 +80,8 @@ or giving up immutable published photos.
 ## Migrations
 
 Athlete production has 11 migrations and no guardian one. Ops has 2 of its own. Runtime Acceptance has
-23: the base 11, the 4 guardian files in this repository, and 8 whose files are on no GitHub branch.
+23: the base 11, the 4 guardian files in this repository, and 8 that exist
+only in a founder's local clone, committed but not pushed.
 
 The guardian files stay unchanged and where they are. M1 is released from a **separate folder** holding
 exactly the 11 base files and M1, checked against the target's history before anything is applied. The
