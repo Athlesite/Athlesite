@@ -9,7 +9,7 @@ founders approve the finished M1, and `20261012000002` is provisionally reserved
 | `01_draft_field_validation.sql` | Private functions that decide whether a draft's fields are acceptable. No tables, grants, policies or publishing |
 | `draft-fields.cases.mjs` | Accept and reject cases used by both the application and the database |
 
-Tests: `scripts/m1-draft-fields-sql.test.mjs`, part of `npm test`.
+Tests: `scripts/m1-draft-fields-*.mjs`, part of `npm test`.
 
 ## What the functions do
 
@@ -65,9 +65,20 @@ the application would round it to about 17 digits.
 
 ## What the tests do not show
 
-They run in PGlite 0.3.16: PostgreSQL 17 compiled to WebAssembly, with a single connection. It is a
-development dependency only, and the tests fail if it stops being PostgreSQL 17.
+The same checks (`scripts/m1-draft-fields-suite.mjs`) run in two places:
 
-They show what these functions return. They do **not** show hosted row-level security, concurrent
-saves, Storage behavior, Supabase's own roles and defaults, or performance. Those need a real
-PostgreSQL server and later a hosted test project.
+| Where | What | When |
+| --- | --- | --- |
+| PGlite 0.3.16 | PostgreSQL 17 compiled to WebAssembly, one connection | Every `npm test` |
+| A `postgres:17.12` container, pinned by digest | A real server, with several connections | Every `npm test` in CI. Locally with Docker and `ATHLESITE_POSTGRES_TESTS=1` |
+
+The container has no network, password or secret, and is deleted afterwards. It cannot reach a hosted
+project. CI fails, rather than skips, if it cannot start.
+
+A real server can also test row-level security with stand-in roles and simultaneous saves, once there
+are tables to test. **Neither place is Supabase.** Still untested until a hosted project exists:
+- Supabase's own roles, default grants and event triggers, and whether a migration applies there;
+- sign-in tokens, `auth.uid()` from a real session, and the Data API;
+- Storage: policies, signed links, listing and caching;
+- the publisher credential (gate H0);
+- performance on hosted hardware.
