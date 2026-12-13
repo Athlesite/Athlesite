@@ -62,7 +62,7 @@ const ATHLETES = [
   },
   {
     slug: 'tyler-brooks', name: 'Tyler Brooks', sport: 'Baseball', layout: 'Prospect · Profile card', num: '6',
-    sheet: 'a 17-year-old high school shortstop, 6 ft, lean, fair skin with a sun tan, dark-brown wavy hair under a plain black cap, hazel eyes, light stubble',
+    sheet: 'a 21-year-old pro shortstop, 6 ft, lean, fair skin with a sun tan, dark-brown wavy hair under a plain black cap, hazel eyes, light stubble',
     kit: 'a black button-front baseball jersey with thin white piping and a white number 6 on the back, light-gray pants with dirt stains, black socks, a worn brown leather glove with no brand marks',
     note: 'His cover is already on the page.',
     shots: [
@@ -88,29 +88,26 @@ const ATHLETES = [
     ],
   },
   {
-    slug: 'kenzie-morales', name: 'Kenzie Morales', sport: 'Softball', layout: 'Highlight · Color block', num: '21',
-    sheet: 'a 17-year-old high school softball pitcher, 5 ft 9, tall and strong, medium tan skin, dark-brown hair in a long braid under a visor, dark eyes, intense focus',
-    kit: 'a crimson-red softball jersey with a white number 21, white pants, a black visor, black socks, a plain black glove with no brand marks',
+    slug: 'dane-kovac', name: 'Dane Kovac', sport: 'Gymnastics', layout: 'Highlight · Color block', num: '',
+    sheet: 'a 21-year-old college gymnast, 5 ft 7, compact and powerful, fair skin, short bleached-blond hair, tattoo sleeve on his left forearm',
+    kit: 'red training shorts, black wrist supports, leather grips, chalk',
+    note: 'Real photos (Pexels series by the same photographer): training day in a bright gym.',
     shots: [
-      { file: 'cover', shape: '3:2', focus: [0.68, 0.3], alt: 'Kenzie Morales releasing a pitch', scene: 'Kenzie at the release point of a windmill pitch, arm whipping through, front leg striding. She fills the RIGHT half of the frame; the left half is plain, out-of-focus background (a solid color panel covers it on her page).', light: 'Bright late-afternoon sun from the side, crisp shadows, high contrast' },
-      { file: 'photo-1', shape: '3:2', alt: 'Kenzie fielding a bunt off the mound', scene: 'Game action: Kenzie lunging off the pitching circle to field a bunt, glove reaching for the ball, dirt spraying, a batter in navy running in the background.' },
-      { file: 'photo-2', shape: '3:2', alt: 'Kenzie with her infield in the circle', scene: 'Mound visit: Kenzie and four infielders in crimson gathered in the pitching circle, gloves over their mouths, talking strategy, catcher with mask pushed up. Daylight, shallow depth of field.' },
-      { file: 'photo-3', shape: '4:5', alt: 'Kenzie laughing with her catcher in the bullpen', scene: 'Bullpen at sunset: Kenzie laughing with her catcher between warm-up pitches, ball in her hand, chain-link fence behind glowing in warm light.' },
-      { file: 'film-1', shape: '16:9', alt: 'Junior season pitching', scene: `${FILM} High school softball filmed from the center-field camera, looking past Kenzie (crimson, 21) mid-windup toward home plate, a batter in navy waiting.` },
-      { file: 'film-2', shape: '16:9', alt: 'Riseball and changeup, slow motion', scene: `${FILM} A slow-motion side view at the release: the ball just leaving Kenzie's hand, motion blur on her arm, dirt lifting at her stride foot.` },
+      { file: 'cover', shape: '2:3', focus: [0.5, 0.32], alt: 'Dane Kovac chalking his hands in the gym', scene: 'Dane standing at the chalk bowl, rubbing chalk into his palms, the gym and its apparatus behind him.' },
+      { file: 'photo-1', shape: '3:2', alt: 'Dane gripping the pommel horse', scene: 'Dane bent over the pommel horse, both hands on the pommels, tattooed forearm in view.' },
+      { file: 'photo-2', shape: '3:2', alt: 'Dane’s chalked hands on the rings', scene: 'Close-up: chalked hands in grips holding the still rings, the tattooed arm below.' },
+      { file: 'photo-3', shape: '3:2', alt: 'Chalk on Dane’s hands and wrist supports', scene: 'Close-up: hands coated in chalk, black wrist supports, chalk dust falling.' },
     ],
   },
   {
-    slug: 'owen-castellanos', name: 'Owen Castellanos', sport: 'Lacrosse', layout: 'Highlight · Center poster', num: '22',
-    sheet: 'an 18-year-old high school lacrosse attackman, 5 ft 10, compact and strong, light-tan skin, short dark-brown hair, brown eyes, determined',
-    kit: 'a black lacrosse jersey with a neon volt-yellow number 22, black shorts, a black helmet with a volt-yellow face mask, black gloves, a plain lacrosse stick with a white head and no brand marks',
+    slug: 'rhys-calloway', name: 'Rhys Calloway', sport: 'Skiing & snowboarding', layout: 'Highlight · Center poster', num: '',
+    sheet: 'a 24-year-old pro snowboarder, 5 ft 10, lean, face hidden by goggles and helmet',
+    kit: 'a dark jacket, sand-colored pants, helmet and goggles, a plain board',
+    note: 'Real photos (Pexels, one rider, Livigno snowpark): deep blue sky and the Alps.',
     shots: [
-      { file: 'cover', shape: '3:2', focus: [0.5, 0.32], alt: 'Owen Castellanos winding up to shoot', scene: 'Owen centered in the frame, cradling the stick and winding up to shoot, helmet on, eyes visible through the mask. Dramatic, poster-like, symmetrical composition.', light: 'Stadium lights behind him at night, rim light, dark surroundings' },
-      { file: 'photo-1', shape: '3:2', alt: 'Owen dodging behind the goal', scene: 'Game action: Owen dodging hard around the back of the goal, low angle from the turf, a defender in white sliding to him, rubber turf pellets spraying.' },
-      { file: 'photo-2', shape: '3:2', alt: 'Owen and his teammates celebrating a goal', scene: 'Teammates in black jerseys mobbing Owen after a goal, sticks raised, helmets knocking together, night game under lights.' },
-      { file: 'photo-3', shape: '4:5', alt: 'Owen restringing his stick on the bench', scene: 'Helmet off, sitting on the team bench restringing his stick head, concentrating, hair damp. Soft dusk light, teammates blurred behind.' },
-      { file: 'film-1', shape: '16:9', alt: 'Senior season highlights', scene: `${FILM} High school lacrosse filmed from the end line: Owen (black, 22) shooting on goal, the goalie in white reaching.` },
-      { file: 'film-2', shape: '16:9', alt: 'Feeds from X', scene: `${FILM} Filmed from the press box: Owen behind the goal passing to a teammate cutting toward the crease, defenders turning their heads.` },
+      { file: 'cover', shape: '3:2', focus: [0.52, 0.4], alt: 'Rhys Calloway grabbing his board mid-air', scene: 'Close, from below: Rhys grabbing his board, snow spraying off the base, blue sky.' },
+      { file: 'photo-1', shape: '2:3', alt: 'Rhys in the air against the sun', scene: 'Rhys mid-air above a kicker, the sun flaring behind him, deep blue sky.' },
+      { file: 'photo-2', shape: '2:3', alt: 'Rhys above the park with the Alps behind', scene: 'Rhys high above the snowpark, snowy peaks on the horizon.' },
     ],
   },
   {
@@ -165,16 +162,14 @@ const ATHLETES = [
     ],
   },
   {
-    slug: 'mateo-ruiz', name: 'Mateo Ruiz', sport: 'Wrestling', layout: 'Portrait · Side by side', num: '',
-    sheet: 'a 17-year-old high school wrestler, 5 ft 8, compact and muscular, medium-brown skin, short black hair with faded sides, dark eyes, a slightly thickened left ear, serious',
-    kit: 'a charcoal-gray wrestling singlet with thin gold trim and no lettering, black wrestling shoes, black headgear when wrestling',
-    note: 'His page shows photos in black and white.',
+    slug: 'naomi-sutton', name: 'Naomi Sutton', sport: 'Dance', layout: 'Portrait · Side by side', num: '',
+    sheet: 'a 24-year-old company dancer, lean and long-limbed, mostly in silhouette',
+    kit: 'simple dark rehearsal clothes',
+    note: 'Real photos (Pexels series): a dark stage, one spotlight, haze.',
     shots: [
-      { file: 'cover', shape: '4:5', focus: [0.5, 0.3], alt: 'Mateo Ruiz, portrait', scene: 'A portrait: Mateo centered, waist-up, standing against a plain dark-gray backdrop, arms relaxed at his sides, calm and serious, looking just past the camera.', light: 'One soft light from the side (it will be shown in black and white)' },
-      { file: 'photo-1', shape: '3:2', alt: 'Mateo shooting a double-leg takedown', scene: 'Match action on a gym mat: Mateo shooting a double-leg takedown on an opponent in a white singlet, both low, muscles tense, gym lights above.' },
-      { file: 'photo-2', shape: '3:2', alt: 'Mateo drilling with his teammates', scene: 'The wrestling room: Mateo and teammates drilling in pairs on padded mats, the coach watching in the background, steam and sweat, overhead fluorescent light.' },
-      { file: 'photo-3', shape: '4:5', alt: 'Mateo sitting alone before a match', scene: 'Before a match: Mateo sitting alone at the edge of the mat, hood of a plain black sweatshirt up, plain headphones around his neck, staring ahead.' },
-      { file: 'film-1', shape: '16:9', alt: 'State tournament, all matches', scene: `${FILM} A tournament match filmed from mat level: two wrestlers in the referee's position, Mateo in charcoal on top, bleachers blurred behind.` },
+      { file: 'cover', shape: '2:3', focus: [0.5, 0.45], alt: 'Naomi Sutton in silhouette in a beam of stage light', scene: 'Naomi mid-movement on a dark stage, a single spotlight cutting through haze behind her.' },
+      { file: 'photo-1', shape: '2:3', alt: 'Naomi leaping through a cloud of haze', scene: 'Naomi in a leap, haze lit from behind, the floor glowing.' },
+      { file: 'photo-2', shape: '2:3', alt: 'Naomi landing a leap on the dark stage', scene: 'A wider frame: Naomi in a leap across the stage, the light low on the floor.' },
     ],
   },
   {
@@ -191,7 +186,7 @@ const ATHLETES = [
   },
   {
     slug: 'ethan-whitaker', name: 'Ethan Whitaker', sport: 'Golf', layout: 'Portrait · Centered', num: '',
-    sheet: 'a 16-year-old high school golfer, 5 ft 11, slim, fair skin, short sandy-brown hair, blue eyes, calm',
+    sheet: 'a 28-year-old amateur golfer, 5 ft 11, slim, fair skin, short sandy-brown hair, blue eyes, calm',
     kit: 'a navy polo shirt, khaki trousers, a white cap and a white glove with no logos, a plain golf bag with no markings',
     note: 'His page shows photos in black and white.',
     shots: [
@@ -204,7 +199,7 @@ const ATHLETES = [
   },
   {
     slug: 'priya-raman', name: 'Priya Raman', sport: 'Tennis', layout: 'Prospect · Banner', num: '',
-    sheet: 'a 17-year-old high school tennis player, 5 ft 6, fit and quick, medium-brown skin, long dark hair in a single braid, dark-brown eyes, focused',
+    sheet: 'a 22-year-old pro tennis player, 5 ft 6, fit and quick, medium-brown skin, long dark hair in a single braid, dark-brown eyes, focused',
     kit: 'a white tennis top and skirt with forest-green trim, a white visor, white shoes with no logos, a plain racquet with no markings',
     shots: [
       { file: 'cover', shape: '3:1', focus: [0.75, 0.42], alt: 'Priya Raman hitting a forehand', scene: 'A very wide banner: Priya in the RIGHT third of the frame hitting a forehand on a blue-green hard court, her face in the middle band of the frame, open court and empty space to the left.', light: 'Bright midday sun, crisp shadow on the court' },

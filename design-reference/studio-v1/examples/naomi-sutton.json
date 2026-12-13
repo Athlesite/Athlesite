@@ -1,0 +1,129 @@
+{
+ "data": {
+  "firstName": "Naomi",
+  "lastName": "Sutton",
+  "sport": "dance",
+  "position": "Contemporary",
+  "jerseyNumber": "",
+  "level": "pro",
+  "classYear": "",
+  "academicYear": "",
+  "schoolOrTeam": "Harborline Dance Company",
+  "league": "",
+  "city": "Chicago",
+  "state": "IL",
+  "heightIn": null,
+  "weightLb": null,
+  "tagline": "All in, every count.",
+  "bio": "Contemporary dancer with Harborline Dance Company. I trained in ballet for twelve years before I found contemporary, and I still warm up at the barre every morning.\n\nI’m drawn to work that asks for both: control you can’t see and risk you can. On Saturdays I teach a class for kids who are just starting.",
+  "highlightLinks": [
+   {
+    "label": "Reel, 2025–26 season",
+    "url": ""
+   },
+   {
+    "label": "Solo, National Finals",
+    "url": ""
+   }
+  ],
+  "stats": [
+   {
+    "label": "Years training",
+    "value": "16",
+    "context": "Since age 6"
+   },
+   {
+    "label": "Competition titles",
+    "value": "4",
+    "context": "Senior solo"
+   },
+   {
+    "label": "Performance credits",
+    "value": "30+",
+    "context": "Stage and film"
+   }
+  ],
+  "results": [
+   {
+    "a": "Spring Season",
+    "b": "Company, lead role",
+    "c": "Lead",
+    "d": "Apr 2026",
+    "e": "",
+    "pb": false
+   },
+   {
+    "a": "Fall Repertory",
+    "b": "Company",
+    "c": "Ensemble",
+    "d": "Oct 2025",
+    "e": "",
+    "pb": false
+   },
+   {
+    "a": "National Dance Finals",
+    "b": "Senior contemporary solo",
+    "c": "1st",
+    "d": "Jul 2024",
+    "e": "",
+    "pb": true
+   },
+   {
+    "a": "Regional Dance Challenge",
+    "b": "Senior solo",
+    "c": "1st",
+    "d": "Mar 2023",
+    "e": "",
+    "pb": false
+   }
+  ],
+  "milestones": [
+   {
+    "year": "2025",
+    "title": "Joined Harborline Dance Company",
+    "detail": ""
+   },
+   {
+    "year": "2024",
+    "title": "National senior solo title",
+    "detail": ""
+   },
+   {
+    "year": "2022",
+    "title": "Summer intensive scholarship",
+    "detail": ""
+   }
+  ],
+  "sportDetails": {},
+  "recruitingStatus": "undecided",
+  "nilOpen": false,
+  "nilPartners": [],
+  "gallery": [
+   {
+    "src": "assets/img/examples/naomi-sutton-photo-1.webp",
+    "alt": "Naomi leaping through a cloud of haze",
+    "caption": "In the light"
+   },
+   {
+    "src": "assets/img/examples/naomi-sutton-photo-2.webp",
+    "alt": "Naomi landing a leap on the dark stage",
+    "caption": "Rehearsal"
+   }
+  ],
+  "heroPhotoUrl": "assets/img/examples/naomi-sutton-cover.webp",
+  "heroPhotoAlt": "Naomi Sutton in silhouette in a beam of stage light",
+  "heroPhotoPositionX": 0.5,
+  "heroPhotoPositionY": 0.45,
+  "heroPhotoZoom": 1,
+  "slug": "naomisutton",
+  "resultsTitle": "Competitions and credits"
+ },
+ "design": {
+  "look": "portrait",
+  "palette": "charcoal",
+  "type": "fashion",
+  "layout": {
+   "cover": "side"
+  }
+ }
+}

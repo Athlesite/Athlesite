@@ -54,8 +54,8 @@ paths), `is_published`, the published-profile RPC (the 18 public fields), the sl
    already exist. Also, can a draft exist before its final slug? (Your open question.)
 5. **New profile fields the Studio collects.** Everything beyond the 18 stays private at launch (decided).
    It still needs storage so athletes can fill it in: jersey number, tagline, stats, results, milestones,
-   academics, sport details, own section, social and recruiting profile links, NIL details, level/academic
-   year. These can be bounded JSONB like the design.
+   academics, sport details, own section, social and recruiting profile links, NIL details, level
+   (high school, college, pro, club & amateur), academic year, league (pros). These can be bounded JSONB like the design.
 6. **Stats public at launch (adults):** Willy wants it, and it isn't agreed yet. It would add a
    `stats` column to the public RPC plus a review. Everything else stays out of the public read.
 7. **Fonts:** the five looks load Google Fonts at runtime. They need self-hosting (all SIL OFL).
@@ -90,31 +90,29 @@ policy review), guardian flow (18+ only), page-file export/import (prototype onl
 8. **Licences:** the Reel/Folio motion needs the motionin licence terms before shipping. Example photos are
    Pexels (free licence, credited).
 
-## 5. Tomorrow's changes and a stable version
+## 5. The stable version: `design-v1`
 
-- **Willy's planned changes (next session):**
-  1. **Homepage:** make the close (X) button on an opened example preview easier to find (CFul's feedback).
-  2. **Wider example athletes:** add pro and amateur athletes and more sports (gymnastics, snow sports,
-     dance), as below. This adds new levels and sports to the Studio's catalog and new example pages, so
-     the homepage wheel can show them.
+**Build against the tag `design-v1`.** It's this branch with both of the planned changes done and approved:
 
-  Both are design/UI only, with no new backend needs beyond what §3 lists.
-- **Proposed stable point:** once tomorrow's changes are approved, Willy's AI refreshes this branch and
-  tags it **`design-v1`**. Build against that tag. Anything after it lands as a short, listed change on
-  top, never a silent replacement.
-- **Proposed integration order:**
-  1. CFul pushes the current backend to `main`.
-  2. Make an integration branch from it.
-  3. Add the design storage and the draft/published split (schema).
-  4. Port the athlete page looks and `/[slug]`.
-  5. Port the Studio (setup + editor + publish) onto the existing save/upload/publish logic.
-  6. Port the homepage last. It's the most self-contained.
+1. **Homepage:**
+   - The close (X) on an opened example is easier to see.
+   - A click anywhere on the dimmed area closes it too.
+   - The copy says 18+ at launch.
+2. **Wider example athletes** (CFul's idea). The examples now include pros, a club/amateur athlete and new
+   sports:
+   - **Mix:** 3 high school, 7 college, 4 pro, 1 amateur.
+   - **New sports:** gymnastics, skiing & snowboarding, and dance.
+   - **New levels:** the Studio gained "Pro" (team, league) and "Club & amateur" (club). Both say "Open to
+     partnerships" where students say "Open to NIL". The only new data field is `league`, private like the
+     other extras (`02-VISIBILITY-MATRIX.md`).
 
-## Planned before `design-v1`: wider examples (CFul's idea)
+Both are design/UI only, with no new backend needs beyond what §3 lists. Anything after `design-v1` lands as
+a short, listed change on top (a new tag, `design-v1.1` and so on), never a silent replacement.
 
-CFul suggested showing pro, amateur and Olympic-sport athletes (gymnastics, snow sports, dance). With an 18+
-launch this fits better than the current set: 9 of the 15 examples are high schoolers, most of whom couldn't
-sign up yet. It's Studio work as well as homepage work:
-- The Studio only knows two levels (high school, college) and 15 sports.
-- New levels (pro, club/amateur, adult) and new sports (gymnastics, skiing/snowboarding, dance) mean new
-  catalog entries (positions, stats, words), new example pages, and photos.
+**Proposed integration order:**
+1. CFul pushes the current backend to `main`.
+2. Make an integration branch from it.
+3. Add the design storage and the draft/published split (schema).
+4. Port the athlete page looks and `/[slug]`.
+5. Port the Studio (setup + editor + publish) onto the existing save/upload/publish logic.
+6. Port the homepage last. It's the most self-contained.

@@ -239,6 +239,9 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* The style chip sits under the card like an exhibit label: on the card it would cover someone's design. */
 .card-tag{position:absolute;top:calc(100% + 14px);left:50%;translate:-50% 0;white-space:nowrap;padding:6px 11px;border-radius:99px;background:#ffffffa6;border:1px solid #0000000f;color:var(--ink-2);font:500 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
 .card-tag b{font-weight:600;color:var(--blue)}
+/* Phones: tighter letters so a long sport ("Skiing & snowboarding") still fits under its card; on the
+   narrowest phones it may take two lines rather than run off the screen. */
+@media(max-width:639px){.card-tag{max-width:calc(100vw - 24px);padding:6px 9px;letter-spacing:.06em;white-space:normal;text-align:center;line-height:1.35;border-radius:12px;width:max-content}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .carousel-foot{display:flex;justify-content:center;gap:28px;margin-top:6px;color:var(--muted);font:500 12px var(--mono);letter-spacing:.18em;text-transform:uppercase}
 /* Stops the drift for good (it otherwise resumes after a pause): motion that runs on by itself needs a way to stop it. */
@@ -268,13 +271,17 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .modal-info li{display:flex;gap:10px;align-items:baseline}
 .modal-info li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--blue-light);translate:0 -2px}
 /* Examples are labelled as examples (CFul, 2026-11-10). */
+.modal-info .nb{white-space:nowrap}
 .modal-info .ex{display:inline-block;margin-right:12px;padding:5px 10px 4px;border-radius:99px;background:var(--blue);color:#fff}
 .modal-actions{display:flex;flex-wrap:wrap;gap:12px}
 .modal-actions .btn-ghost{color:#fff}
 .modal-info .modal-note{margin:16px 0 0;font-size:13px;color:#ffffff8c}
 .modal-nav{position:absolute;z-index:2;top:50%;translate:0 -50%;display:grid;place-items:center;width:46px;height:46px;border:1px solid #ffffff2e;border-radius:50%;background:#ffffff1a;color:#fff;cursor:pointer;transition:background .2s}
 .modal-nav.prev{left:clamp(8px,2vw,28px)}.modal-nav.next{right:clamp(8px,2vw,28px)}
-.modal-close{position:fixed;z-index:2;top:clamp(12px,3vh,28px);right:clamp(12px,3vw,28px);width:44px;height:44px;border:0;border-radius:50%;background:#ffffff1f;color:#fff;font-size:20px;cursor:pointer}
+/* Close: a white pill with its word, so it reads at a glance on the dark glass (a faint round × was easy to miss). */
+.modal-close{position:fixed;z-index:2;top:clamp(12px,3vh,28px);right:clamp(12px,3vw,28px);display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px 0 14px;border:0;border-radius:999px;background:#fff;color:var(--ink);font:600 14px/1 var(--sans);cursor:pointer;box-shadow:0 8px 24px -10px #000c}
+.modal-close svg{width:14px;height:14px}
+.modal-close:active{transform:scale(.97)}
 .modal-info,.modal-nav,.modal-close{opacity:0}
 /* Phones: the phone on top, the words under it; the arrows flank the phone. */
 @media(max-width:800px){
@@ -283,6 +290,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .modal-info{width:100%;max-width:420px}
   .modal-info h3{font-size:34px}
   .modal-nav{top:calc(68px + var(--ph) / 2)}
+  .modal-close{top:12px;right:12px} /* clear of the phone's top corner */
   /* The two buttons stay on screen; the details scroll under them. */
   .modal-actions{position:sticky;z-index:1;bottom:0;flex-wrap:nowrap;gap:10px;margin:0 -16px;padding:22px 16px 16px;background:linear-gradient(180deg,#0b0b0f00,#0b0b0fe6 22px)}
   .modal-actions .btn{flex:1;justify-content:center;min-height:48px;padding:0 14px;font-size:14px}
@@ -531,7 +539,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 <section class="section styles" id="styles" aria-labelledby="styles-title">
   <div class="sec-head rise">
     <div><p class="eyebrow">Made to feel like you</p><h2 id="styles-title">No two pages<br>look <span class="serif-i">alike.</span></h2></div>
-    <p>Every Athlesite starts in the same studio and ends up looking like its athlete. Drag through fifteen examples, then open one up.</p>
+    <p>Every Athlesite starts in the same studio and ends up looking like its athlete. Drag through fifteen examples, from a high school receiver to a pro dancer, then open one up.</p>
   </div>
   <div class="carousel" id="carousel" role="list" aria-label="Example athlete websites"></div>
   <p class="sr-only" id="carouselHelp">Left and right arrow keys move through the examples. Enter opens one.</p>
@@ -563,7 +571,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <ol class="coach-list">
         <li><span>01</span><div><b>Your brand</b><p>Your name, your colors and your photo, in a look nobody else has.</p></div></li>
         <li><span>02</span><div><b>One link, everywhere</b><p>In your Instagram bio, your messages and your highlight videos.</p></div></li>
-        <li><span>03</span><div><b>NIL and brands</b><p>When a business asks who you are, send one link.</p></div></li>
+        <li><span>03</span><div><b>Brands and sponsors</b><p>NIL deals, sponsors and partners: when a business asks who you are, send one link.</p></div></li>
         <li><span>04</span><div><b>Coaches and scouts</b><p>Who you are and your film, on the first screen.</p></div></li>
       </ol>
     </div>
@@ -591,10 +599,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       </a>
     </div>
     <div class="rise" id="qas">
-      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">01</span><span class="qa-q">What is an Athlesite?</span><i></i></button><div class="qa-body"><div><p>A professional website for an athlete, at one link you own: your story, your film, your stats and what a coach looks for first, from position and class year to height and weight.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">02</span><span class="qa-q">Can high-school athletes sign up?</span><i></i></button><div class="qa-body"><div><p>Athlesite is built for high-school athletes and recruiting. At launch, accounts are open to athletes 18 and over. Accounts for younger athletes, set up with a parent or guardian, are on the way.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">01</span><span class="qa-q">What is an Athlesite?</span><i></i></button><div class="qa-body"><div><p>A professional website for an athlete, at one link you own: your story, your film, your stats and the details people look for first, from your sport and position to your height and hometown.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">02</span><span class="qa-q">Who can sign up?</span><i></i></button><div class="qa-body"><div><p>Athletes who are 18 or older, at any level: high school seniors, college athletes, pros, and club and amateur athletes. Accounts for athletes under 18 aren’t available.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">03</span><span class="qa-q">Do I need to know how to build a website?</span><i></i></button><div class="qa-body"><div><p>No. A guided setup asks for your information and media, and the studio handles the design. You choose the style; it always looks finished.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">04</span><span class="qa-q">Do I need to be recruited or have an NIL deal?</span><i></i></button><div class="qa-body"><div><p>No. Start where you are today. Your site can introduce you before a recruiting conversation or business opportunity exists.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">04</span><span class="qa-q">Do I need to be recruited or have sponsors?</span><i></i></button><div class="qa-body"><div><p>No. Start where you are today. Your page can introduce you before a coach, a brand or a sponsor gets in touch.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">05</span><span class="qa-q">Who controls what’s public?</span><i></i></button><div class="qa-body"><div><p>You do. Your page stays private until you publish it, and you can unpublish it at any time.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">06</span><span class="qa-q">Are the athletes shown here real customers?</span><i></i></button><div class="qa-body"><div><p>No. The athletes and pages here are fictional examples, and the images are illustrative. No endorsements or recruiting outcomes are implied.</p></div></div></div>
     </div>
@@ -636,7 +644,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   <div class="modal-scrim" id="modalScrim"></div>
   <button class="modal-nav prev" id="modalPrev" aria-label="Previous example">←</button>
   <button class="modal-nav next" id="modalNext" aria-label="Next example">→</button>
-  <button class="modal-close" id="modalClose" aria-label="Close">×</button>
+  <button class="modal-close" id="modalClose" type="button"><svg viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Close</button>
   <div class="modal-box">
     <div class="m-phone" id="mPhone">
       <div class="m-shell" id="mShell"></div>
@@ -865,7 +873,7 @@ const A = window.Athlesite || {}, EX = A.EXAMPLES || {};
 const STUDIO = '../studio-v1/';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Card 0 starts in the middle. Neighbours always differ in look, and light and dark cards take turns.
-const ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'owen-castellanos', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'kenzie-morales', 'mateo-ruiz', 'tyler-brooks'];
+const ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'rhys-calloway', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'dane-kovac', 'naomi-sutton', 'tyler-brooks'];
 // Example photos are stored relative to studio-v1; from here they live one folder over.
 const fromStudio = u => u && !/^([a-z]+:|\/)/i.test(u) ? STUDIO + u.replace(/^\.\//, '') : u;
 function exampleProfile(raw) {
@@ -885,12 +893,12 @@ function choices(p, c) {
   const own = d.custom && String(d.custom.title).trim() && String(d.custom.body).trim();
   const extra =
     d.results.length ? `Results table${d.results.some(r => r.pb) ? ', best marks flagged' : ''}` :
-    d.nilOpen ? 'NIL section for brand partners' :
+    d.nilOpen ? (d.level === 'pro' || d.level === 'amateur' ? 'Partnerships section for brands' : 'NIL section for brand partners') :
     own ? `Their own section: “${d.custom.title}”` :
     reel ? 'Highlights as a cinema reel' :
     lay.gallery === 'folio' && photos >= 3 ? 'Photos as a folio' :
     tone && p.design.photo !== (look.photo || 'color') ? tone :
-    `${d.level === 'college' ? 'College' : 'High school'} recruiting details`;
+    ({ hs: 'High school recruiting details', college: 'College recruiting details', pro: 'Team and league details', amateur: 'Club details' })[d.level] || 'Recruiting details';
   return [
     cover && `${/cover$/i.test(cover.label) ? cover.label : cover.label + ' cover'}${lay.mirror ? ', mirrored' : ''}`, // "Magazine cover", not "Magazine cover cover"
     `${c.palette.label} colors${p.design.accent ? ', their own accent' : ''}`,
@@ -1093,7 +1101,7 @@ let openFlight = null; // the card's flight into the phone, so a close during it
 let activeCard = null, closing = false, lastFocus = null, liveToken = 0, liveTimer = 0, stepToken = 0;
 const activeSite = () => SITES[cards[activeCard].site];
 function fill(s) {
-  $('#modalStyle').innerHTML = `<span class="ex">Example</span>${esc(s.style)} style · ${esc(s.sport)}`;
+  $('#modalStyle').innerHTML = `<span class="ex">Example</span><span class="nb">${esc(s.style)} style ·</span> <span class="nb">${esc(s.sport)}</span>`;
   $('#modalTitle').textContent = s.name;
   $('#modalDesc').textContent = s.desc;
   $('#modalList').innerHTML = s.list.map(t => `<li>${esc(t)}</li>`).join('');
@@ -1230,6 +1238,7 @@ addEventListener('resize', () => {
   ghost.style.transform = ghostRest();
 });
 scrim.addEventListener('click', closeModal);
+modal.addEventListener('click', e => { if (e.target === modal || e.target.classList.contains('modal-box')) closeModal(); });
 $('#modalClose').addEventListener('click', closeModal);
 $('#modalPrev').addEventListener('click', () => step(-1));
 $('#modalNext').addEventListener('click', () => step(1));

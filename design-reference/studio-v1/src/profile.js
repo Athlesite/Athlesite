@@ -67,7 +67,8 @@
         // — NEW: recruiting and results profiles (On3, 247Sports, Rivals, ESPN, MaxPreps …) —
         profileLinks: [],         // [{ url }] — the site's name always comes from the link's own address
         // — NEW: not in the repo model yet —
-        level: 'hs',              // 'hs' | 'college'
+        level: 'hs',              // 'hs' | 'college' | 'pro' | 'amateur'
+        league: '',               // pro: e.g. 'Double-A Texas League'
         academicYear: '',         // college: Freshman … Graduate (high school uses classYear)
         redshirt: false,
         eligibility: '',          // college: e.g. '2 years'

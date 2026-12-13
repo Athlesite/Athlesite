@@ -1,0 +1,135 @@
+{
+  "data": {
+    "firstName": "Dane",
+    "lastName": "Kovac",
+    "sport": "gymnastics",
+    "position": "All-around",
+    "jerseyNumber": "",
+    "level": "college",
+    "classYear": "",
+    "academicYear": "Junior",
+    "schoolOrTeam": "Westbrook State University",
+    "league": "",
+    "city": "Columbus",
+    "state": "OH",
+    "heightIn": 67,
+    "weightLb": 150,
+    "tagline": "Stick it. Then do it again.",
+    "bio": "All-arounder. Pommel horse is where I’m most at home, and rings are where I’ve had to work hardest.\n\nI chalk up the same way before every routine: left hand, right hand, one clap. My coach calls it superstition. I call it a reset.",
+    "highlightLinks": [
+      {
+        "label": "Pommel horse, conference final",
+        "url": ""
+      },
+      {
+        "label": "All-around, every routine",
+        "url": ""
+      }
+    ],
+    "stats": [
+      {
+        "label": "All-around best",
+        "value": "82.650",
+        "context": "Conference Championships"
+      },
+      {
+        "label": "Pommel horse best",
+        "value": "14.450",
+        "context": "Jan 2026"
+      },
+      {
+        "label": "Vault best",
+        "value": "14.600",
+        "context": "Feb 2026"
+      },
+      {
+        "label": "Rings best",
+        "value": "14.100",
+        "context": "Mar 2026"
+      }
+    ],
+    "results": [
+      {
+        "a": "Conference Championships",
+        "b": "All-around",
+        "c": "82.650",
+        "d": "2nd",
+        "e": "Mar 2026",
+        "pb": true
+      },
+      {
+        "a": "Dual meet vs. Lakeview",
+        "b": "All-around",
+        "c": "81.900",
+        "d": "1st",
+        "e": "Feb 2026",
+        "pb": false
+      },
+      {
+        "a": "Winter Invitational",
+        "b": "Pommel horse",
+        "c": "14.450",
+        "d": "1st",
+        "e": "Jan 2026",
+        "pb": false
+      }
+    ],
+    "milestones": [
+      {
+        "year": "2026",
+        "title": "Conference all-around silver",
+        "detail": ""
+      },
+      {
+        "year": "2025",
+        "title": "All-conference second team",
+        "detail": ""
+      },
+      {
+        "year": "2024",
+        "title": "First varsity all-around",
+        "detail": ""
+      }
+    ],
+    "sportDetails": {
+      "discipline": "Artistic"
+    },
+    "recruitingStatus": "undecided",
+    "nilOpen": false,
+    "nilPartners": [],
+    "gallery": [
+      {
+        "src": "assets/img/examples/dane-kovac-photo-1.webp",
+        "alt": "Dane gripping the pommel horse",
+        "caption": "Pommel horse"
+      },
+      {
+        "src": "assets/img/examples/dane-kovac-photo-2.webp",
+        "alt": "Dane’s chalked hands on the rings",
+        "caption": "Rings"
+      },
+      {
+        "src": "assets/img/examples/dane-kovac-photo-3.webp",
+        "alt": "Chalk on Dane’s hands and wrist supports",
+        "caption": "Chalk"
+      }
+    ],
+    "heroPhotoUrl": "assets/img/examples/dane-kovac-cover.webp",
+    "heroPhotoAlt": "Dane Kovac chalking his hands in the gym",
+    "heroPhotoPositionX": 0.5,
+    "heroPhotoPositionY": 0.32,
+    "heroPhotoZoom": 1,
+    "slug": "danekovac",
+    "division": "NCAA Division I",
+    "resultsTitle": "Meet results"
+  },
+  "design": {
+    "look": "highlight",
+    "palette": "crimson",
+    "type": "stadium",
+    "layout": {
+      "cover": "block",
+      "stats": "spotlight"
+    }
+  }
+}

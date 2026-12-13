@@ -33,7 +33,7 @@ Two columns are the same for every row, so they aren't repeated in the table:
 | `slug` (link name) | Public today | Existing rules, chosen near Publish | Athlete-chosen handle; **no real-name default** |
 | `sport`, `position` | Public today | Yes | Yes (reduced projection) |
 | `classYear` | Public today | Yes | Optional; shown in guardian review |
-| `level` (HS / college), `academicYear` | New, not stored | Private (decide) | Private |
+| `level` (high school / college / pro / club & amateur), `academicYear`, `league` (pros) | New, not stored | Private (decide) | Private |
 | `jerseyNumber` | New, not stored | **Decide.** Several looks lead with it | Private (decide) |
 | `tagline` | New, not stored | Decide | Decide (bio rules apply) |
 | `schoolOrTeam` | Stored, private | Private | Private |

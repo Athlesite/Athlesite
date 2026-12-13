@@ -126,9 +126,11 @@
       ['Number', d.jerseyNumber && `No. ${d.jerseyNumber}`],
       ...(d.level === 'college'
         ? [['Year', yearLabels(d).long], ['Eligibility', d.eligibility && `${d.eligibility} left`], ['School', d.schoolOrTeam], ['Division', d.division], ['Conference', d.conference]]
-        : [['Class', d.classYear], ['School', d.schoolOrTeam]]),
+        : d.level === 'pro' ? [[((A.SPORT_CATALOG[d.sport] || {}).words || {}).team || 'Team', d.schoolOrTeam], ['League', d.league]]
+          : d.level === 'amateur' ? [['Club', d.schoolOrTeam]]
+            : [['Class', d.classYear], ['School', d.schoolOrTeam]]),
       // The sport's own details (bats/throws, dominant foot, club team…), in the catalog's order.
-      ...(A.SPORT_CATALOG[d.sport] || A.SPORT_CATALOG.other || { details: [] }).details.filter((x) => !(d.level === 'college' && A.HS_ONLY_DETAILS && A.HS_ONLY_DETAILS.has(x.key))).map((x) => [x.label, (d.sportDetails || {})[x.key]]),
+      ...(A.SPORT_CATALOG[d.sport] || A.SPORT_CATALOG.other || { details: [] }).details.filter((x) => !(d.level !== 'hs' && A.HS_ONLY_DETAILS && A.HS_ONLY_DETAILS.has(x.key))).map((x) => [x.label, (d.sportDetails || {})[x.key]]),
       ['Hometown', A.location(d)],
       ['Height', A.heightLabel(d.heightIn)],
       ['Weight', d.weightLb ? `${d.weightLb} lb` : ''],
@@ -157,8 +159,9 @@
   // Only "open" is worth announcing; "not open" is not the same as committed, so it shows nothing.
   const COLLEGE_SHORT = { Freshman: 'Fr.', Sophomore: 'So.', Junior: 'Jr.', Senior: 'Sr.', Graduate: 'Gr.' };
 
-  /** How the athlete's year reads: "Class of 2027" in high school, "Redshirt junior" in college. */
+  /** How the athlete's year reads: "Class of 2027" in high school, "Redshirt junior" in college, nothing for pros and amateurs. */
   function yearLabels(d) {
+    if (d.level === 'pro' || d.level === 'amateur') return { long: '', short: '' };
     if (d.level === 'college') {
       if (!d.academicYear) return { long: '', short: '' };
       return {
@@ -178,6 +181,10 @@
     if (d.level === 'college') {
       if (d.transferPortal) out.push('In the transfer portal');
       if (d.draftEligible && (!A.DRAFT_SPORTS || A.DRAFT_SPORTS.has(d.sport))) out.push('Draft eligible');
+    } else if (d.level === 'pro' || d.level === 'amateur') {
+      // Not recruited; their deals are partnerships, not NIL.
+      if (d.nilOpen) out.push('Open to partnerships');
+      return out;
     } else if (d.recruitingStatus === 'open') out.push('Open to recruiting');
     else if (d.recruitingStatus === 'committed') out.push(d.committedTo ? `Committed to ${d.committedTo}` : 'Committed');
     if (d.nilOpen) out.push('Open to NIL');

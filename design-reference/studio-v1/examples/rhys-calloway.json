@@ -1,0 +1,136 @@
+{
+  "data": {
+    "firstName": "Rhys",
+    "lastName": "Calloway",
+    "sport": "snowsports",
+    "position": "Slopestyle",
+    "jerseyNumber": "",
+    "level": "pro",
+    "classYear": "",
+    "academicYear": "",
+    "schoolOrTeam": "",
+    "league": "",
+    "city": "Truckee",
+    "state": "CA",
+    "heightIn": 70,
+    "weightLb": 160,
+    "tagline": "Bigger. Cleaner. Again.",
+    "bio": "Slopestyle and big air. I grew up riding the park before school and still treat every lap like the first one of the day.\n\nThe tricks get bigger every season. What I work on most is landing them clean, because that’s what the judges remember.",
+    "highlightLinks": [
+      {
+        "label": "Slopestyle runs, 2025–26",
+        "url": ""
+      },
+      {
+        "label": "Big air, every attempt",
+        "url": ""
+      }
+    ],
+    "stats": [
+      {
+        "label": "Podiums",
+        "value": "7",
+        "context": "2025–26 season"
+      },
+      {
+        "label": "Best finish",
+        "value": "2nd",
+        "context": "Grand Prix, slopestyle"
+      },
+      {
+        "label": "Contest wins",
+        "value": "2",
+        "context": "2025"
+      }
+    ],
+    "results": [
+      {
+        "a": "Grand Prix",
+        "b": "Slopestyle",
+        "c": "2nd",
+        "d": "Jan 2026",
+        "e": "",
+        "pb": true
+      },
+      {
+        "a": "Big Air Invitational",
+        "b": "Big air",
+        "c": "1st",
+        "d": "Dec 2025",
+        "e": "",
+        "pb": false
+      },
+      {
+        "a": "Spring Slopestyle Classic",
+        "b": "Slopestyle",
+        "c": "3rd",
+        "d": "Apr 2025",
+        "e": "",
+        "pb": false
+      },
+      {
+        "a": "Open Series Finals",
+        "b": "Slopestyle",
+        "c": "1st",
+        "d": "Mar 2025",
+        "e": "",
+        "pb": false
+      }
+    ],
+    "milestones": [
+      {
+        "year": "2026",
+        "title": "First Grand Prix podium",
+        "detail": ""
+      },
+      {
+        "year": "2025",
+        "title": "Two contest wins in one season",
+        "detail": ""
+      },
+      {
+        "year": "2023",
+        "title": "Turned pro",
+        "detail": ""
+      }
+    ],
+    "sportDetails": {
+      "board": "Snowboard",
+      "stance": "Regular"
+    },
+    "recruitingStatus": "undecided",
+    "nilOpen": true,
+    "nilPartners": [
+      "Ridgeline Outerwear",
+      "Summit Optics"
+    ],
+    "gallery": [
+      {
+        "src": "assets/img/examples/rhys-calloway-photo-1.webp",
+        "alt": "Rhys in the air against the sun",
+        "caption": "Livigno park"
+      },
+      {
+        "src": "assets/img/examples/rhys-calloway-photo-2.webp",
+        "alt": "Rhys above the park with the Alps behind",
+        "caption": "Above the Alps"
+      }
+    ],
+    "heroPhotoUrl": "assets/img/examples/rhys-calloway-cover.webp",
+    "heroPhotoAlt": "Rhys Calloway grabbing his board mid-air",
+    "heroPhotoPositionX": 0.52,
+    "heroPhotoPositionY": 0.4,
+    "heroPhotoZoom": 1,
+    "slug": "rhyscalloway",
+    "resultsTitle": "Contest results"
+  },
+  "design": {
+    "look": "highlight",
+    "palette": "volt",
+    "type": "arena",
+    "layout": {
+      "cover": "center",
+      "stats": "ledger"
+    }
+  }
+}

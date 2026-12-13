@@ -33,7 +33,7 @@
       // Up to four numbers sit in one row; five or six wrap to three columns, the last cell filling the row.
       const cols = keys.length <= 4 ? keys.length : 3;
       const span = keys.length % cols ? cols - (keys.length % cols) + 1 : 1;
-      const chips = [...c.statuses, c.d.level === 'college' && c.d.division, c.d.jerseyNumber && `No. ${c.d.jerseyNumber}`, A.location(c.d)].filter(Boolean);
+      const chips = [...c.statuses, c.d.level === 'college' && c.d.division, c.d.level === 'pro' && c.d.league, c.d.jerseyNumber && `No. ${c.d.jerseyNumber}`, A.location(c.d)].filter(Boolean);
       // Without a photo the header runs full width with a small initials badge, not an empty frame.
       return `<section class="hero" data-section="hero"><div class="wrap hero-grid${c.photo ? '' : ' is-solo'}">
         ${c.photo ? `<figure class="pr-photo"><img src="${esc(c.photo.url)}" decoding="async" alt="${esc(c.photo.alt)}" style="${c.photo.style}" data-field="heroPhoto"></figure>` : ''}

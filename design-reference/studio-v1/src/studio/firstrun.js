@@ -104,7 +104,7 @@
         position: st.position.trim(), jerseyNumber: st.number.trim(),
         heroPhotoUrl: st.photo ? st.photo.ref : '',
       });
-      if (d.level === 'college') d.academicYear = st.year; else d.classYear = st.year;
+      if (d.level === 'college') d.academicYear = st.year; else if (d.level === 'hs') d.classYear = st.year;
       p.design = Object.assign(p.design, design ? structuredClone(design) : { look: 'cinematic' });
       return A.normalizeProfile(p);
     }
@@ -237,6 +237,8 @@
           <div class="fr-choices" role="group" aria-label="Level">
             <button type="button" class="fr-choice" data-v="hs"><b>High school</b><span>${ADULTS_ONLY ? 'Seniors and recent graduates' : 'Class year, recruiting'}</span></button>
             <button type="button" class="fr-choice" data-v="college"><b>College</b><span>Eligibility, NIL, the portal</span></button>
+            <button type="button" class="fr-choice" data-v="pro"><b>Pro</b><span>Team, league, partnerships</span></button>
+            <button type="button" class="fr-choice" data-v="amateur"><b>Club &amp; amateur</b><span>Your club, events, results</span></button>
           </div>
           <div class="fr-years" hidden><p class="fr-label"></p><div class="fr-chips"></div></div>
         </div>`);
@@ -254,6 +256,8 @@
           b.addEventListener('click', () => {
             if (st.level !== b.dataset.v) st.year = '';
             st.level = b.dataset.v;
+            // Pros and amateurs have no class or school year to ask for: straight on to their name.
+            if (st.level === 'pro' || st.level === 'amateur') { to(1); return; }
             el.querySelectorAll('.fr-choice').forEach((x) => x.classList.toggle('is-on', x === b));
             showYears();
             const first = years.querySelector('.fr-chip');
@@ -266,7 +270,7 @@
           st.year = b.dataset.y;
           to(1);
         });
-        if (st.level) showYears();
+        if (st.level === 'hs' || st.level === 'college') showYears();
         return el;
       },
       // 2 · Name

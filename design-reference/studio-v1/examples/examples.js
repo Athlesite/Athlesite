@@ -273,22 +273,157 @@
    }
   }
  },
+ "dane-kovac": {
+  "data": {
+   "firstName": "Dane",
+   "lastName": "Kovac",
+   "sport": "gymnastics",
+   "position": "All-around",
+   "jerseyNumber": "",
+   "level": "college",
+   "classYear": "",
+   "academicYear": "Junior",
+   "schoolOrTeam": "Westbrook State University",
+   "league": "",
+   "city": "Columbus",
+   "state": "OH",
+   "heightIn": 67,
+   "weightLb": 150,
+   "tagline": "Stick it. Then do it again.",
+   "bio": "All-arounder. Pommel horse is where I’m most at home, and rings are where I’ve had to work hardest.\n\nI chalk up the same way before every routine: left hand, right hand, one clap. My coach calls it superstition. I call it a reset.",
+   "highlightLinks": [
+    {
+     "label": "Pommel horse, conference final",
+     "url": ""
+    },
+    {
+     "label": "All-around, every routine",
+     "url": ""
+    }
+   ],
+   "stats": [
+    {
+     "label": "All-around best",
+     "value": "82.650",
+     "context": "Conference Championships"
+    },
+    {
+     "label": "Pommel horse best",
+     "value": "14.450",
+     "context": "Jan 2026"
+    },
+    {
+     "label": "Vault best",
+     "value": "14.600",
+     "context": "Feb 2026"
+    },
+    {
+     "label": "Rings best",
+     "value": "14.100",
+     "context": "Mar 2026"
+    }
+   ],
+   "results": [
+    {
+     "a": "Conference Championships",
+     "b": "All-around",
+     "c": "82.650",
+     "d": "2nd",
+     "e": "Mar 2026",
+     "pb": true
+    },
+    {
+     "a": "Dual meet vs. Lakeview",
+     "b": "All-around",
+     "c": "81.900",
+     "d": "1st",
+     "e": "Feb 2026",
+     "pb": false
+    },
+    {
+     "a": "Winter Invitational",
+     "b": "Pommel horse",
+     "c": "14.450",
+     "d": "1st",
+     "e": "Jan 2026",
+     "pb": false
+    }
+   ],
+   "milestones": [
+    {
+     "year": "2026",
+     "title": "Conference all-around silver",
+     "detail": ""
+    },
+    {
+     "year": "2025",
+     "title": "All-conference second team",
+     "detail": ""
+    },
+    {
+     "year": "2024",
+     "title": "First varsity all-around",
+     "detail": ""
+    }
+   ],
+   "sportDetails": {
+    "discipline": "Artistic"
+   },
+   "recruitingStatus": "undecided",
+   "nilOpen": false,
+   "nilPartners": [],
+   "gallery": [
+    {
+     "src": "assets/img/examples/dane-kovac-photo-1.webp",
+     "alt": "Dane gripping the pommel horse",
+     "caption": "Pommel horse"
+    },
+    {
+     "src": "assets/img/examples/dane-kovac-photo-2.webp",
+     "alt": "Dane’s chalked hands on the rings",
+     "caption": "Rings"
+    },
+    {
+     "src": "assets/img/examples/dane-kovac-photo-3.webp",
+     "alt": "Chalk on Dane’s hands and wrist supports",
+     "caption": "Chalk"
+    }
+   ],
+   "heroPhotoUrl": "assets/img/examples/dane-kovac-cover.webp",
+   "heroPhotoAlt": "Dane Kovac chalking his hands in the gym",
+   "heroPhotoPositionX": 0.5,
+   "heroPhotoPositionY": 0.32,
+   "heroPhotoZoom": 1,
+   "slug": "danekovac",
+   "division": "NCAA Division I",
+   "resultsTitle": "Meet results"
+  },
+  "design": {
+   "look": "highlight",
+   "palette": "crimson",
+   "type": "stadium",
+   "layout": {
+    "cover": "block",
+    "stats": "spotlight"
+   }
+  }
+ },
  "ethan-whitaker": {
   "data": {
    "slug": "ethanwhitaker",
    "firstName": "Ethan",
    "lastName": "Whitaker",
    "sport": "golf",
-   "level": "hs",
-   "classYear": "2028",
-   "schoolOrTeam": "Briar Creek High School",
+   "level": "amateur",
+   "classYear": "",
+   "schoolOrTeam": "Briar Creek Golf Club",
    "city": "Charlotte",
    "state": "NC",
    "heightIn": 71,
-   "gpa": "4.0",
-   "intendedMajor": "Economics",
+   "gpa": "",
+   "intendedMajor": "",
    "tagline": "Fairways, greens, patience.",
-   "bio": "I learned the game from my grandfather on a nine-hole course with more geese than golfers. He taught me to play the shot in front of me and forget the last one.\n\nI hit it straight more than I hit it far, and I’m working on both. Sophomore, three years of high school golf to go.",
+   "bio": "I learned the game from my grandfather on a nine-hole course with more geese than golfers. He taught me to play the shot in front of me and forget the last one.\n\nCivil engineer during the week, amateur golfer every weekend I can find. I hit it straight more than I hit it far, and I’m working on both.",
    "highlightLinks": [
     {
      "label": "Swing, down the line and face on",
@@ -298,76 +433,76 @@
    "stats": [
     {
      "label": "Scoring average",
-     "value": "72.4",
+     "value": "71.6",
      "context": "2025 season"
     },
     {
      "label": "Best round",
-     "value": "66",
-     "context": "Spring Invitational"
+     "value": "65",
+     "context": "Club Championship"
     },
     {
      "label": "Fairways hit",
-     "value": "71%",
+     "value": "73%",
      "context": "2025 season"
     }
    ],
    "results": [
     {
-     "a": "Spring Invitational",
-     "b": "66 (−6)",
+     "a": "Club Championship",
+     "b": "135 (−9)",
      "c": "1st",
-     "d": "Apr 2026",
+     "d": "Aug 2025",
+     "e": "",
+     "pb": true
+    },
+    {
+     "a": "State Amateur",
+     "b": "288 (E)",
+     "c": "T5",
+     "d": "Jul 2025",
      "e": "",
      "pb": false
     },
     {
-     "a": "Conference Championship",
-     "b": "142 (−2)",
-     "c": "T3",
-     "d": "May 2026",
+     "a": "Mid-Amateur Qualifier",
+     "b": "70 (−2)",
+     "c": "Medalist",
+     "d": "Sep 2025",
      "e": "",
      "pb": false
     },
     {
-     "a": "Junior Classic",
-     "b": "145 (+1)",
-     "c": "7th",
-     "d": "Jun 2025",
-     "e": "",
-     "pb": false
-    },
-    {
-     "a": "Regional Qualifier",
-     "b": "73 (+1)",
-     "c": "5th",
-     "d": "Apr 2025",
+     "a": "Four-Ball Invitational",
+     "b": "131 (−11)",
+     "c": "2nd",
+     "d": "May 2025",
      "e": "",
      "pb": false
     }
    ],
    "milestones": [
     {
-     "year": "2026",
-     "title": "Conference medalist runner-up",
-     "detail": ""
-    },
-    {
-     "year": "2026",
-     "title": "First tournament win",
+     "year": "2025",
+     "title": "Club champion",
      "detail": ""
     },
     {
      "year": "2025",
-     "title": "Varsity as a freshman",
+     "title": "Top five at the State Amateur",
+     "detail": ""
+    },
+    {
+     "year": "2024",
+     "title": "Reached a plus handicap",
      "detail": ""
     }
    ],
    "sportDetails": {
-    "handicap": "+1.2"
+    "handicap": "+1.4"
    },
-   "recruitingStatus": "open",
-   "recruitingContact": "ethan.whitaker@example.com",
+   "recruitingStatus": "undecided",
+   "recruitingContact": "",
    "gallery": [
     {
      "src": "assets/img/examples/ethan-whitaker-photo-1.webp",
@@ -384,7 +519,11 @@
    "heroPhotoAlt": "Ethan blasting out of a greenside bunker at sunset",
    "heroPhotoPositionX": 0.5,
    "heroPhotoPositionY": 0.32,
-   "heroPhotoZoom": 1
+   "heroPhotoZoom": 1,
+   "committedTo": "",
+   "recruitingNotes": "",
+   "profileLinks": [],
+   "league": ""
   },
   "design": {
    "look": "portrait",
@@ -913,128 +1052,6 @@
    }
   }
  },
- "kenzie-morales": {
-  "data": {
-   "slug": "kenziemorales",
-   "firstName": "Kenzie",
-   "lastName": "Morales",
-   "sport": "softball",
-   "position": "Pitcher",
-   "jerseyNumber": "21",
-   "level": "hs",
-   "classYear": "2027",
-   "schoolOrTeam": "Sienna Ridge High School",
-   "city": "Katy",
-   "state": "TX",
-   "heightIn": 69,
-   "gpa": "3.7",
-   "intendedMajor": "Nursing",
-   "tagline": "Every pitch has a plan.",
-   "bio": "I pitch like I’m playing chess: set it up early, finish it late. My riseball gets the strikeouts, but my changeup is the one I’m proudest of.\n\nWhen I’m not in the circle I’m in the cage. I hit third in our lineup and I’ll take the bat out of nobody’s hands.",
-   "highlightLinks": [
-    {
-     "label": "Junior season pitching",
-     "url": ""
-    },
-    {
-     "label": "Riseball and changeup, slow motion",
-     "url": ""
-    }
-   ],
-   "stats": [
-    {
-     "label": "ERA",
-     "value": "1.12",
-     "context": "2026 season"
-    },
-    {
-     "label": "Strikeouts",
-     "value": "214",
-     "context": "2026 season"
-    },
-    {
-     "label": "WHIP",
-     "value": "0.84",
-     "context": "2026 season"
-    },
-    {
-     "label": "Batting average",
-     "value": ".356",
-     "context": "2026 season"
-    },
-    {
-     "label": "Home runs",
-     "value": "9",
-     "context": "2026 season"
-    }
-   ],
-   "milestones": [
-    {
-     "year": "2026",
-     "title": "District pitcher of the year",
-     "detail": ""
-    },
-    {
-     "year": "2026",
-     "title": "Perfect game",
-     "detail": "15 strikeouts in the district opener."
-    },
-    {
-     "year": "2025",
-     "title": "All-state second team",
-     "detail": ""
-    }
-   ],
-   "sportDetails": {
-    "bats": "Right",
-    "throws": "Right",
-    "club": "Gulf Coast Heat 16U"
-   },
-   "recruitingStatus": "committed",
-   "committedTo": "Gulf Coast University",
-   "recruitingContact": "kenzie.morales@example.com",
-   "nilOpen": true,
-   "nilContactRole": "parent",
-   "nilContact": "morales.family@example.com",
-   "nilInterests": "Katy businesses and softball brands that back girls’ sports.",
-   "nilOffers": [
-    "Instagram posts",
-    "Pitching lessons and clinics",
-    "Store appearances"
-   ],
-   "nilAudience": [
-    {
-     "label": "Instagram followers",
-     "value": "9.2K"
-    },
-    {
-     "label": "Pitching video views",
-     "value": "120K"
-    }
-   ],
-   "gallery": [
-    {
-     "src": "assets/img/examples/kenzie-morales-photo-1.webp",
-     "alt": "Kenzie’s team in the field during a game",
-     "caption": "Conference play"
-    }
-   ],
-   "heroPhotoUrl": "assets/img/examples/kenzie-morales-cover.webp",
-   "heroPhotoAlt": "Kenzie at the top of her windmill delivery",
-   "heroPhotoPositionX": 0.68,
-   "heroPhotoPositionY": 0.3,
-   "heroPhotoZoom": 1
-  },
-  "design": {
-   "look": "highlight",
-   "palette": "crimson",
-   "type": "stadium",
-   "layout": {
-    "cover": "block",
-    "stats": "spotlight"
-   }
-  }
- },
  "liam-kowalski": {
   "data": {
    "slug": "liamkowalski",
@@ -1141,136 +1158,6 @@
    }
   }
  },
- "mateo-ruiz": {
-  "data": {
-   "slug": "mateoruiz",
-   "firstName": "Mateo",
-   "lastName": "Ruiz",
-   "sport": "wrestling",
-   "position": "152 lb",
-   "level": "hs",
-   "classYear": "2027",
-   "schoolOrTeam": "Saguaro Ridge High School",
-   "city": "Tucson",
-   "state": "AZ",
-   "heightIn": 68,
-   "weightLb": 152,
-   "gpa": "3.4",
-   "intendedMajor": "Criminal justice",
-   "tagline": "Six minutes is a long time if you’re ready for it.",
-   "bio": "I started wrestling because I was the smallest kid in my class and tired of it. I kept wrestling because it’s the only sport where everything is on you.\n\nI’m a top-position wrestler: I like to ride, and I like the third period, when everybody else is tired.",
-   "highlightLinks": [
-    {
-     "label": "State tournament, all matches",
-     "url": ""
-    }
-   ],
-   "stats": [
-    {
-     "label": "Record (W-L)",
-     "value": "41-3",
-     "context": "2025–26"
-    },
-    {
-     "label": "Pins",
-     "value": "22",
-     "context": "2025–26"
-    },
-    {
-     "label": "Win %",
-     "value": "93%",
-     "context": "2025–26"
-    },
-    {
-     "label": "Takedowns",
-     "value": "168",
-     "context": "2025–26"
-    }
-   ],
-   "results": [
-    {
-     "a": "State Championships",
-     "b": "3rd",
-     "c": "152 lb",
-     "d": "Feb 2026",
-     "e": "",
-     "pb": false
-    },
-    {
-     "a": "Sectional Championships",
-     "b": "1st",
-     "c": "152 lb",
-     "d": "Feb 2026",
-     "e": "",
-     "pb": false
-    },
-    {
-     "a": "Desert Classic",
-     "b": "1st",
-     "c": "152 lb",
-     "d": "Jan 2026",
-     "e": "",
-     "pb": false
-    },
-    {
-     "a": "Holiday Invitational",
-     "b": "2nd",
-     "c": "145 lb",
-     "d": "Dec 2025",
-     "e": "",
-     "pb": false
-    }
-   ],
-   "milestones": [
-    {
-     "year": "2026",
-     "title": "State placer, 152 lb",
-     "detail": "Third place."
-    },
-    {
-     "year": "2026",
-     "title": "Sectional champion",
-     "detail": ""
-    },
-    {
-     "year": "2025",
-     "title": "100th career win",
-     "detail": ""
-    }
-   ],
-   "sportDetails": {
-    "weight": "152 lb",
-    "club": "Valley Wrestling Club"
-   },
-   "recruitingStatus": "open",
-   "recruitingContact": "mateo.ruiz@example.com",
-   "gallery": [
-    {
-     "src": "assets/img/examples/mateo-ruiz-photo-1.webp",
-     "alt": "Mateo lifting an opponent off the mat",
-     "caption": "Finals"
-    },
-    {
-     "src": "assets/img/examples/mateo-ruiz-photo-2.webp",
-     "alt": "Mateo driving through a takedown",
-     "caption": "Takedown"
-    }
-   ],
-   "heroPhotoUrl": "assets/img/examples/mateo-ruiz-cover.webp",
-   "heroPhotoAlt": "Mateo throwing his opponent at a tournament",
-   "heroPhotoPositionX": 0.5,
-   "heroPhotoPositionY": 0.3,
-   "heroPhotoZoom": 1
-  },
-  "design": {
-   "look": "portrait",
-   "palette": "charcoal",
-   "type": "fashion",
-   "layout": {
-    "cover": "side"
-   }
-  }
- },
  "maya-rodriguez": {
   "data": {
    "slug": "mayarodriguez",
@@ -1355,105 +1242,132 @@
    }
   }
  },
- "owen-castellanos": {
+ "naomi-sutton": {
   "data": {
-   "slug": "owencastellanos",
-   "firstName": "Owen",
-   "lastName": "Castellanos",
-   "sport": "lacrosse",
-   "position": "Attack",
-   "jerseyNumber": "22",
-   "level": "hs",
-   "classYear": "2026",
-   "schoolOrTeam": "Harbor Point High School",
-   "city": "Annapolis",
-   "state": "MD",
-   "heightIn": 70,
-   "weightLb": 172,
-   "gpa": "3.5",
-   "intendedMajor": "Business",
-   "tagline": "Feed the crease. Finish the chance.",
-   "bio": "Lefty attackman. I live behind the cage, where I can see the whole field, and I’d rather throw the assist than take the shot if the shot isn’t mine.\n\nI started in a backyard with a rebounder my dad built out of a garage door. It still works. So do I.",
+   "firstName": "Naomi",
+   "lastName": "Sutton",
+   "sport": "dance",
+   "position": "Contemporary",
+   "jerseyNumber": "",
+   "level": "pro",
+   "classYear": "",
+   "academicYear": "",
+   "schoolOrTeam": "Harborline Dance Company",
+   "league": "",
+   "city": "Chicago",
+   "state": "IL",
+   "heightIn": null,
+   "weightLb": null,
+   "tagline": "All in, every count.",
+   "bio": "Contemporary dancer with Harborline Dance Company. I trained in ballet for twelve years before I found contemporary, and I still warm up at the barre every morning.\n\nI’m drawn to work that asks for both: control you can’t see and risk you can. On Saturdays I teach a class for kids who are just starting.",
    "highlightLinks": [
     {
-     "label": "Senior season highlights",
+     "label": "Reel, 2025–26 season",
      "url": ""
     },
     {
-     "label": "Feeds from X",
+     "label": "Solo, National Finals",
      "url": ""
     }
    ],
    "stats": [
     {
-     "label": "Goals",
-     "value": "61",
-     "context": "2026 season"
+     "label": "Years training",
+     "value": "16",
+     "context": "Since age 6"
     },
     {
-     "label": "Assists",
-     "value": "38",
-     "context": "2026 season"
+     "label": "Competition titles",
+     "value": "4",
+     "context": "Senior solo"
     },
     {
-     "label": "Points",
-     "value": "99",
-     "context": "2026 season"
+     "label": "Performance credits",
+     "value": "30+",
+     "context": "Stage and film"
+    }
+   ],
+   "results": [
+    {
+     "a": "Spring Season",
+     "b": "Company, lead role",
+     "c": "Lead",
+     "d": "Apr 2026",
+     "e": "",
+     "pb": false
     },
     {
-     "label": "Ground balls",
-     "value": "42",
-     "context": "2026 season"
+     "a": "Fall Repertory",
+     "b": "Company",
+     "c": "Ensemble",
+     "d": "Oct 2025",
+     "e": "",
+     "pb": false
     },
     {
-     "label": "Shooting %",
-     "value": "44%",
-     "context": "2026 season"
+     "a": "National Dance Finals",
+     "b": "Senior contemporary solo",
+     "c": "1st",
+     "d": "Jul 2024",
+     "e": "",
+     "pb": true
+    },
+    {
+     "a": "Regional Dance Challenge",
+     "b": "Senior solo",
+     "c": "1st",
+     "d": "Mar 2023",
+     "e": "",
+     "pb": false
     }
    ],
    "milestones": [
     {
-     "year": "2026",
-     "title": "All-county first team",
+     "year": "2025",
+     "title": "Joined Harborline Dance Company",
      "detail": ""
     },
     {
-     "year": "2026",
-     "title": "100-point career milestone",
-     "detail": "Reached in week 3."
+     "year": "2024",
+     "title": "National senior solo title",
+     "detail": ""
     },
     {
-     "year": "2025",
-     "title": "County champions",
+     "year": "2022",
+     "title": "Summer intensive scholarship",
      "detail": ""
     }
    ],
-   "sportDetails": {
-    "hand": "Left",
-    "club": "Chesapeake Elite"
-   },
-   "recruitingStatus": "open",
-   "recruitingContact": "owen.castellanos@example.com",
+   "sportDetails": {},
+   "recruitingStatus": "undecided",
+   "nilOpen": false,
+   "nilPartners": [],
    "gallery": [
     {
-     "src": "assets/img/examples/owen-castellanos-photo-1.webp",
-     "alt": "Owen crouched at the X before the whistle",
-     "caption": "Face-off"
+     "src": "assets/img/examples/naomi-sutton-photo-1.webp",
+     "alt": "Naomi leaping through a cloud of haze",
+     "caption": "In the light"
+    },
+    {
+     "src": "assets/img/examples/naomi-sutton-photo-2.webp",
+     "alt": "Naomi landing a leap on the dark stage",
+     "caption": "Rehearsal"
     }
    ],
-   "heroPhotoUrl": "assets/img/examples/owen-castellanos-cover.webp",
-   "heroPhotoAlt": "Owen at the face-off, stick on the ball",
+   "heroPhotoUrl": "assets/img/examples/naomi-sutton-cover.webp",
+   "heroPhotoAlt": "Naomi Sutton in silhouette in a beam of stage light",
    "heroPhotoPositionX": 0.5,
-   "heroPhotoPositionY": 0.32,
-   "heroPhotoZoom": 1
+   "heroPhotoPositionY": 0.45,
+   "heroPhotoZoom": 1,
+   "slug": "naomisutton",
+   "resultsTitle": "Competitions and credits"
   },
   "design": {
-   "look": "highlight",
-   "palette": "volt",
-   "type": "arena",
+   "look": "portrait",
+   "palette": "charcoal",
+   "type": "fashion",
    "layout": {
-    "cover": "center",
-    "stats": "ledger"
+    "cover": "side"
    }
   }
  },
@@ -1464,61 +1378,61 @@
    "lastName": "Raman",
    "sport": "tennis",
    "position": "Singles",
-   "level": "hs",
-   "classYear": "2027",
-   "schoolOrTeam": "Westbrook High School",
+   "level": "pro",
+   "classYear": "",
+   "schoolOrTeam": "",
    "city": "San Jose",
    "state": "CA",
    "heightIn": 66,
-   "gpa": "3.95",
-   "intendedMajor": "Computer science",
+   "gpa": "",
+   "intendedMajor": "",
    "tagline": "Point by point.",
-   "bio": "Counterpuncher with a forehand I’m allowed to be proud of. I win long rallies and I don’t mind three-setters.\n\nNumber one singles for three seasons. I study the match charts my dad keeps on every opponent, and I’ve started keeping my own.",
+   "bio": "Counterpuncher with a forehand I’m allowed to be proud of. I win long rallies and I don’t mind three-setters.\n\nTurned pro after two years of college tennis. Most weeks it’s a new city, a new surface and the same plan: make you hit one more ball than you want to.",
    "highlightLinks": [
     {
-     "label": "Match play, sectional final",
+     "label": "Match play, final, 2025",
      "url": ""
     }
    ],
    "stats": [
     {
-     "label": "UTR rating",
-     "value": "11.2",
-     "context": "Mar 2026"
+     "label": "World ranking",
+     "value": "#214",
+     "context": "Singles, Mar 2026"
+    },
+    {
+     "label": "Pro titles",
+     "value": "3",
+     "context": "Since 2024"
     },
     {
      "label": "Record (W-L)",
-     "value": "28-4",
-     "context": "2025–26"
-    },
-    {
-     "label": "Sectional ranking",
-     "value": "#14",
-     "context": "Girls 18s"
+     "value": "41-19",
+     "context": "2025 season"
     }
    ],
    "milestones": [
     {
      "year": "2026",
-     "title": "League singles champion",
+     "title": "Career-high ranking, #214",
      "detail": ""
     },
     {
      "year": "2025",
-     "title": "All-league first team",
+     "title": "Third pro title",
      "detail": ""
     },
     {
      "year": "2024",
-     "title": "Number one singles as a freshman",
-     "detail": ""
+     "title": "Turned pro",
+     "detail": "After two seasons of college tennis"
     }
    ],
    "sportDetails": {
     "hand": "Right-handed"
    },
-   "recruitingStatus": "open",
-   "recruitingContact": "priya.raman@example.com",
+   "recruitingStatus": "undecided",
+   "recruitingContact": "",
    "gallery": [
     {
      "src": "assets/img/examples/priya-raman-photo-1.webp",
@@ -1530,7 +1444,12 @@
    "heroPhotoAlt": "Priya’s forehand on the clay",
    "heroPhotoPositionX": 0.75,
    "heroPhotoPositionY": 0.42,
-   "heroPhotoZoom": 1
+   "heroPhotoZoom": 1,
+   "committedTo": "",
+   "recruitingNotes": "",
+   "profileLinks": [],
+   "league": "Pro tour",
+   "nilOpen": true
   },
   "design": {
    "look": "prospect",
@@ -1538,6 +1457,142 @@
    "type": "technical",
    "layout": {
     "cover": "banner"
+   }
+  }
+ },
+ "rhys-calloway": {
+  "data": {
+   "firstName": "Rhys",
+   "lastName": "Calloway",
+   "sport": "snowsports",
+   "position": "Slopestyle",
+   "jerseyNumber": "",
+   "level": "pro",
+   "classYear": "",
+   "academicYear": "",
+   "schoolOrTeam": "",
+   "league": "",
+   "city": "Truckee",
+   "state": "CA",
+   "heightIn": 70,
+   "weightLb": 160,
+   "tagline": "Bigger. Cleaner. Again.",
+   "bio": "Slopestyle and big air. I grew up riding the park before school and still treat every lap like the first one of the day.\n\nThe tricks get bigger every season. What I work on most is landing them clean, because that’s what the judges remember.",
+   "highlightLinks": [
+    {
+     "label": "Slopestyle runs, 2025–26",
+     "url": ""
+    },
+    {
+     "label": "Big air, every attempt",
+     "url": ""
+    }
+   ],
+   "stats": [
+    {
+     "label": "Podiums",
+     "value": "7",
+     "context": "2025–26 season"
+    },
+    {
+     "label": "Best finish",
+     "value": "2nd",
+     "context": "Grand Prix, slopestyle"
+    },
+    {
+     "label": "Contest wins",
+     "value": "2",
+     "context": "2025"
+    }
+   ],
+   "results": [
+    {
+     "a": "Grand Prix",
+     "b": "Slopestyle",
+     "c": "2nd",
+     "d": "Jan 2026",
+     "e": "",
+     "pb": true
+    },
+    {
+     "a": "Big Air Invitational",
+     "b": "Big air",
+     "c": "1st",
+     "d": "Dec 2025",
+     "e": "",
+     "pb": false
+    },
+    {
+     "a": "Spring Slopestyle Classic",
+     "b": "Slopestyle",
+     "c": "3rd",
+     "d": "Apr 2025",
+     "e": "",
+     "pb": false
+    },
+    {
+     "a": "Open Series Finals",
+     "b": "Slopestyle",
+     "c": "1st",
+     "d": "Mar 2025",
+     "e": "",
+     "pb": false
+    }
+   ],
+   "milestones": [
+    {
+     "year": "2026",
+     "title": "First Grand Prix podium",
+     "detail": ""
+    },
+    {
+     "year": "2025",
+     "title": "Two contest wins in one season",
+     "detail": ""
+    },
+    {
+     "year": "2023",
+     "title": "Turned pro",
+     "detail": ""
+    }
+   ],
+   "sportDetails": {
+    "board": "Snowboard",
+    "stance": "Regular"
+   },
+   "recruitingStatus": "undecided",
+   "nilOpen": true,
+   "nilPartners": [
+    "Ridgeline Outerwear",
+    "Summit Optics"
+   ],
+   "gallery": [
+    {
+     "src": "assets/img/examples/rhys-calloway-photo-1.webp",
+     "alt": "Rhys in the air against the sun",
+     "caption": "Livigno park"
+    },
+    {
+     "src": "assets/img/examples/rhys-calloway-photo-2.webp",
+     "alt": "Rhys above the park with the Alps behind",
+     "caption": "Above the Alps"
+    }
+   ],
+   "heroPhotoUrl": "assets/img/examples/rhys-calloway-cover.webp",
+   "heroPhotoAlt": "Rhys Calloway grabbing his board mid-air",
+   "heroPhotoPositionX": 0.52,
+   "heroPhotoPositionY": 0.4,
+   "heroPhotoZoom": 1,
+   "slug": "rhyscalloway",
+   "resultsTitle": "Contest results"
+  },
+  "design": {
+   "look": "highlight",
+   "palette": "volt",
+   "type": "arena",
+   "layout": {
+    "cover": "center",
+    "stats": "ledger"
    }
   }
  },
@@ -1672,83 +1727,91 @@
    "sport": "baseball",
    "position": "Shortstop",
    "jerseyNumber": "6",
-   "level": "hs",
-   "classYear": "2027",
-   "schoolOrTeam": "Kearney High School",
+   "level": "pro",
+   "classYear": "",
+   "schoolOrTeam": "Sioux River Cranes",
    "city": "Kearney",
    "state": "NE",
    "heightIn": 72,
    "weightLb": 175,
-   "gpa": "3.8",
-   "intendedMajor": "Engineering",
+   "gpa": "",
+   "intendedMajor": "",
    "tagline": "Glove first. Bat that keeps getting louder.",
-   "bio": "Shortstop, right-handed. I take pride in making the routine play every time and the hard one when it matters. Two-year varsity starter.\n\nI keep a notebook on every pitcher I face. My coach says it’s a little much. My on-base percentage says otherwise.",
+   "bio": "Shortstop for the Sioux River Cranes, Double-A. Drafted out of high school in Kearney in 2023, and I still take ground balls like I’m trying to earn a spot.\n\nI keep a notebook on every pitcher I face. My coaches have stopped telling me it’s a little much. My on-base percentage is why.",
    "heroPhotoUrl": "assets/img/tyler-brooks.webp",
    "heroPhotoAlt": "Tyler Brooks on the infield holding his glove",
    "heroPhotoPositionX": 0.68,
    "heroPhotoPositionY": 0.2,
    "highlightLinks": [
     {
-     "label": "Infield defense, spring 2025",
+     "label": "Defense at short, 2025 season",
      "url": ""
     },
     {
-     "label": "Batting practice, front view",
+     "label": "Every at-bat, July 2025",
      "url": ""
     }
    ],
    "stats": [
     {
      "label": "Batting average",
-     "value": ".382",
-     "context": "2025 season"
+     "value": ".286",
+     "context": "2025, Double-A"
     },
     {
      "label": "On-base %",
-     "value": ".471",
-     "context": "2025 season"
+     "value": ".371",
+     "context": "2025, Double-A"
+    },
+    {
+     "label": "Home runs",
+     "value": "12",
+     "context": "2025"
     },
     {
      "label": "Stolen bases",
-     "value": "18",
-     "context": "2025 season"
+     "value": "27",
+     "context": "2025"
     },
     {
-     "label": "Exit velocity",
-     "value": "92 mph",
-     "context": "Showcase, Aug 2025"
+     "label": "Fielding %",
+     "value": ".974",
+     "context": "2025, shortstop"
     },
     {
-     "label": "60-yard dash",
-     "value": "6.8",
-     "context": "Showcase, Aug 2025"
-    },
-    {
-     "label": "Infield velo",
-     "value": "84 mph",
-     "context": "Showcase, Aug 2025"
+     "label": "Max exit velocity",
+     "value": "104 mph",
+     "context": "2025"
     }
    ],
    "milestones": [
     {
      "year": "2025",
-     "title": "All-conference first team",
+     "title": "Mid-season All-Star",
+     "detail": "Double-A"
+    },
+    {
+     "year": "2024",
+     "title": "Promoted to Double-A",
      "detail": ""
     },
     {
-     "year": "2025",
-     "title": "Academic all-state",
-     "detail": ""
+     "year": "2023",
+     "title": "Drafted in the sixth round",
+     "detail": "Out of Kearney High School"
     }
    ],
    "sportDetails": {
     "bats": "Right",
-    "throws": "Right",
-    "club": "Prairie Prospects 17U"
+    "throws": "Right"
    },
-   "recruitingStatus": "open",
-   "recruitingContact": "tbrooks.baseball@example.com",
-   "recruitingNotes": "Available for summer camps in July."
+   "recruitingStatus": "undecided",
+   "recruitingContact": "",
+   "recruitingNotes": "",
+   "committedTo": "",
+   "profileLinks": [],
+   "league": "Double-A",
+   "nilOpen": true
   },
   "design": {
    "look": "prospect",

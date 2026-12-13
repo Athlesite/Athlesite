@@ -253,12 +253,50 @@
     tennis: { label: 'Tennis', number: false, words: { stats: 'Record', film: 'Match play', position: 'Event', ask: 'Singles or doubles?' }, positions: [{ id: 'singles', label: 'Singles' }, { id: 'doubles', label: 'Doubles' }], details: [{ key: 'hand', label: 'Plays', options: ['Right-handed', 'Left-handed'] }], stats: [s('utr', 'UTR rating', all, every), s('record', 'Record (W-L)', all, every)], measurables: [], links: [{ key: 'utr', label: 'UTR', top: true }] },
     // Added session 4 (Willy). DUPR is the rating players, clubs and college teams go by.
     pickleball: { label: 'Pickleball', number: false, words: { stats: 'Ratings', film: 'Match play', position: 'Event', ask: 'Singles or doubles?' }, positions: [{ id: 'singles', label: 'Singles' }, { id: 'doubles', label: 'Doubles' }, { id: 'mixed', label: 'Mixed doubles' }], details: [{ key: 'hand', label: 'Plays', options: ['Right-handed', 'Left-handed'] }, { key: 'club', label: 'Club' }], stats: [s('dupr', 'DUPR rating', all, every), s('record', 'Record (W-L)', all, every), s('medals', 'Tournament medals', all)], measurables: [], links: [{ key: 'dupr', label: 'DUPR', top: true }], results: { title: 'Tournament results', columns: ['Tournament', 'Division', 'Place', 'Date'], key: 2, examples: ['State Games', '4.0 mixed', 'Gold', 'Jul 2026'] } },
+    // Judged and timed sports from the wider examples (session 9): events, disciplines and styles in place of positions.
+    gymnastics: {
+      label: 'Gymnastics', number: false, words: { stats: 'Scores', film: 'Routines', position: 'Event', ask: 'Which events?' },
+      positions: [
+        { id: 'aa', label: 'All-around' }, { id: 'vault', label: 'Vault' }, { id: 'bars', label: 'Uneven bars' }, { id: 'beam', label: 'Balance beam' },
+        { id: 'floor', label: 'Floor' }, { id: 'pommel', label: 'Pommel horse' }, { id: 'rings', label: 'Rings' }, { id: 'pbars', label: 'Parallel bars' }, { id: 'hbar', label: 'High bar' },
+      ],
+      details: [{ key: 'discipline', label: 'Discipline', options: ['Artistic', 'Rhythmic', 'Trampoline', 'Acrobatic'] }],
+      stats: [s('aa_best', 'All-around best', ['aa'], ['aa']), s('vault_best', 'Vault best', all, ['vault', 'aa']), s('bars_best', 'Bars best', all, ['bars', 'aa']), s('beam_best', 'Beam best', all, ['beam', 'aa']), s('floor_best', 'Floor best', all, ['floor', 'aa'])],
+      measurables: [],
+      links: [],
+      results: { title: 'Meet results', columns: ['Meet', 'Event', 'Score', 'Place', 'Date'], key: 2, pb: 'Best', examples: ['Conference Championships', 'Floor', '9.925', '1st', 'Mar 2026'] },
+    },
+    snowsports: {
+      label: 'Skiing & snowboarding', number: false, words: { stats: 'Stats', film: 'Runs', position: 'Discipline', ask: 'What do you compete in?' },
+      positions: [
+        { id: 'slope', label: 'Slopestyle' }, { id: 'pipe', label: 'Halfpipe' }, { id: 'bigair', label: 'Big air' }, { id: 'cross', label: 'Snowboard cross / Ski cross' },
+        { id: 'alpine', label: 'Alpine (slalom / GS)' }, { id: 'speed', label: 'Downhill / Super-G' }, { id: 'moguls', label: 'Moguls' }, { id: 'freeride', label: 'Freeride' },
+      ],
+      details: [{ key: 'board', label: 'Rides', options: ['Snowboard', 'Skis'] }, { key: 'stance', label: 'Stance', options: ['Regular', 'Goofy'] }],
+      stats: [s('podiums', 'Podiums', all, every), s('best_finish', 'Best finish', all, every), s('fis_points', 'FIS points', all)],
+      measurables: [],
+      links: [{ key: 'fis', label: 'FIS profile', top: true }],
+      results: { title: 'Contest results', columns: ['Event', 'Discipline', 'Place', 'Date'], key: 2, examples: ['US Grand Prix', 'Slopestyle', '3rd', 'Jan 2026'] },
+    },
+    dance: {
+      label: 'Dance', number: false, words: { stats: 'Highlights', film: 'Reel', position: 'Style', ask: 'What do you dance?', team: 'Company' },
+      positions: [
+        { id: 'ballet', label: 'Ballet' }, { id: 'contemporary', label: 'Contemporary' }, { id: 'jazz', label: 'Jazz' }, { id: 'hiphop', label: 'Hip-hop' },
+        { id: 'tap', label: 'Tap' }, { id: 'ballroom', label: 'Ballroom / Latin' }, { id: 'commercial', label: 'Commercial' },
+      ],
+      details: [],
+      stats: [s('titles', 'Competition titles', all, every), s('years', 'Years training', all, every), s('credits', 'Performance credits', all)],
+      measurables: [],
+      links: [],
+      results: { title: 'Competitions and credits', columns: ['Competition or show', 'Category', 'Result', 'Date'], key: 2, examples: ['National Finals', 'Senior solo', '1st', 'Jul 2026'] },
+    },
     other: { label: 'Other', number: true, words: { stats: 'Stats', film: 'Film' }, positions: [], details: [], stats: [], measurables: [], links: [] },
   };
 
   /*
-   * Competition level. High school and college athletes describe themselves differently:
-   * graduating class vs academic year and eligibility, recruiting vs portal/NIL/draft.
+   * Competition level. Each describes itself differently: high school by graduating class and recruiting,
+   * college by year, eligibility, portal/NIL/draft, pros by team and league, club and amateur athletes by
+   * their club. Pros and amateurs aren't recruited; "Open to partnerships" is their NIL.
    */
   const LEVELS = {
     hs: {
@@ -278,6 +316,18 @@
       ],
       statuses: [{ key: 'portal', label: 'In the transfer portal' }, { key: 'nil', label: 'Open to NIL' }, { key: 'draft', label: 'Draft eligible' }],
       links: [{ key: 'roster', label: 'Team roster page', top: true }],
+    },
+    pro: {
+      label: 'Pro',
+      details: [{ key: 'league', label: 'League' }],
+      statuses: [{ key: 'nil', label: 'Open to partnerships' }],
+      links: [{ key: 'roster', label: 'Team roster page', top: true }],
+    },
+    amateur: {
+      label: 'Club & amateur',
+      details: [],
+      statuses: [{ key: 'nil', label: 'Open to partnerships' }],
+      links: [],
     },
   };
 
@@ -324,7 +374,7 @@
   A.SPORT_CATALOG = CATALOG;
   // Sports with a professional draft: only there does "Draft eligible" mean something (decided session 7).
   A.DRAFT_SPORTS = new Set(['football', 'basketball', 'baseball', 'hockey', 'soccer', 'lacrosse', 'softball', 'volleyball']);
-  // Detail fields that only make sense for high school athletes (college players don't list a club team).
+  // Detail fields that only make sense for high school athletes (college players and pros don't list a club team).
   A.HS_ONLY_DETAILS = new Set(['club']);
   A.LEVELS = LEVELS;
   A.suggestFor = suggest;

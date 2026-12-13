@@ -290,15 +290,17 @@
         when((p) => isPrivate('jerseyNumber') && sportOf(p).number !== false, note('Your number is private for now. Published pages don’t show it yet.')),
       ]),
       group('Where you play', '', [
-        choice({ label: 'Level', path: 'data.level', options: [{ id: 'hs', label: 'High school' }, { id: 'college', label: 'College' }] }),
+        choice({ label: 'Level', path: 'data.level', options: [{ id: 'hs', label: 'High school' }, { id: 'college', label: 'College' }, { id: 'pro', label: 'Pro' }, { id: 'amateur', label: 'Club & amateur' }], wrap: true }),
         T({ label: 'School or team', path: 'data.schoolOrTeam', max: 60, placeholder: 'Northview High School' }),
-        when((p) => p.data.level !== 'college', Sel({ label: 'Class of', path: 'data.classYear', options: classYears, short: true })),
+        when((p) => p.data.level === 'pro', T({ label: 'League', path: 'data.league', max: 50, placeholder: 'Double-A Texas League' })),
+        when((p) => p.data.level === 'hs', Sel({ label: 'Class of', path: 'data.classYear', options: classYears, short: true })),
         when((p) => p.data.level === 'college', row([
           Sel({ label: 'Year', path: 'data.academicYear', options: opts('academicYear') }),
           Sel({ label: 'Eligibility left', path: 'data.eligibility', options: opts('eligibility') }),
         ])),
         when((p) => p.data.level === 'college', toggle({ label: 'Redshirt', path: 'data.redshirt' })),
-        when((p) => isPrivate('schoolOrTeam') && p.data.level !== 'college', note('Your class year shows on your published page. Your school is private for now.')),
+        when((p) => isPrivate('schoolOrTeam') && p.data.level === 'hs', note('Your class year shows on your published page. Your school is private for now.')),
+        when((p) => isPrivate('schoolOrTeam') && (p.data.level === 'pro' || p.data.level === 'amateur'), note('Private for now. Published pages don’t show your team, club or league yet.')),
         when((p) => isPrivate('schoolOrTeam') && p.data.level === 'college', note('Private for now. Published pages don’t show your school, year or eligibility yet.')),
       ]),
       group('Under your name', '', [
@@ -450,7 +452,7 @@
       when((p) => p.data.nilOpen, group('Your pitch', '', [
         T({ label: 'What you’re looking for', path: 'data.nilInterests', field: 'nil-pitch', multiline: true, rows: 4, max: 400, placeholder: 'Local businesses and youth programs. I’m big in our community and love working with kids.', note: (p, v) => `${v.length} of 400 characters` }),
         // No "Autographs" idea for high schoolers: autographs of minors wait on the founders (parked).
-        F.Chips({ label: 'What you can do', path: 'data.nilOffers', placeholder: 'Type one and press Enter', suggest: (p) => (p.data.level === 'college' ? OFFERS : OFFERS.filter((x) => x !== 'Autographs')) }),
+        F.Chips({ label: 'What you can do', path: 'data.nilOffers', placeholder: 'Type one and press Enter', suggest: (p) => (p.data.level !== 'hs' ? OFFERS : OFFERS.filter((x) => x !== 'Autographs')) }),
       ])),
       when((p) => p.data.nilOpen, group('Your reach', 'Numbers brands look for. Keep them current.', [
         F.List({
@@ -484,7 +486,7 @@
       return {
         el,
         sync(p, ch) {
-          const list = (sportOf(p).details || []).filter((x) => !(p.data.level === 'college' && A.HS_ONLY_DETAILS && A.HS_ONLY_DETAILS.has(x.key)));
+          const list = (sportOf(p).details || []).filter((x) => !(p.data.level !== 'hs' && A.HS_ONLY_DETAILS && A.HS_ONLY_DETAILS.has(x.key)));
           const next = p.data.sport + ':' + p.data.level + ':' + list.map((x) => x.key).join(',');
           if (next !== sig) {
             sig = next;
@@ -532,8 +534,9 @@
 
     return [
       group('Recruiting', '', [
-        when((p) => p.data.level !== 'college', choice({ label: 'Status', path: 'data.recruitingStatus', wrap: true, options: [{ id: 'undecided', label: 'Not saying' }, { id: 'open', label: 'Open to recruiting' }, { id: 'committed', label: 'Committed' }] })),
-        when((p) => p.data.level !== 'college' && p.data.recruitingStatus === 'committed', T({ label: 'Committed to', path: 'data.committedTo', max: 60, placeholder: 'Ohio State' })),
+        when((p) => p.data.level === 'pro' || p.data.level === 'amateur', note('Pros and club athletes aren’t recruited, so there’s nothing to set here. Partnerships are in NIL.')),
+        when((p) => p.data.level === 'hs', choice({ label: 'Status', path: 'data.recruitingStatus', wrap: true, options: [{ id: 'undecided', label: 'Not saying' }, { id: 'open', label: 'Open to recruiting' }, { id: 'committed', label: 'Committed' }] })),
+        when((p) => p.data.level === 'hs' && p.data.recruitingStatus === 'committed', T({ label: 'Committed to', path: 'data.committedTo', max: 60, placeholder: 'Ohio State' })),
         when((p) => p.data.level === 'college', toggle({ label: 'In the transfer portal', path: 'data.transferPortal' })),
         when((p) => p.data.level === 'college' && (!A.DRAFT_SPORTS || A.DRAFT_SPORTS.has(p.data.sport)), toggle({ label: 'Draft eligible', path: 'data.draftEligible' })),
         when((p) => p.data.level === 'college', row([Sel({ label: 'Division', path: 'data.division', options: divisionOpts }), T({ label: 'Conference', path: 'data.conference', max: 40, placeholder: 'Big Ten' })])),

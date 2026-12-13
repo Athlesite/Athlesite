@@ -4,7 +4,7 @@
 // stepping, Escape, opening a side card, the keyboard, reduced motion, and "Start with this style"
 // landing in the Studio's setup. Run at 1440×900 and 390×844. Must print PROBLEMS none.
 // node tools/drive.js tools/homepage-s2.js file:///C:/Users/conno/projects/Athlesite/athlesite-design/homepage-v2/index.html <outDir> 1440 900
-const ORDER = ['Jordan Bell', 'Maya Rodriguez', 'Aaliyah Grant', 'Grace Nakamura', 'Cole Bennett', 'Sofia Lindqvist', 'Liam Kowalski', 'Ethan Whitaker', 'Owen Castellanos', 'Priya Raman', 'Imani Wallace', 'Hannah Mercer', 'Kenzie Morales', 'Mateo Ruiz', 'Tyler Brooks'];
+const ORDER = ['Jordan Bell', 'Maya Rodriguez', 'Aaliyah Grant', 'Grace Nakamura', 'Cole Bennett', 'Sofia Lindqvist', 'Liam Kowalski', 'Ethan Whitaker', 'Rhys Calloway', 'Priya Raman', 'Imani Wallace', 'Hannah Mercer', 'Dane Kovac', 'Naomi Sutton', 'Tyler Brooks'];
 const SLUG = (name) => name.toLowerCase().replace(/ /g, '-');
 const PAGE = (name) => `../studio-v1/site.html?ex=${SLUG(name)}&embed=1`; // what the phone loads
 module.exports = async (t) => {
