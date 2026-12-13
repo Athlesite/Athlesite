@@ -18,7 +18,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { databaseOptions, FOLDER, loadConfig, TEMPLATE } from "./config.mjs";
-import { checkRotation, cleanUp, runSafely, stop, switchOff } from "./gates.mjs";
+import { checkRotation, cleanUp, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
 import { createClient } from "./requests.mjs";
 import { newSigningKey } from "./tokens.mjs";
 
@@ -73,15 +73,16 @@ async function connect(config) {
 const MAY_BE_ON = "THE PUBLISHER MAY STILL BE ON. Run the stop command, or delete the project now.";
 
 /** Ctrl+C or closing the window once the setup has started. */
-function stopOnInterrupt(config, sql) {
+function stopOnInterrupt(config, sql, first) {
   let started = false;
   const interrupt = async () => {
     if (!started) process.exit(130);
     console.error("Interrupted. Switching the publisher off.");
     try {
+      // Ends whatever the run was doing. The server undoes an unfinished setup.
+      await Promise.race([first.close(), new Promise((resolve) => setTimeout(resolve, 2_000))]);
       const db = await connect(config);
-      await switchOff(db, sql);
-      console.error("It is off.");
+      console.error((await switchOffAfterInterrupt(db, sql)) ? "It is off." : MAY_BE_ON);
     } catch {
       console.error(MAY_BE_ON);
     }
@@ -117,7 +118,7 @@ async function main() {
       result = await runSafely({
         ...context,
         reconnect: () => connect(config),
-        onAttempt: stopOnInterrupt(config, sql),
+        onAttempt: stopOnInterrupt(config, sql, db),
         saveMark: (mark) => save(markFile, { mark }),
         onRow: (rows) => save(file, { unfinished: true, rows }),
       });

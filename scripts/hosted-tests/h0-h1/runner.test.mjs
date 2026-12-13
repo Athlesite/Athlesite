@@ -5,10 +5,15 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { configProblems, databaseOptions, environmentProblems, TEMPLATE, untestedKinds } from "./config.mjs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  configProblems, databaseOptions, environmentProblems, loadConfig, TEMPLATE, untestedKinds,
+} from "./config.mjs";
 import { startFakeSupabase } from "./fake-supabase.mjs";
-import { checkRotation, cleanUp, runGates, runSafely, stop } from "./gates.mjs";
+import { checkRotation, cleanUp, runGates, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
 import { createClient, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4 } from "./requests.mjs";
 import { loadSql } from "./run.mjs";
 import { mintToken, newSigningKey } from "./tokens.mjs";
@@ -83,12 +88,18 @@ describe("a correct project", () => {
       assert.deepEqual(await stop(context), { publisherOff: true });
 
       assert.equal((await checkRotation(context))["H0-14"], "fail", "the old key still works");
+      const { db } = context;
+      const photo = "bucket_id = 'h1-control' and name = 'c/a.png'";
+      await db.exec(`update storage.objects set name = 'c/hidden.png' where ${photo}`);
+      await assert.rejects(checkRotation(context), /run the gates first/);
+      await db.exec("update storage.objects set name = 'c/a.png' where name = 'c/hidden.png'");
       project.revokeKey();
       assert.equal((await checkRotation(context))["H0-14"], "pass");
       await assert.rejects(cleanUp(context), /delete the project instead/);
     });
     await withProject({}, async (context) => {
       await runGates(context);
+      assert.deepEqual(await cleanUp({ ...context, sql: { ...sql, cleanup: "select 1" } }), { clean: false });
       assert.deepEqual(await cleanUp(context), { clean: true });
       assert.equal((await runGates(context)).H1, "PASS", "a cleaned project can be used again");
     });
@@ -127,6 +138,8 @@ describe("a project that is not the test project is never changed", () => {
       assert.deepEqual([result.H0, result.H1], ["FAIL", "FAIL"]);
       assert.deepEqual(failures(result), ["setup-1"]);
       assert.equal(context.mark, undefined, "the mark of an earlier run must be kept");
+      assert.equal(result.publisherOff, null, "it did not look, and must not claim to know");
+      assert.match(result.stillToDo[0], /run the stop command/);
 
       for (const mark of [undefined, "", "'; drop table x; --", "0".repeat(36)]) {
         for (const command of [stop, cleanUp, checkRotation]) {
@@ -144,10 +157,12 @@ describe("a project that is not the test project is never changed", () => {
         await runGates(context);
         await context.db.exec(sign);
         const { db, broken } = watch(context.db);
-        for (const command of [stop, cleanUp, checkRotation]) {
+        for (const command of [cleanUp, checkRotation]) {
           await assert.rejects(command({ ...context, db }), /nothing was changed/, sign);
         }
         assert.deepEqual(broken, []);
+        // The mark alone proves the project, and switching off must not be blocked.
+        assert.deepEqual(await stop(context), { publisherOff: true });
         await assert.rejects(context.db.exec(sql.cleanup));
       });
     }
@@ -196,6 +211,13 @@ describe("a project with a mistake never passes", () => {
       setup("array['object.get_authenticated', 'object.sign']", "array['object.get_authenticated', 'object.sign', 'object.list']"),
       "H1", "H1-6",
     ],
+    [
+      "athletes may upload where a retired photo was",
+      after(`grant execute on function h0h1.may_delete(text) to authenticated;
+        alter policy "h1 control" on storage.objects using (bucket_id = 'h1-control')
+        with check (bucket_id = 'h1-control' or (bucket_id = 'h1-published' and h0h1.may_delete(name)));`),
+      "H1", "H1-1",
+    ],
     ["any photo in the bucket is readable", setup("  and h0h1.is_published(name)\n", ""), "H1", "H1-5"],
     ["a commit needs no file", setup("from storage.objects o where o.bucket_id = 'h1-published' and o.name = c.path", "from (values (1)) as o(x)"), "H0", "H0-5"],
     ["anyone may commit", setup("from public, anon, authenticated, service_role;\n\n-- ── Grants", "from public;\n\n-- ── Grants"), "H0", "H0-5"],
@@ -236,6 +258,13 @@ describe("a project with a mistake never passes", () => {
     ["the public address works", { http: (path) => /public\/h1-published/.test(path) && ok }, "H1", "H1-8"],
     ["the Auth admin API answers the publisher", { http: (path) => path === "/auth/v1/admin/users" && ok }, "H0", "H0-10"],
     ["GraphQL shows the publisher a table", { graphqlShowsAll: true }, "H0", "H0-10"],
+    [
+      "a file is said to exist where there is none",
+      {
+        http: (path, method, role) => role === "anon" && method === "POST" && /object\/h1-published\/.*\/unknown-/.test(path)
+          && { status: 400, json: { statusCode: "409", error: "Duplicate" } },
+      }, "H1", "H1-1",
+    ],
     [
       "answers reveal that a hidden photo exists",
       {
@@ -348,6 +377,63 @@ describe("when something goes wrong, the publisher does not stay on unnoticed", 
     });
   });
 
+  test("a report that cannot be saved does not matter", async () => {
+    await withProject({}, async (context, project) => {
+      const onRow = () => {
+        throw Object.assign(new Error(), { code: "EBUSY" });
+      };
+      const result = await runSafely({ ...context, onRow, reconnect: project.reconnect });
+      assert.deepEqual([result.H1, result.publisherOff], ["PASS", true]);
+      assert.equal(await isOn(project), false);
+    });
+  });
+
+  test("an unexpected failure of the run itself", async () => {
+    await withProject({}, async (context, project) => {
+      const onRow = (rows) => {
+        // Makes recording the next row throw, outside anything the run expects.
+        if (rows.length === 6) Object.freeze(rows);
+      };
+      const result = await runSafely({ ...context, onRow, reconnect: project.reconnect });
+      assert.equal(result.rows[0].title, "The run itself");
+      assert.deepEqual([result.H0, result.H1, result.publisherOff], ["FAIL", "FAIL", true]);
+      assert.equal(await isOn(project), false);
+    });
+  });
+
+  test("an interruption: off only if the role was seen", async () => {
+    await withProject({}, async (context, project) => {
+      const db = await project.reconnect();
+      const quick = { wait: 150, pollEvery: 20 };
+      assert.equal(await switchOffAfterInterrupt(db, sql, quick), false, "nothing is there yet");
+      // The setup commits while the other connection is already looking.
+      const looking = switchOffAfterInterrupt(db, sql, { wait: 5_000, pollEvery: 20 });
+      await db.exec(sql.setup);
+      assert.equal(await looking, true);
+      assert.equal(await isOn(project), false);
+    });
+  });
+
+  test("the setup and its mark are made together", async () => {
+    await withProject({}, async (context, project) => {
+      let statements = 0;
+      const db = {
+        ...context.db,
+        exec: async (text) => {
+          await context.db.exec(text);
+          // The connection dies right after the setup has committed.
+          if (text.includes("create role h0_publisher")) {
+            statements += 1;
+            throw Object.assign(new Error(), { code: "08006" });
+          }
+        },
+      };
+      await runGates({ ...context, db });
+      assert.equal(statements, 1);
+      assert.deepEqual(await stop({ ...context, db: await project.reconnect() }), { publisherOff: true });
+    });
+  });
+
   test("a stop that does nothing is noticed", async () => {
     const result = await run({ change: { sql: { stop: "select 1" } } });
     assert.deepEqual([result.H0, result.H1, result.publisherOff], ["FAIL", "FAIL", false]);
@@ -442,8 +528,25 @@ describe("settings", () => {
 
   test("an environment that weakens connections is refused", () => {
     assert.deepEqual(environmentProblems({ PATH: "x", PGLITE_x: "1" }), []);
-    for (const env of [{ NODE_TLS_REJECT_UNAUTHORIZED: "0" }, { NODE_USE_ENV_PROXY: "1" }, { PGHOST: "x" }]) {
-      assert.equal(environmentProblems(env).length, 1);
+    const weak = [{ NODE_TLS_REJECT_UNAUTHORIZED: "0" }, { NODE_USE_ENV_PROXY: "1" }, { PGHOST: "x" }, { pgoptions: "x" }];
+    for (const env of weak) assert.equal(environmentProblems(env).length, 1);
+  });
+
+  test("loading applies every check, and reads the region from the address", () => {
+    const folder = mkdtempSync(join(tmpdir(), "h0h1-test-"));
+    try {
+      const write = (name, text) => writeFileSync(join(folder, name), text);
+      write("config.json", JSON.stringify(good));
+      write("ca.crt", "certificate");
+      write("signing-key.json", JSON.stringify(KEY));
+      const config = loadConfig(folder, ref, {});
+      assert.deepEqual([config.region, config.baseUrl], ["us-east-1", `https://${ref}.supabase.co`]);
+      assert.throws(() => loadConfig(folder, others[0], {}), /refusing to run/);
+      assert.throws(() => loadConfig(folder, ref, { NODE_TLS_REJECT_UNAUTHORIZED: "0" }), /refusing to run/);
+      write("config.json", '{"databaseUrl": hunter2}');
+      assert.throws(() => loadConfig(folder, ref, {}), (error) => !error.message.includes("hunter2"));
+    } finally {
+      rmSync(folder, { recursive: true });
     }
   });
 

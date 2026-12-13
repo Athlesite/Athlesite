@@ -65,10 +65,14 @@ async function readOnly(db, select) {
 
 const markText = (mark) => `h0h1 test ${mark}`;
 
-/** Refuses any project but the one this folder's run set up. */
-export async function proveTestProject(db, mark) {
+/**
+ * Refuses any project but the one this folder's run set up. The random mark settles
+ * that. Commands that remove things or sign in also require that nobody has used the
+ * project since; switching off must not be blocked by that.
+ */
+export async function proveTestProject(db, mark, { unused = true } = {}) {
   if (!/^[0-9a-f-]{36}$/.test(mark ?? "")) throw failure("no run has been made from this folder");
-  const [facts] = await readOnly(db, `
+  const [{ marked, role, ...signs }] = await readOnly(db, `
     select
       coalesce(obj_description(to_regnamespace('h0h1'), 'pg_namespace') = '${markText(mark)}', false) as marked,
       exists (select 1 from pg_roles where rolname = 'h0_publisher') as role,
@@ -82,7 +86,7 @@ export async function proveTestProject(db, mark) {
         where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'f')
           and relname <> 'h0_canary'
       ) as no_other_tables`);
-  if (!Object.values(facts).every((ok) => ok === true)) {
+  if (![marked, role, ...(unused ? Object.values(signs) : [])].every((ok) => ok === true)) {
     throw failure("this is not the project the tests set up; nothing was changed");
   }
 }
@@ -110,16 +114,31 @@ async function withTemporaryPolicies(db, rules, work) {
   }
 }
 
+const publisherExists = async (db) =>
+  (await db.query("select exists (select 1 from pg_roles where rolname = 'h0_publisher') as made"))[0].made;
+
 /** Switches the publisher off and reads back that it is off. Call only where proven. */
 export async function switchOff(db, sql) {
-  const exists = async () =>
-    (await db.query("select exists (select 1 from pg_roles where rolname = 'h0_publisher') as made"))[0].made;
-  if (await exists()) {
+  if (await publisherExists(db)) {
     await db.exec(sql.stop);
     const [{ on }] = await db.query("select pg_has_role('authenticator', 'h0_publisher', 'SET') as on");
     if (on !== false) throw failure("the publisher is still on");
   }
   await dropTemporaryPolicies(db);
+}
+
+/**
+ * After an interruption, over a new connection. The setup may still be committing on the
+ * old one, so not seeing the role proves nothing: true only if it was seen and is off.
+ */
+export async function switchOffAfterInterrupt(db, sql, { wait = 10_000, pollEvery = 250 } = {}) {
+  const deadline = Date.now() + wait;
+  while (!(await publisherExists(db))) {
+    if (Date.now() > deadline) return false;
+    await sleep(pollEvery);
+  }
+  await switchOff(db, sql);
+  return true;
 }
 
 // ── The run ───────────────────────────────────────────────────────────────────
@@ -174,6 +193,10 @@ export async function runGates({
   };
   const unknown = { name: "unknown", bucket: PUBLISHED, path: `${owner}/hero/unknown-${randomUUID()}.png` };
   const withFile = [copies.pendingFile, copies.live, copies.retired, copies.abandoned];
+  /** One path for each state, with no file in the way. */
+  const emptyPaths = [
+    unknown, copies.pending, copies.pendingNamed, copies.liveEmpty, copies.retiredEmpty, copies.abandonedEmpty,
+  ];
   const closedToUpload = [
     copies.expired, copies.ineligible, copies.pendingNamed, copies.liveEmpty, copies.retiredEmpty,
     copies.abandonedEmpty, unknown,
@@ -290,7 +313,16 @@ export async function runGates({
       if (gate === "setup" && result === "fail") halted ??= "setup failed";
     }
     rows.push({ gate, number, title, result, problems, evidence });
-    onRow(rows);
+    record();
+  }
+
+  /** Failing to save progress must not stop the run before the publisher is off. */
+  function record() {
+    try {
+      onRow(rows);
+    } catch {
+      // The final report is saved separately.
+    }
   }
 
   const verifySetup = async () => {
@@ -318,8 +350,10 @@ export async function runGates({
     saveMark(mark);
     attempted = true;
     onAttempt();
-    await db.exec(sql.setup);
-    await db.exec(`comment on schema h0h1 is '${markText(mark)}'`);
+    // In the same transaction: there is never a setup without its mark.
+    const end = /commit;\s*$/;
+    if (!end.test(sql.setup)) throw failure("the setup does not end with commit");
+    await db.exec(sql.setup.replace(end, () => `comment on schema h0h1 is '${markText(mark)}';\ncommit;`));
     await verifySetup();
   });
 
@@ -395,7 +429,7 @@ export async function runGates({
   await row("H1", 1, "Nobody uploads, in any folder", () =>
     unchanged(async () => {
       for (const as of readers) {
-        for (const at of [unknown, copies.pending, copies.liveEmpty, copies.live, copies.retired]) {
+        for (const at of [...emptyPaths, copies.live, copies.retired]) {
           await refuse(as, "upload", at);
           await refuse(as, "upsert", at);
         }
@@ -411,15 +445,17 @@ export async function runGates({
             await refuse(as, kind, at, { to: { bucket: CONTROL, path: `c/out-${randomUUID()}.png` } });
           }
         }
-        for (const kind of ["copy", "move"]) await refuse(as, kind, CONTROL_FILE, { to: unknown });
-        for (const kind of ["resumable", "s3"]) await refuse(as, kind, unknown);
+        for (const to of emptyPaths) {
+          for (const kind of ["copy", "move"]) await refuse(as, kind, CONTROL_FILE, { to });
+          for (const kind of ["resumable", "s3"]) await refuse(as, kind, to);
+        }
       }
     }));
 
   await row("H1", 3, "Nobody makes an upload link", () =>
     unchanged(async () => {
       for (const as of readers) {
-        for (const at of [unknown, copies.pending, copies.live]) await refuse(as, "signUpload", at);
+        for (const at of [...emptyPaths, copies.live]) await refuse(as, "signUpload", at);
       }
     }));
 
@@ -646,18 +682,24 @@ export async function runGates({
 
   // ── Always ──────────────────────────────────────────────────────────────────
 
-  let publisherOff = true;
-  const last = { gate: "setup", number: 5, title: "The publisher is off and nothing temporary is left", result: "pass", problems: [], evidence: [] };
+  // Null: this run changed nothing, so it did not look. An earlier one may have.
+  let publisherOff = null;
+  const last = {
+    gate: "setup", number: 5, title: "The publisher is off and nothing temporary is left",
+    result: "not run", problems: [], evidence: [],
+  };
   if (attempted) {
     try {
       await switchOff(db, sql);
+      publisherOff = true;
+      last.result = "pass";
     } catch (error) {
       publisherOff = false;
       Object.assign(last, { result: "fail", problems: [`${error.code ?? error.name}`] });
     }
   }
   rows.push(last);
-  onRow(rows);
+  record();
   return report({ rows, halted, untested: [...untested], publisherOff });
 }
 
@@ -676,6 +718,8 @@ export function report({ rows, halted, untested, publisherOff }) {
     halted,
     publisherOff,
     stillToDo: [
+      ...(publisherOff === null
+        ? ["this run changed nothing; if an earlier run was interrupted, run the stop command"] : []),
       "H0-14: rotate and revoke the signing key, then run the rotation command",
       "H0-15: a founder-approved way to renew the publisher's credential",
       ...untested.map((kind) => `not tested here, test before relying on it: ${kind}`),
@@ -686,8 +730,25 @@ export function report({ rows, halted, untested, publisherOff }) {
 
 /** Runs the gates, and switches off over a new connection if the first one is lost. */
 export async function runSafely({ reconnect, ...context }) {
-  const result = await runGates(context);
-  if (result.publisherOff) return result;
+  let attempted = false;
+  const onAttempt = () => {
+    attempted = true;
+    context.onAttempt?.();
+  };
+  let result;
+  try {
+    result = await runGates({ ...context, onAttempt });
+  } catch (error) {
+    // Not expected, but the publisher must not depend on that.
+    result = report({
+      rows: [{
+        gate: "setup", number: 0, title: "The run itself", result: "fail",
+        problems: [`stopped by an error: ${error.code ?? error.name}`], evidence: [],
+      }],
+      halted: "the run failed", untested: [], publisherOff: attempted ? false : null,
+    });
+  }
+  if (result.publisherOff !== false) return result;
   try {
     const db = await reconnect();
     try {
@@ -705,7 +766,7 @@ export async function runSafely({ reconnect, ...context }) {
 // ── Later commands. Each proves the project first. ────────────────────────────
 
 export async function stop({ db, sql, mark }) {
-  await proveTestProject(db, mark);
+  await proveTestProject(db, mark, { unused: false });
   await switchOff(db, sql);
   return { publisherOff: true };
 }
@@ -720,14 +781,24 @@ export async function checkRotation({ config, db, client, mark }) {
     `select c.path from h0h1.copies c join storage.objects o on o.name = c.path and o.bucket_id = '${PUBLISHED}'
      where c.published and c.state = 'live' order by c.path limit 1`
   );
+  const control = await db.query(
+    "select 1 as found from storage.objects where bucket_id = $1 and name = $2", [CONTROL, CONTROL_FILE.path]
+  );
+  if (!live || control.length === 0) throw failure("the photos of a finished run are missing; run the gates first");
+
   const old = await client.storage(REQUESTS.download(CONTROL_FILE), token);
-  const service = live
-    ? await client.storage(REQUESTS.download({ bucket: PUBLISHED, path: live.path }))
-    : { status: 0 };
-  // The same request with this key worked in the run (setup row 4), and the service is
-  // up now, so a refusal is about the key.
-  const ok = readAnswer("download", old) === "refused" && readAnswer("download", service) === "access";
-  return { "H0-14": ok ? "pass" : "fail", oldKey: old.status, service: service.status };
+  const service = await client.storage(REQUESTS.download({ bucket: PUBLISHED, path: live.path }));
+  // The photo is there and the service is up, so a refusal is about the key. "Not found"
+  // would mean the token was accepted.
+  const inStorage = readAnswer("download", old) === "refused"
+    && (Number(old.json?.statusCode) || old.status) !== 404 && readAnswer("download", service) === "access";
+  const data = await client.data({ method: "GET", url: "/h0_canary?select=note" }, token);
+  // The Data API's own code for a token it cannot accept.
+  const inData = data.status === 401 && /^PGRST30\d$/.test(data.json?.code);
+  return {
+    "H0-14": inStorage && inData ? "pass" : "fail",
+    storage: { oldKey: old.status, withoutToken: service.status }, dataApi: { oldKey: data.status },
+  };
 }
 
 /**

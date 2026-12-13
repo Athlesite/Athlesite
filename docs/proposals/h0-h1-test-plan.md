@@ -24,7 +24,7 @@ live rows. Both gates are run again on the real M1 SQL when it exists.
 policy allowed and refused what it should. That shows the SQL is sound. It says nothing about Supabase's real
 roles, Storage or tokens, which is what the gates are for.
 
-The runner was tested against a local stand-in that executes this SQL. It passes a correct project and fails each of 25
+The runner was tested against a local stand-in that executes this SQL. It passes a correct project and fails each of 27
 deliberately broken ones, such as a missing operation check, a readable private photo or a stop that does nothing.
 `npm test` repeats this. **Not exercised yet:** its database connection, and how the real services word their answers. The
 first real run may therefore fail for harmless reasons. It is then corrected and repeated, never waved through.
@@ -36,8 +36,8 @@ Four independent checks stand before the first change:
 1. **Settings.** The project must be named twice, differ from the three existing projects, and own the database address.
 2. **`run` proves the project is empty:** no accounts, tables, buckets, photos or migration history. All three existing
    projects have a migration history, so this stops the run even if every setting was wrong.
-3. **Every later command proves it is the same project,** by a random mark that only this folder's run left there, and by
-   the same signs of emptiness.
+3. **Every later command proves it is the same project,** by a random mark that only this folder's run left there. Cleanup
+   and the key test also require that nobody has used the project since.
 4. Both proofs run in a **read-only transaction**, so the database itself refuses a change.
 
 `npm test` checks that on a project in use, no command sends any other statement or any web request, even when the

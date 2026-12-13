@@ -27,7 +27,8 @@ export function environmentProblems(env) {
   const problems = [];
   if (env.NODE_TLS_REJECT_UNAUTHORIZED === "0") problems.push("NODE_TLS_REJECT_UNAUTHORIZED turns off TLS checks");
   if (env.NODE_USE_ENV_PROXY) problems.push("NODE_USE_ENV_PROXY sends requests through a proxy");
-  if (Object.keys(env).some((name) => /^PG[A-Z]+$/.test(name))) problems.push("a PG* variable is set");
+  // Windows reads these names in any case.
+  if (Object.keys(env).some((name) => /^PG[A-Z]+$/i.test(name) && !/^PGLITE/i.test(name))) problems.push("a PG* variable is set");
   return problems;
 }
 
@@ -92,6 +93,8 @@ export const databaseOptions = (config) => ({
   ssl: { ca: config.databaseCa, rejectUnauthorized: true },
   connectionTimeoutMillis: 15_000,
   statement_timeout: 30_000,
+  // Also ends a wait on a connection that died without saying so.
+  query_timeout: 45_000,
 });
 
 export function loadConfig(folder, confirmedRef, env = process.env) {
