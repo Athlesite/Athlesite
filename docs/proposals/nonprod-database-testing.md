@@ -1,44 +1,37 @@
 # Non-production database testing: inventory and plan
 
-Status: **preparation only.** Nothing has been resumed, created, connected, linked, applied or
-provisioned. Each of those needs separate founder authorization.
+Status: **preparation only.** No test project exists and nothing has been linked or applied. Each step
+needs separate founder authorization.
 
-Aligned with `main` @ `f90e99e` and the private-draft specification in PR #40 (not yet merged).
+Aligned with `main` @ `846d062` and the private-draft specification in PR #40 (not yet merged).
 Gate names such as H0 and H1-D are defined there, section 12. This file is the plan for running
 them.
 
 ## 1. Project inventory
 
-Founder-reported on 2026-12-13: three projects, **all inactive, all PostgreSQL 17**. Attempts to
-read their migration histories timed out, so **no history has been verified**.
+Migration histories, read live and read-only by a founder on 2026-12-13:
 
-**Nothing in the repository maps a dashboard project name to an environment.** It records only an
-"Athlete" project (production, the one this repository links to) and an "Ops" project. The link
-itself is in a gitignored folder, and this checkout has none.
-
-| Dashboard name | Environment | Evidence | Migration history |
+| Project | Role | Applied | Detail |
 | --- | --- | --- | --- |
-| Athlesite | **unknown** | Could be the original shared project, which the records say was kept for Ops. Unconfirmed | unverified |
-| Athlesite Athlete | **unknown** | The name resembles the recorded production project. Unconfirmed | unverified; the record for production says 11 applied |
-| Athlesite Runtime Acceptance | **unknown** | The name matches the guardian acceptance work, but the repository has no record of this project | unverified; may hold guardian migrations |
+| Athlesite Athlete | **production** | 11 | The base set, through `20261012000001`. No guardian migration |
+| Athlesite | **Ops**, the original project | 2 | `20260905191404_harden_ops_permissions`, `20260906145046_mission_control_phase4`. No athlete migration |
+| Athlesite Runtime Acceptance | guardian acceptance | 23 | The 11 base, the 4 guardian files in this repository, then 8 more through `20261019000001_guardian_send_reservations` |
 
-Also open:
+**What this does not show.** A history lists versions. It does not prove that the database still matches
+the files, nor what the deployed application does.
 
-- No project on the list is named Ops. It is one of the three or somewhere else.
-- `NOW.md` describes production as live, dated October 2026. If production is one of these
-  projects, it is not running today.
-
-What the records do establish: production had migrations through `20261012000001`, no athlete data
-and no accounts; no staging project is documented; `supabase/config.toml` sets PostgreSQL 17.
-
-**To settle the mapping without resuming anything**, a founder compares each project's reference in
-the dashboard with the one in their linked checkout (`supabase/.temp/project-ref`) and, for Ops,
-with the Ops app's configuration. Record only the label and role here, never the reference: this
-repository is public.
+**Runtime Acceptance is past what this repository records.**
+- Eight of its 23 migrations have no file on any GitHub branch or pull request (searched 2026-12-13).
+  Until the files are found and backed up, their contents are unknown here.
+- It has the arming migration, `20261014000003`, so every API request there may run the guardian hook.
+  The history does not show whether the hook is still on.
+- `docs/ai/RUNBOOK-phase2-acceptance.md` still expects 14 migrations there and says nothing has run. Do
+  not follow its steps on that project until its owner updates it.
 
 ## 2. Resuming and inspecting
 
-Before resuming any project, the founder checks in the dashboard:
+The history check is done. This applies if a paused project ever has to be resumed. First, the
+founder checks in the dashboard:
 
 1. **Restore deadline.** Supabase's
    [pausing guide](https://supabase.com/docs/guides/platform/free-project-pausing) currently gives
@@ -52,31 +45,17 @@ Before resuming any project, the founder checks in the dashboard:
 3. **What resumes with it.** The project's API becomes reachable again, and any scheduled jobs or
    functions may run. Check nothing unexpected is configured.
 
-Resume **one project at a time**, the likely production project first. Then read only:
+Resume **one project at a time**, read only, and pause it again if it is not needed. A connection that
+times out proves nothing about the history. Do not link, push or repair to find out.
 
-- Dashboard → Database → Migrations: note the applied versions. Edit nothing.
-- Record the label, role, date, person and versions, and whether accounts, profile rows and Storage
-  objects are zero.
-- Pause it again if it is not needed.
-
-A connection that times out proves nothing about the history. Do not link, push or repair to find
-out.
-
-Compare with `supabase/migrations/` (15 files):
-
-| Versions | What it is | Expected in production |
-| --- | --- | --- |
-| `20260825000001` to `20261012000001` | 11 files | applied |
-| `20261013000001`, `20261014000001` to `...0003` | 4 guardian files | **not** applied |
-
-A version that is not in the repository means stop and investigate. Ops should show none of these as
-new work, though the original shared project may still hold the first three. Also check for migration
-files that were never pushed to GitHub.
+Before M1 is released, read every history again. The expected versions are in the specification,
+section 14. A version that is not expected means stop and investigate.
 
 ## 3. The isolated test environment
 
-**Recommended: a new, empty hosted project.** Do not repurpose one of the three: their contents are
-unknown, and the Runtime Acceptance project may be needed as evidence. A local Supabase stack could
+**Recommended: a new, empty hosted project.** Do not repurpose one of the three. Runtime
+Acceptance in particular has 12 migrations production lacks, so a pass there says nothing about
+production, and it belongs to the guardian work. A local Supabase stack could
 run the SQL and race tests, but not the hosted Storage, signing-key or caching gates.
 
 | Requirement | Detail |
@@ -93,31 +72,31 @@ run the SQL and race tests, but not the hosted Storage, signing-key or caching g
 project in a checkout linked to production replaces that link, and a later `db push` goes to the
 wrong database.
 
-1. Make a **separate clone**, used only for testing, and label the folder clearly.
-2. Link only that clone, and give it its own `.env.local` holding only test values.
-3. Before every push, run `supabase migration list` and confirm the target. A CLI login reaches
-   every project in the account, so the clone protects the default target, not the others.
+1. Build a **release folder** as the specification describes (section 14): exactly the 11 base files and
+   M1, outside every checkout.
+2. Link only that folder. Test values for the app go in their own `.env.local`, never in a checkout used
+   for production.
+3. Before every push, confirm the project reference, the exact remote history and the dry-run list. A CLI
+   login reaches every project in the account, so the folder protects the default target, not the others.
+4. Pin the CLI version. In version 3, `supabase db push` targets the local database unless given
+   `--remote`.
+
+Rehearse the refusals here first: a wrong project, an unexpected remote version and an extra file must
+each stop the release.
 
 This repository's Claude settings do not pre-approve the Supabase CLI and deny edits under
 `supabase/`, so a founder runs these steps.
 
-## 4. Guardian migrations: the open decision
+## 4. Guardian migrations: decided
 
-`db push` applies every file a database lacks, so the four guardian files would go to production
-together with the draft migration, including the one that arms a hook on every API request.
+**The four guardian files stay exactly where and as they are.** They are kept out of a draft release by
+building the release folder without them, not by moving them.
 
-| Option | Consequence |
-| --- | --- |
-| A. Finish guardian first | Draft work waits for every gate in `RUNBOOK-phase2-acceptance.md` |
-| **B. Move the four files aside (recommended if clean)** | A reviewed PR moves them out unchanged, with the contracts that name their paths. They return later with newer timestamps, arming last |
+An earlier version of this plan recommended moving them aside, provided no database being kept had
+them applied. Runtime Acceptance has all four, and the founders have ruled out moving or renaming them.
 
-**B is allowed only if no database the founders intend to keep has any of the four applied.** If
-Runtime Acceptance has them, the founders first decide whether to keep it or retire it. The decision
-waits for section 2.
-
-It also sets the test database: with B, it gets the 11 base files and then the draft migration. With
-all 15 files in place, a push to an empty project also arms the hook, which the production sequence
-must not do in one step, and runs guardian SQL with no recorded execution anywhere.
+The test database gets the 11 base files and then M1, the same as production will. Testing M1 together
+with guardian is later work, on another empty project, after the eight missing files are found.
 
 ## 5. What to test, in order
 
@@ -144,9 +123,9 @@ another machine, or the test project's SQL editor where one session is enough.
 
 ## 6. Founder actions, in order
 
-1. Confirm which project is production, Ops and Runtime Acceptance (no resume needed).
-2. Check restore deadlines, plan and slots.
-3. Approve resuming named projects, one at a time, for a read-only history check, and record it.
-4. Decide on the guardian files: A or B.
+1. ~~Confirm each project's role and read its history.~~ **Done 2026-12-13.**
+2. Find and back up the eight guardian migration files that are not on GitHub.
+3. ~~Decide on the guardian files.~~ **Decided 2026-12-13:** unchanged, with a separate release folder.
+4. Check plan and free project slots.
 5. Approve creating the test project and its cost, and name who runs CLI and SQL steps.
 6. Approve the stage 1 throwaway SQL and a **test-only** publisher token.
