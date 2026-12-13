@@ -56,14 +56,17 @@ export function applyDesignSettingsPatch(current: DesignSettings, patch: unknown
   // Let the parser produce its own "not-an-object" rejection.
   if (!isPlainObject(patch)) return parseDesignSettings(patch);
 
+  // Read the look from `changes`, never from `patch`: own keys only, so an
+  // inherited value cannot switch looks.
+  const changes = supplied(patch);
+
   // With an unknown look, normalizing falls back to the default look, so only the
   // look itself is reported, not the stored choices the athlete did not touch.
   const base =
-    patch.look === undefined
+    changes.look === undefined
       ? current
-      : normalizeDesignSettings({ ...serializeDesignSettings(current), look: patch.look });
+      : normalizeDesignSettings({ ...serializeDesignSettings(current), look: changes.look });
 
-  const changes = supplied(patch);
   const merged: Record<string, unknown> = { ...serializeDesignSettings(base), ...changes };
 
   if (isPlainObject(changes.layout)) {

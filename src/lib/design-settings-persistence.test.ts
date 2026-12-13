@@ -78,6 +78,13 @@ describe("partial updates keep what the athlete did not change", () => {
     assert.deepEqual(accept({ layout: undefined, order: undefined }), CUSTOMIZED);
   });
 
+  test("inherited keys are not changes", () => {
+    const patch = Object.assign(Object.create({ look: "cinematic", accent: "#000000" }), {
+      intro: true,
+    });
+    assert.deepEqual(accept(patch), { ...CUSTOMIZED, intro: true });
+  });
+
   test("a palette is validated against the current look, not the default look", () => {
     assert.equal(accept({ palette: "pitch" }).palette, "pitch");
     assert.deepEqual(rejections({ palette: "night" }), ["palette:unknown-palette"]);
