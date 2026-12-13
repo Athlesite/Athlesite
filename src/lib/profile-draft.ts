@@ -11,11 +11,18 @@ import { createEmptyAthleteProfile, type AthleteProfileData } from "@/lib/athlet
 import { designSettingsEqual, type DesignSettings } from "@/lib/design-settings";
 import { isDefiniteUpdateFailure } from "@/lib/profile-update-decisions";
 
-/** Everything Publish Changes would copy to the public row. */
+/**
+ * What a draft holds, and what was published from it.
+ *
+ * Public photos are separate copies under their own paths. For a published
+ * snapshot, `heroPhotoPath` must therefore be the DRAFT path the copy was made
+ * from, never the published copy's path, or every profile would look changed.
+ */
 export type ProfileSnapshot = {
   profile: AthleteProfileData;
   designSettings: DesignSettings;
   heroPhotoPath: string | null;
+  /** Kept with the draft only. It is not public and is never published. */
   profilePhotoPath: string | null;
 };
 
@@ -63,13 +70,17 @@ export function changedSnapshotFields(a: ProfileSnapshot, b: ProfileSnapshot): S
 
 /**
  * Whether there is anything to publish. An unpublished profile (`published` is
- * null) always has, whatever the draft holds.
+ * null) always has, whatever the draft holds. The profile photo is ignored,
+ * since publishing does not carry it.
  */
 export function hasUnpublishedChanges(
   draft: ProfileSnapshot,
   published: ProfileSnapshot | null
 ): boolean {
-  return published === null || changedSnapshotFields(draft, published).length > 0;
+  return (
+    published === null ||
+    changedSnapshotFields(draft, published).some((field) => field !== "profilePhotoPath")
+  );
 }
 
 /** The error code the proposed revision trigger raises. */

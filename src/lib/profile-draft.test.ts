@@ -86,6 +86,12 @@ describe("comparing draft and published", () => {
     ]);
   });
 
+  test("a profile photo change alone is not something to publish", () => {
+    const draft = snapshot({}, { profilePhotoPath: "owner/profile/new.jpg" });
+    assert.deepEqual(changedSnapshotFields(draft, snapshot()), ["profilePhotoPath"]);
+    assert.equal(hasUnpublishedChanges(draft, snapshot()), false);
+  });
+
   test("an unpublished profile always has something to publish", () => {
     assert.equal(hasUnpublishedChanges(snapshot(), null), true);
   });
