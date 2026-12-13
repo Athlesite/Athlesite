@@ -109,8 +109,17 @@ describe("classifying a draft save", () => {
     assert.deepEqual(classifyDraftSave(3, { kind: "error", code: "PT409" }), {
       status: "conflict",
     });
-    for (const code of ["23505", "42501", undefined]) {
+    for (const code of ["08006", "57014", undefined]) {
       assert.deepEqual(classifyDraftSave(3, { kind: "error", code }), { status: "unknown" });
+    }
+  });
+
+  test("a definite refusal is reported as rejected, so it is not retried", () => {
+    for (const code of ["23505", "23514", "42501"]) {
+      assert.deepEqual(classifyDraftSave(3, { kind: "error", code }), {
+        status: "rejected",
+        code,
+      });
     }
   });
 

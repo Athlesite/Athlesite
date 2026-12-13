@@ -9,6 +9,7 @@
 
 import { createEmptyAthleteProfile, type AthleteProfileData } from "@/lib/athlete-profile";
 import { designSettingsEqual, type DesignSettings } from "@/lib/design-settings";
+import { isDefiniteUpdateFailure } from "@/lib/profile-update-decisions";
 
 /** Everything Publish Changes would copy to the public row. */
 export type ProfileSnapshot = {
@@ -87,6 +88,11 @@ export type DraftSaveResult =
   /** Someone else saved first. Stop autosaving; do not retry over them. */
   | { status: "conflict" }
   /**
+   * The database definitely refused the write. Resending the same draft will
+   * fail again, so show the athlete an error.
+   */
+  | { status: "rejected"; code: string }
+  /**
    * Zero rows, no error. Not proof of a conflict: a failed RLS `using` clause or
    * a replaced draft looks the same. Reread to find out.
    */
@@ -106,8 +112,9 @@ export function classifyDraftSave(
     case "no-row":
       return { status: "not-applied" };
     case "error":
-      return response.code === DRAFT_REVISION_CONFLICT_CODE
-        ? { status: "conflict" }
+      if (response.code === DRAFT_REVISION_CONFLICT_CODE) return { status: "conflict" };
+      return response.code !== undefined && isDefiniteUpdateFailure(response.code)
+        ? { status: "rejected", code: response.code }
         : { status: "unknown" };
     case "no-response":
       return { status: "unknown" };

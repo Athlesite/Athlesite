@@ -42,7 +42,10 @@ Typed columns rather than one JSON blob: publish is a column-to-column copy with
 constraints, and the existing mappers apply. A new profile field must be added to both tables.
 
 Size limits, since autosave writes repeatedly: 16 KB for `highlight_links`, 5,000 characters for
-`bio`, 500 for other text.
+`bio`, 500 for other text. **Put the same checks on `athlete_profiles` in the same migration.**
+Nothing limits those columns today, so an oversized live row could otherwise never be copied into
+a draft. If any existing row breaks a limit, the migration fails as a whole and the founders
+decide what to do; nothing is truncated.
 
 **New columns on `athlete_profiles`:** `design_settings`, `design_settings_version` (same
 definitions) and `revision bigint not null default 1`. None is in the public RPC's return list.
@@ -75,17 +78,21 @@ means "not applied"; reread to find out why.
 ## Publish and unpublish
 
 `publish_profile_draft(p_draft_id uuid, p_draft_revision bigint, p_live_id uuid,
-p_live_revision bigint)`, `security definer`, `set search_path = ''`. It takes no user id.
+p_live_revision bigint, p_hero_object_id uuid, p_profile_object_id uuid)`, `security definer`,
+`set search_path = ''`. It takes no user id.
 
 **It bypasses RLS, so it must restate every rule RLS was enforcing.** In one transaction:
 
-1. `v_uid := auth.uid()`; refuse if null. Refuse any null argument.
+1. `v_uid := auth.uid()`; refuse if null. Refuse any null argument, except an object id whose
+   draft path is null.
 2. Lock, `for update`, the draft row **where `owner_user_id = v_uid`**, then the live row **where
    `owner_user_id = v_uid`**. Refuse if either is missing.
-3. Compare all four arguments with `is distinct from`; raise `PT409` on any mismatch.
+3. Compare the identity and revision arguments with `is distinct from`; raise `PT409` on any
+   mismatch.
 4. Require `participation_allows_retention()` **and** `participation_allows_publication()`.
 5. For each non-null media path: exactly three segments; first `v_uid`, second the right slot;
-   an object with that name exists **in bucket `athlete-media`**.
+   an object with that name exists **in bucket `athlete-media`**, and its `storage.objects.id`
+   is the one passed in; raise `PT409` otherwise.
 6. Apply the slug format rule **and the reserved-name list**, with a CI parity check against
    `src/lib/athlete-profile.ts`. A taken slug raises `23505`.
 7. Rebuild `highlight_links` as an array of `{label, url}` strings only. The public RPC returns
@@ -99,8 +106,8 @@ Grants: revoke from `public` **and** `anon` explicitly (Supabase default privile
 execute on new functions), then grant to `authenticated`.
 
 **The request must carry what the athlete reviewed.** Publish waits for any pending autosave, then
-sends the identities and revisions behind the preview. It never fetches the latest revision just
-before publishing.
+sends the identities, revisions and photo object ids behind the preview. It never fetches the
+latest revision just before publishing.
 
 **Unpublish** stays `unpublish_own_profile()`: ungated, no revision required. It bumps the live
 revision, so a publish prepared before it is rejected.
@@ -118,15 +125,17 @@ publishing. For a draft photo it changes what was reviewed without moving the re
   owner's **draft** references it, or their **published** row does. To delete it, first save a
   draft without it (which moves the revision) and publish or unpublish.
 - **Drop the owner Storage `update` policy.** The app never overwrites (`upsert: false`).
-- Together these bind the reviewed photo to the reviewed revision: swapping bytes requires a
-  draft save, which makes the earlier publish request stale.
+- **Publish is bound to the object, not just the path.** A delete can still race the save that
+  first attaches a photo, and the path can then be reused without moving the revision. Preview
+  reads each object's id **before** loading its bytes and publish requires the same id. A
+  re-upload gets a new id.
 - Publish locks each referenced `storage.objects` row while it checks it.
 - **The editor stops deleting superseded photos** for the pilot. Old objects stay private to the
   owner and are removed at account deletion.
 
-Residual, affecting only the owner's own page: a direct API delete can race the save that first
-attaches that object; and reusing a formerly public path lets a still-valid signed URL serve the
-new bytes.
+Residual, affecting only the owner's own page: a delete that passed its policy check before the
+photo was referenced can finish after publish and leave a missing image; and reusing a formerly
+public path lets a still-valid signed URL serve the new bytes.
 
 ## What unpublish and publish do not guarantee
 
