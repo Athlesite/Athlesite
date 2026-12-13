@@ -21,8 +21,9 @@ Migration histories, read live and read-only by a founder on 2026-12-13:
 the files, nor what the deployed application does.
 
 **Runtime Acceptance is past what this repository records.**
-- Eight of its 23 migrations have no file on any GitHub branch or pull request (searched 2026-12-13).
-  Until the files are found and backed up, their contents are unknown here.
+- Eight of its 23 migrations are on no GitHub branch or pull request. They were found on 2026-12-13,
+  committed but not pushed, in a founder's local clone. Until they are backed up, that is the only known
+  copy. File names match the history; whether their contents match what was applied is not checked.
 - It has the arming migration, `20261014000003`, so every API request there may run the guardian hook.
   The history does not show whether the hook is still on.
 - `docs/ai/RUNBOOK-phase2-acceptance.md` still expects 14 migrations there and says nothing has run. Do
@@ -96,7 +97,7 @@ An earlier version of this plan recommended moving them aside, provided no datab
 them applied. Runtime Acceptance has all four, and the founders have ruled out moving or renaming them.
 
 The test database gets the 11 base files and then M1, the same as production will. Testing M1 together
-with guardian is later work, on another empty project, after the eight missing files are found.
+with guardian is later work, on another empty project, once the eight unpushed files are in GitHub.
 
 ## 5. What to test, in order
 
@@ -121,10 +122,14 @@ Stage 1 uses throwaway SQL on the test project. It is not a migration, but it st
 setup need direct SQL: `psql` is recorded as blocked on the authoring machine (`NOW.md`), so use
 another machine, or the test project's SQL editor where one session is enough.
 
+**Before any hosted project,** PR #46 runs the M1 SQL on a real PostgreSQL 17 server in GitHub Actions, at no
+cost. Races and row-level security with stand-in roles can be tested there first. Supabase's own roles,
+sign-in, Storage and the publisher credential cannot.
+
 ## 6. Founder actions, in order
 
 1. ~~Confirm each project's role and read its history.~~ **Done 2026-12-13.**
-2. Find and back up the eight guardian migration files that are not on GitHub.
+2. Back up the eight guardian migration files. They are found, but exist only in one local clone.
 3. ~~Decide on the guardian files.~~ **Decided 2026-12-13:** unchanged, with a separate release folder.
 4. Check plan and free project slots.
 5. Approve creating the test project and its cost, and name who runs CLI and SQL steps.
