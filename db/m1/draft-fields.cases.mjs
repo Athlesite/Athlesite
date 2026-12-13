@@ -13,8 +13,6 @@
  *               this code. Every one is a difference listed in README.md.
  *   sqlCode     both refuse, but the database reports it differently. `error` means
  *               PostgreSQL refuses to read the JSON at all.
- *   databaseOnly  the application's answer depends on the Node version, so only the
- *               database's refusal, with this code, is checked.
  */
 
 export const OWNER = "3f2b8c1e-5d47-4a90-9e6b-0c1d2e3f4a5b";
@@ -206,7 +204,7 @@ const highlights = [
     `http://music.youtube.com/watch?list=x&v=${ID}&t=1`,
     `https://m.youtube.com/embed/${ID}`,
   ]),
-  ...links(["   ", " https://example.com/film ", " https://example.com/film\n", "﻿https://example.com"], {
+  ...links(["   ", " https://example.com/film ", "\u00a0https://example.com/film\n", "\ufeffhttps://example.com"], {
     normalized: true,
   }),
   ...links(
@@ -231,8 +229,8 @@ const highlights = [
       "https://\\evil.example",
       "https://example.com\\@evil.example",
       "https://example.com/a b",
-      "https://example.com/a b",
-      // Malformed addresses only a URL parser rejects. The database refuses them too.
+      "https://example.com/a\u2028b",
+      // Malformed addresses.
       "https://example.com:99999/",
       "https://example.com:x/",
       "https://exa%mple.com/",
@@ -256,11 +254,11 @@ const highlights = [
     ],
     insecure
   ),
-  // A malformed international name. Node versions disagree about it.
-  ...links(["https://xn--a/"], { databaseOnly: insecure.code }),
-  // The differences: real spellings that only the application's URL parser understands.
+  // Pilot policy: addresses that can work in a browser, refused by both sides because
+  // only a full URL parser could judge them.
   ...links(
     [
+      "https://xn--a/",
       "https://user@example.com/",
       "https://192.168.0.1/",
       "https://[::1]/",
@@ -275,8 +273,14 @@ const highlights = [
       `http://youtu.be/${ID}/extra`,
       `http://youtube.com/watch?v=${ID.slice(0, -1)}%51`,
       `youtube.com/watch?v=${ID}&t=1 0`,
+      `http://youtube.com/watch?a%20b=1&v=${ID}`,
+      // A Kelvin sign and a long s, which lower-casing can turn into k and s.
+      `youtube.com/watch?\u212a=1&\u017f=2`,
+      `http://youtu.be\u212a/${ID}`,
+      "http\u017f://example.com/",
+      "https://\u212aexample.com/",
     ],
-    { stricter: insecure.code }
+    insecure
   ),
   ...field("highlight_links", [
     ["[]"],

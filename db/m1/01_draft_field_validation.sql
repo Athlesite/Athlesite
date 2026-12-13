@@ -89,10 +89,9 @@ $$;
 -- True for an empty slot, an https address, or a YouTube address the profile page
 -- embeds (which may be typed with http or no scheme, and is never used as a link).
 --
--- The application also runs the address through JavaScript's URL parser, which SQL
--- cannot reproduce. So this accepts a narrower set: everything accepted here is
--- accepted there, and the spellings only the parser understands are refused.
--- README.md lists them.
+-- The same rule, step for step, as isAcceptableHighlightUrl in
+-- src/lib/highlight-url.ts. Change both together. Spellings that only a full URL
+-- parser could judge are refused; README.md lists them.
 create function private.draft_highlight_url_ok(p_url text)
 returns boolean
 language plpgsql
@@ -118,7 +117,7 @@ begin
 
   -- No control characters, no backslash, and nothing JavaScript counts as space.
   if (p_url collate "C" !~
-      '[\u0001- \u007f- \\  -     　﻿]'
+      '[\u0001-\u0020\u007f-\u00a0\\\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]'
      ) is not true then
     return false;
   end if;

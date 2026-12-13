@@ -12,6 +12,8 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { LOOK_IDS, LOOK_OPTIONS, SECTION_KEYS } from "@/lib/design-settings";
 import { applyDraftPatch, DRAFT_FIELD_NAMES, validateDraftFields } from "@/lib/draft-fields";
+import { isAcceptableHighlightUrl } from "@/lib/highlight-url";
+import { getYouTubeVideoId } from "@/lib/youtube";
 import {
   BASE,
   DEFAULT_DESIGN,
@@ -109,16 +111,18 @@ describe("shared cases", () => {
     test(`${index} ${c.field} ${brief(c.json)}`, async () => {
       const whole = withField(c.field, c.json);
       const partial = `{${JSON.stringify(c.field)}:${c.json}}`;
-      if (c.databaseOnly) {
-        assert.equal(await sql(whole), c.databaseOnly);
-        assert.equal(await sql(partial, { complete: false }), c.databaseOnly);
-        return;
-      }
       const result = app(whole);
+      // Autosave: what the editor checks as the athlete types. A design change may be
+      // partial there, so design is compared as a whole value only.
+      const edit = applyDraftPatch(BASE, partial, CONTEXT);
+      assert.ok(edit.ok);
 
       if (c.code) {
         assert.equal(result.ok, false, "the application accepted it");
         assert.ok(codes(result).includes(c.code), codes(result).join());
+        if (c.field !== "design_settings") {
+          assert.equal(c.field in edit.changes, false, "the editor would send it");
+        }
         const expected = c.sqlCode ?? c.code;
         assert.equal(await sql(whole), expected);
         assert.equal(await sql(partial, { complete: false }), expected);
@@ -127,6 +131,7 @@ describe("shared cases", () => {
 
       assert.ok(result.ok, JSON.stringify(result.violations));
       const stored = result.value[c.field];
+      if (c.field !== "design_settings") assert.deepEqual(edit.changes[c.field], stored);
       const sent = JSON.stringify({ [c.field]: stored });
       const expected = c.stricter ?? null;
       // What the application would send.
@@ -264,15 +269,29 @@ describe("generated highlight URLs", () => {
     "youtube.com", "youtu.be", "YouTube.com", "example.com", "evil.example", "xn--", "a--b",
     "/watch?", "/watch", "/embed/", "/shorts/", "v=", "V=", "v", "%76=", "&", "?", "#", "=", "+",
     ID, `v=${ID}`, "x", "0", "0x1", "1.2.3.4", "999", ":", ":80", ":65536", "@", "%", "%2e", "..", ".",
-    "\\", " ", "\t", "\n", "\u0001", "\u0085", " ", "­", "​", "‍", " ",
-    "﻿", "。", "ß", "é", "🏟", "[", "]", "<", "|", "^", "_", "-", "'", '"',
+    "\\", " ", "\t", "\n", "\u0001", "\u0085", "\u00a0", "\u00ad", "\u200b", "\u200d", "\u2028",
+    "\ufeff", "。", "ß", "é", "🏟", "[", "]", "<", "|", "^", "_", "-", "'", '"',
   ];
   const STARTS = [
     "", "https://", "https://example.com", "https://www.youtube.com", "youtube.com",
     "http://youtu.be/", `http://youtube.com/watch?v=${ID}`, "youtube.com/watch?",
   ];
 
-  test("nothing the database accepts is refused by the application", async () => {
+  /**
+   * Three separate questions about one address: the editor's rule, the database's
+   * rule, and whether the profile page can use what both accept.
+   */
+  function compare(url, database) {
+    const shown = JSON.stringify(url);
+    assert.equal(isAcceptableHighlightUrl(url), database, `application and database differ: ${shown}`);
+    if (!database || url === "") return;
+    // An https address must be one a browser can open. Anything else is only safe
+    // because the page embeds it and never uses it as a link.
+    if (/^https:/i.test(url)) assert.ok(URL.canParse(url), `not a working address: ${shown}`);
+    else assert.ok(getYouTubeVideoId(url), `would become a link: ${shown}`);
+  }
+
+  test("the application and the database always agree", async () => {
     const next = generator(20261213);
     const urls = new Set();
     while (urls.size < 20_000) {
@@ -283,38 +302,48 @@ describe("generated highlight URLs", () => {
     const values = [...urls].map((url) => [{ label: "", url }]);
     const database = await sqlAccepts("highlight_links", values);
 
-    let accepted = 0;
-    for (const [index, value] of values.entries()) {
-      if (!database[index]) continue;
-      accepted += 1;
-      const result = app(withField("highlight_links", JSON.stringify(value)));
-      assert.ok(result.ok, `only the database accepts ${JSON.stringify(value[0].url)}`);
-      // It is also what the application would store, so nothing was left to trim.
-      assert.deepEqual(result.value.highlight_links, value);
-    }
-    assert.ok(accepted > 500, `only ${accepted} accepted: the check proves little`);
+    const urlList = [...urls];
+    for (const [index, url] of urlList.entries()) compare(url, database[index]);
+
+    const accepted = urlList.filter((_, index) => database[index]);
+    const embeds = accepted.filter((url) => !/^https:/i.test(url));
+    assert.ok(accepted.length > 500, `only ${accepted.length} accepted: the check proves little`);
+    assert.ok(embeds.length > 50, `only ${embeds.length} YouTube forms accepted`);
   });
 
-  test("every character is treated alike or refused by the database", async () => {
+  test("they agree on every character", async () => {
     const characters = [];
     for (let code = 1; code <= 0xffff; code += 1) {
       if (code >= 0xd800 && code <= 0xdfff) continue;
       characters.push(String.fromCharCode(code));
     }
-    for (const template of [(c) => `https://example.com/a${c}b`, (c) => `https://exa${c}mple.com/`]) {
+    const places = [
+      (c) => `https://example.com/a${c}b`,
+      (c) => `https://exa${c}mple.com/`,
+      (c) => `${c}outube.com/watch?v=${ID}`,
+      (c) => `youtube.com/watch?${c}=x&v=${ID}`,
+    ];
+    for (const place of places) {
       for (let start = 0; start < characters.length; start += 8192) {
-        const values = characters
-          .slice(start, start + 8192)
-          .map((c) => [{ label: "", url: template(c) }]);
-        const database = await sqlAccepts("highlight_links", values);
-        for (const [index, value] of values.entries()) {
-          if (database[index]) {
-            assert.ok(appAccepts("highlight_links", value), JSON.stringify(value[0].url));
-          }
-        }
+        const batch = characters.slice(start, start + 8192).map(place);
+        const database = await sqlAccepts(
+          "highlight_links",
+          batch.map((url) => [{ label: "", url }])
+        );
+        for (const [index, url] of batch.entries()) compare(url, database[index]);
       }
     }
   });
+});
+
+test("the rules contain no invisible or look-alike characters", () => {
+  // Comments may use dashes and box lines; the rules themselves must be plain ASCII.
+  for (const path of ["db/m1/01_draft_field_validation.sql", "src/lib/highlight-url.ts"]) {
+    for (const [index, line] of readFileSync(path, "utf8").split(/\r?\n/).entries()) {
+      if (/^\s*(--|\/?\*)/.test(line)) continue;
+      assert.ok(/^[ -~]*$/.test(line), `${path}:${index + 1}`);
+    }
+  }
 });
 
 describe("what the file creates", () => {

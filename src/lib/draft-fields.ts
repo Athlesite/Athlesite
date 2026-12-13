@@ -44,7 +44,7 @@ import {
 } from "@/lib/design-settings";
 import { applyDesignSettingsPatch } from "@/lib/design-settings-persistence";
 import { isMediaPathForOwnerSlot, type MediaSlot } from "@/lib/media-paths";
-import { getYouTubeVideoId } from "@/lib/youtube";
+import { isAcceptableHighlightUrl } from "@/lib/highlight-url";
 
 export const DRAFT_LIMITS = {
   /** Length of the input string, checked before parsing. Far above any valid draft. */
@@ -191,28 +191,6 @@ const slug: Rule = (value, fail, context) => {
   return candidate;
 };
 
-/**
- * A highlight URL may be empty (an unfilled slot), an `https://` address, or any
- * YouTube form the profile page already embeds, including one typed without a
- * scheme or with `http`: those are shown as an HTTPS embed and never used as a
- * link. Anything else would become a link's `href` as written.
- */
-function acceptableLink(trimmed: string): boolean {
-  if (trimmed === "") return true;
-
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1].toLowerCase();
-  const webOrBare = scheme === undefined || scheme === "http" || scheme === "https";
-  if (webOrBare && getYouTubeVideoId(trimmed) !== null) return true;
-
-  if (!/^https:\/\/[^\s/?#\\][^\s\\]*$/i.test(trimmed)) return false;
-  try {
-    new URL(trimmed);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function numberBetween(min: number, max: number): Rule {
   return (value, fail) => {
     if (typeof value !== "number" || !Number.isFinite(value)) return fail("wrong-type");
@@ -280,7 +258,7 @@ const highlightLinks: Rule = (value, fail) => {
     // as written, so leading space would turn an https address into a relative one.
     const url = raw.trim();
     if (!storable(label) || !storable(url)) return fail("invalid-characters", `[${index}]`);
-    if (!acceptableLink(url)) return fail("insecure-url", `[${index}].url`);
+    if (!isAcceptableHighlightUrl(url)) return fail("insecure-url", `[${index}].url`);
     links.push({ label, url });
   }
 
