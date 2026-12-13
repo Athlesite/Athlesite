@@ -47,9 +47,9 @@ export const DRAFT_LIMITS = {
 } as const;
 
 /**
- * PROPOSED, not yet approved. Deliberately wide, to catch typing mistakes and
- * not to judge an athlete's body. Zero is also accepted: the current forms can
- * produce it, and a profile simply does not show it.
+ * Founder-approved for the pilot. Deliberately wide, to catch typing mistakes
+ * and not to judge an athlete's body. Zero is also accepted: the current forms
+ * can produce it, and a profile simply does not show it.
  */
 export const BODY_LIMITS = {
   heightIn: { min: 12, max: 108 },
@@ -86,6 +86,7 @@ export type DraftViolation = {
     | "invalid-slug"
     | "reserved-slug"
     | "insecure-url"
+    | "depends-on-rejected"
     | "incomplete";
 };
 
@@ -173,8 +174,7 @@ const slug: Rule = (value, fail, context) => {
  * scheme or with `http`: those are shown as an HTTPS embed and never used as a
  * link. Anything else would become a link's `href` as written.
  */
-function acceptableLink(url: string): boolean {
-  const trimmed = url.trim();
+function acceptableLink(trimmed: string): boolean {
   if (trimmed === "") return true;
 
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(trimmed)?.[1].toLowerCase();
@@ -249,12 +249,15 @@ const highlightLinks: Rule = (value, fail) => {
   for (const [index, item] of value.entries()) {
     const entries = plainEntries(item);
     const label = entries?.get("label");
-    const url = entries?.get("url");
-    if (entries?.size !== 2 || typeof label !== "string" || typeof url !== "string") {
+    const raw = entries?.get("url");
+    if (entries?.size !== 2 || typeof label !== "string" || typeof raw !== "string") {
       return fail("wrong-type", `[${index}]`);
     }
-    characters += label.length + url.length;
+    characters += label.length + raw.length;
     if (characters > DRAFT_LIMITS.highlightLinksBytes) return fail("too-large");
+    // What is checked is what is stored. The profile page uses the stored string
+    // as written, so leading space would turn an https address into a relative one.
+    const url = raw.trim();
     if (!storable(label) || !storable(url)) return fail("invalid-characters", `[${index}]`);
     if (!acceptableLink(url)) return fail("insecure-url", `[${index}].url`);
     links.push({ label, url });
@@ -268,6 +271,87 @@ function designFits(value: unknown): boolean {
   return jsonbTextBytes(value) < DRAFT_LIMITS.designSettingsBytes;
 }
 
+type DesignProblem = { path: string; code: DraftViolation["code"] };
+
+/**
+ * Shapes the design parser would let through: a `Date` or other object where a
+ * plain one belongs, and arrays with holes, which it silently closes up.
+ */
+function designShapeProblems(entries: Map<string, unknown>): DesignProblem[] {
+  const problems: DesignProblem[] = [];
+  const layout = entries.get("layout");
+  if (layout !== undefined && !plainEntries(layout)) {
+    problems.push({ path: "layout", code: "not-an-object" });
+  }
+  for (const path of ["order", "hidden"]) {
+    const list = entries.get(path);
+    if (Array.isArray(list) && Object.keys(list).length !== list.length) {
+      problems.push({ path, code: "not-an-array" });
+    }
+  }
+  return problems;
+}
+
+/**
+ * Applies the acceptable parts of a partial design change. A control that is
+ * invalid is left as it was and reported, so it does not take the athlete's
+ * other design choices down with it. `applied` is null when nothing was usable.
+ */
+function applyDesignChange(
+  current: DesignSettings,
+  patch: unknown
+): { applied: DesignSettings | null; problems: DesignProblem[] } {
+  if (!designFits(patch)) return { applied: null, problems: [{ path: "", code: "too-large" }] };
+
+  const entries = plainEntries(patch);
+  if (!entries) return { applied: null, problems: [{ path: "", code: "not-an-object" }] };
+
+  const problems = designShapeProblems(entries);
+  for (const problem of problems) entries.delete(problem.path);
+
+  const remaining: Record<string, unknown> = Object.fromEntries(entries);
+  const layoutEntries = plainEntries(remaining.layout);
+  const layout: Record<string, unknown> | null = layoutEntries
+    ? Object.fromEntries(layoutEntries)
+    : null;
+  if (layout) remaining.layout = layout;
+
+  const drop = (target: Record<string, unknown>, key: string): boolean =>
+    Object.prototype.hasOwnProperty.call(target, key) && delete target[key];
+
+  for (;;) {
+    if (layout && Object.keys(layout).length === 0) delete remaining.layout;
+    if (Object.keys(remaining).length === 0) return { applied: null, problems };
+
+    const result = applyDesignSettingsPatch(current, remaining);
+    if (result.ok) return { applied: result.value, problems };
+
+    let removed = false;
+    for (const violation of result.violations) {
+      problems.push({ path: violation.path, code: violation.code });
+      if (violation.path.startsWith("layout.") && layout) {
+        removed = drop(layout, violation.path.slice("layout.".length)) || removed;
+        continue;
+      }
+      const key = violation.path.split("[")[0];
+      removed = drop(remaining, key) || removed;
+      // These were chosen for the look that was just refused.
+      if (key === "look") {
+        for (const dependent of ["palette", "type"]) {
+          if (drop(remaining, dependent)) {
+            problems.push({ path: dependent, code: "depends-on-rejected" });
+          }
+        }
+        if (layout && drop(layout, "cover")) {
+          problems.push({ path: "layout.cover", code: "depends-on-rejected" });
+        }
+      }
+    }
+    // Nothing identifiable to leave out, so none of it can be trusted.
+    if (!removed) return { applied: null, problems };
+  }
+}
+
 /**
  * A complete design value, or `{}`, which the specification stores as "all
  * defaults" and which is returned here written out in full. Any other partial
@@ -276,6 +360,13 @@ function designFits(value: unknown): boolean {
  */
 const designSettings: Rule = (value, fail) => {
   if (!designFits(value)) return fail("too-large");
+
+  const entries = plainEntries(value);
+  if (entries) {
+    const problems = designShapeProblems(entries);
+    for (const problem of problems) fail(problem.code, `.${problem.path}`);
+    if (problems.length > 0) return;
+  }
 
   const parsed = parseDesignSettings(value);
   if (!parsed.ok) {
@@ -376,51 +467,74 @@ export function validateDraftFields(input: unknown, context: DraftContext): Draf
   return violations.length > 0 ? rejected(violations) : { ok: true, value: value as DraftFields };
 }
 
+export type DraftPatchResult =
+  /** The patch as a whole is unusable: not an object, or naming a field it may not. */
+  | { ok: false; violations: DraftViolation[] }
+  | {
+      ok: true;
+      /** Only the fields that passed. This is what a partial save sends. */
+      changes: Partial<DraftFields>;
+      /** The stored draft with `changes` applied, for display. */
+      value: DraftFields;
+      /** Edits that were not applied. The editor keeps these pending. */
+      rejected: DraftViolation[];
+    };
+
 /**
- * Applies a partial change to the stored draft and validates the result as a
- * whole. An omitted or `undefined` field keeps its value; `null` clears a field
- * that allows it. `design_settings` may itself be partial and follows
- * `applyDesignSettingsPatch`.
+ * Checks a partial change, field by field. An omitted or `undefined` field is
+ * left alone; `null` clears a field that allows it. `design_settings` may itself
+ * be partial and follows `applyDesignSettingsPatch`.
  *
- * Only the merged result is checked, so a stored value that is now too long can
- * be fixed by the same change that edits it.
+ * One half-typed field does not discard the others, and a stored field that no
+ * longer passes does not block edits to the rest. So `value` is not proof that
+ * the whole draft is valid: run `validateDraftFields` on it before publishing.
  */
 export function applyDraftPatch(
   current: DraftFields,
   patch: unknown,
   context: DraftContext
-): DraftResult {
-  const changes = plainEntries(patch);
-  if (!changes) return rejected([{ field: "", code: "wrong-type" }]);
+): DraftPatchResult {
+  const supplied = plainEntries(patch);
+  if (!supplied) return { ok: false, violations: [{ field: "", code: "wrong-type" }] };
 
-  const unlisted = unlistedKeys(changes);
-  if (unlisted.length > 0) return rejected(unlisted);
+  const unlisted = unlistedKeys(supplied);
+  if (unlisted.length > 0) return { ok: false, violations: unlisted.slice(0, MAX_VIOLATIONS) };
 
-  const merged: Record<string, unknown> = {};
+  const changes: Record<string, unknown> = {};
+  const refused: DraftViolation[] = [];
+  const refuse = (field: string, code: DraftViolation["code"]) => {
+    if (refused.length < MAX_VIOLATIONS) refused.push({ field, code });
+  };
+
   for (const name of DRAFT_FIELD_NAMES) {
-    merged[name] = changes.get(name) === undefined ? current[name] : changes.get(name);
-  }
+    const input = supplied.get(name);
+    if (input === undefined) continue;
 
-  let design = normalizeDesignSettings(current.design_settings);
-  const designPatch = changes.get("design_settings");
-  if (designPatch !== undefined) {
-    if (!designFits(designPatch)) {
-      return rejected([{ field: "design_settings", code: "too-large" }]);
-    }
-    const applied = applyDesignSettingsPatch(design, designPatch);
-    if (!applied.ok) {
-      return rejected(
-        applied.violations.map((violation) => ({
-          field: violation.path ? `design_settings.${violation.path}` : "design_settings",
-          code: violation.code,
-        }))
+    if (name === "design_settings") {
+      const { applied, problems } = applyDesignChange(
+        normalizeDesignSettings(current.design_settings),
+        input
       );
+      for (const { path, code } of problems) refuse(path ? `${name}.${path}` : name, code);
+      if (applied) changes[name] = serializeDesignSettings(applied);
+      continue;
     }
-    design = applied.value;
-  }
-  merged.design_settings = serializeDesignSettings(design);
 
-  return validateDraftFields(merged, context);
+    let failed = false;
+    const fail: Fail = (code, path = "") => {
+      failed = true;
+      refuse(`${name}${path}`, code);
+    };
+    const checked = RULES[name](input, fail, context);
+    if (!failed) changes[name] = checked;
+  }
+
+  return {
+    ok: true,
+    changes: changes as Partial<DraftFields>,
+    value: { ...current, ...(changes as Partial<DraftFields>) },
+    rejected: refused,
+  };
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   toDraftFields,
   validateDraftFields,
   type DraftFields,
+  type DraftPatchResult,
   type DraftResult,
 } from "@/lib/draft-fields";
 
@@ -38,16 +39,22 @@ function fields(overrides: Partial<DraftFields> = {}): DraftFields {
 const check = (input: unknown) => validateDraftFields(input, OWNER);
 const patch = (change: unknown, current = fields()) => applyDraftPatch(current, change, OWNER);
 
-function codes(result: DraftResult): string[] {
-  assert.equal(result.ok, false, "expected rejection");
-  return (result as Extract<DraftResult, { ok: false }>).violations.map(
-    (v) => `${v.field}:${v.code}`
-  );
+/** Everything refused: the whole input, or the individual edits of a patch. */
+function codes(result: DraftResult | DraftPatchResult): string[] {
+  const refused = !result.ok ? result.violations : "rejected" in result ? result.rejected : [];
+  assert.ok(refused.length > 0, "expected something to be refused");
+  return refused.map((v) => `${v.field}:${v.code}`);
 }
 
-function value(result: DraftResult): DraftFields {
+function value(result: DraftResult | DraftPatchResult): DraftFields {
   assert.ok(result.ok, `expected acceptance, got ${JSON.stringify(result)}`);
+  if ("rejected" in result) assert.deepEqual(result.rejected, []);
   return result.value;
+}
+
+function applied(result: DraftPatchResult) {
+  assert.ok(result.ok, `expected a usable patch, got ${JSON.stringify(result)}`);
+  return result;
 }
 
 const rejects = (name: keyof DraftFields, input: unknown, expected: string) =>
@@ -296,12 +303,14 @@ describe("partial updates", () => {
     assert.deepEqual(codes(patch({ design_settings: null })), ["design_settings:not-an-object"]);
   });
 
-  test("a stored empty design value is completed from the defaults", () => {
+  test("a design change to a stored empty value is completed from the defaults", () => {
     const stored = fields({ design_settings: {} });
-    assert.deepEqual(
-      value(patch({}, stored)).design_settings,
-      serializeDesignSettings(createDefaultDesignSettings())
-    );
+    assert.deepEqual(applied(patch({ design_settings: { intro: false } }, stored)).changes, {
+      design_settings: {
+        ...serializeDesignSettings(createDefaultDesignSettings()),
+        intro: false,
+      },
+    });
   });
 
   test("a full save reads {} as all defaults and writes them out", () => {
@@ -316,10 +325,70 @@ describe("partial updates", () => {
     rejects("design_settings", { layout: {} }, "design_settings:incomplete");
   });
 
-  test("an oversized stored value can be fixed by the change that edits it", () => {
+  test("a stored value that no longer passes does not block other edits", () => {
     const stored = fields({ bio: "a".repeat(DRAFT_LIMITS.bio + 1) });
-    assert.deepEqual(codes(patch({ city: "Austin" }, stored)), ["bio:too-long"]);
+    const result = applied(patch({ city: "Austin" }, stored));
+    assert.deepEqual(result.changes, { city: "Austin" });
+    assert.deepEqual(result.rejected, []);
+    // It is still caught where the whole draft is checked.
+    assert.deepEqual(codes(check(result.value)), ["bio:too-long"]);
     assert.equal(value(patch({ bio: "Short" }, stored)).bio, "Short");
+  });
+});
+
+describe("one bad edit does not lose the good ones", () => {
+  test("a half-typed weight keeps the city change and leaves the weight as stored", () => {
+    const current = fields({ weight_lb: 185 });
+    const result = applied(patch({ weight_lb: 1, city: "Austin" }, current));
+    assert.deepEqual(result.changes, { city: "Austin" });
+    assert.equal(result.value.weight_lb, 185);
+    assert.deepEqual(codes(result), ["weight_lb:out-of-range"]);
+  });
+
+  test("a half-typed accent keeps the other design choices in the same patch", () => {
+    const result = applied(
+      patch({ design_settings: { accent: "#12", intro: false, layout: { mirror: true, stats: "no" } } })
+    );
+    const design = result.changes.design_settings as Record<string, unknown>;
+    assert.equal(design.intro, false);
+    assert.equal(design.accent, "");
+    assert.equal((design.layout as { mirror: boolean }).mirror, true);
+    assert.deepEqual(codes(result).sort(), [
+      "design_settings.accent:malformed-accent",
+      "design_settings.layout.stats:unknown-stats-layout",
+    ]);
+  });
+
+  test("choices made for a refused look are not applied to the current one", () => {
+    const result = applied(
+      patch({ design_settings: { look: "nope", palette: "cherry", intro: false } })
+    );
+    const design = result.changes.design_settings as Record<string, unknown>;
+    assert.equal(design.look, "cinematic");
+    assert.equal(design.palette, "");
+    assert.equal(design.intro, false);
+    assert.ok(codes(result).includes("design_settings.palette:depends-on-rejected"));
+  });
+
+  test("when nothing in a design patch is usable, design is not among the changes", () => {
+    for (const design_settings of [{ accent: "x" }, { nope: 1 }, { "a.b": 1 }, new Date()]) {
+      const result = applied(patch({ design_settings, city: "Austin" }));
+      assert.deepEqual(result.changes, { city: "Austin" });
+      assert.ok(result.rejected.length > 0);
+    }
+  });
+
+  test("objects and holed arrays inside a design value are refused", () => {
+    const holed = new Array(2);
+    holed[1] = "film";
+    assert.deepEqual(codes(patch({ design_settings: { layout: new Date() } })), [
+      "design_settings.layout:not-an-object",
+    ]);
+    assert.deepEqual(codes(patch({ design_settings: { hidden: holed } })), [
+      "design_settings.hidden:not-an-array",
+    ]);
+    const complete = serializeDesignSettings(createDefaultDesignSettings());
+    rejects("design_settings", { ...complete, order: holed }, "design_settings.order:not-an-array");
   });
 });
 
@@ -372,7 +441,20 @@ describe("highlight URLs", () => {
       `http://youtu.be/${id}`,
       `https://m.youtube.com/embed/${id}`,
     ]) {
-      assert.deepEqual(value(patch({ highlight_links: link(url) })).highlight_links, link(url));
+      assert.deepEqual(
+        value(patch({ highlight_links: link(url) })).highlight_links,
+        link(url.trim())
+      );
+    }
+  });
+
+  test("the stored address is the one that was checked, without surrounding space", () => {
+    for (const space of [" ", " ", "\n", "﻿"]) {
+      const pasted = `${space}https://example.com/film${space}`;
+      assert.deepEqual(
+        value(patch({ highlight_links: link(pasted) })).highlight_links,
+        link("https://example.com/film")
+      );
     }
   });
 
@@ -430,9 +512,10 @@ describe("height and weight", () => {
     }
   });
 
-  test("an out-of-range stored value is reported, and can be fixed in the same change", () => {
+  test("an out-of-range stored value is caught by the full check, and can be fixed", () => {
     const stored = fields({ weight_lb: 5000 });
-    assert.deepEqual(codes(patch({ city: "Austin" }, stored)), ["weight_lb:out-of-range"]);
+    const result = applied(patch({ city: "Austin" }, stored));
+    assert.deepEqual(codes(check(result.value)), ["weight_lb:out-of-range"]);
     assert.equal(value(patch({ weight_lb: 185 }, stored)).weight_lb, 185);
   });
 });
