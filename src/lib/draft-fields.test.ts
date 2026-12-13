@@ -370,6 +370,63 @@ describe("one bad edit does not lose the good ones", () => {
     assert.ok(codes(result).includes("design_settings.palette:depends-on-rejected"));
   });
 
+  test("a look is not switched when a choice made with it is refused", () => {
+    for (const choice of [{ palette: "cherry" }, { type: "blockbuster" }, { layout: { cover: "left" } }]) {
+      const result = applied(
+        patch({ design_settings: { look: "editorial", ...choice, intro: false } })
+      );
+      const design = result.changes.design_settings as Record<string, unknown>;
+      assert.equal(design.look, "cinematic", JSON.stringify(choice));
+      assert.equal(design.palette, "");
+      assert.equal(design.intro, false);
+      assert.ok(codes(result).includes("design_settings.look:depends-on-rejected"));
+    }
+  });
+
+  test("an unrelated refusal does not hold back a change of look", () => {
+    const result = applied(
+      patch({ design_settings: { look: "editorial", palette: "clay", accent: "x" } })
+    );
+    const design = result.changes.design_settings as Record<string, unknown>;
+    assert.equal(design.look, "editorial");
+    assert.equal(design.palette, "clay");
+    assert.deepEqual(codes(result), ["design_settings.accent:malformed-accent"]);
+  });
+
+  test("a literal dotted key is not mistaken for the nested control", () => {
+    const result = applied(
+      patch({ design_settings: { "layout.cover": "x", layout: { cover: "split", mirror: true } } })
+    );
+    const design = result.changes.design_settings as { layout: Record<string, unknown> };
+    assert.equal(design.layout.cover, "split");
+    assert.equal(design.layout.mirror, true);
+    assert.deepEqual(codes(result), ["design_settings.layout.cover:unknown-key"]);
+  });
+
+  test("a design patch that supplies nothing writes nothing", () => {
+    for (const design_settings of [
+      {},
+      { intro: undefined },
+      { layout: {} },
+      { layout: { cover: undefined } },
+    ]) {
+      const result = applied(patch({ design_settings }));
+      assert.deepEqual(result.changes, {}, JSON.stringify(design_settings));
+      assert.deepEqual(result.rejected, []);
+    }
+  });
+
+  test("an extra property does not hide a hole in a list", () => {
+    const holed = new Array(2) as unknown[] & { extra?: string };
+    holed[1] = "film";
+    holed.extra = "x";
+    assert.deepEqual(codes(patch({ design_settings: { order: holed } })), [
+      "design_settings.order:not-an-array",
+    ]);
+    const complete = serializeDesignSettings(createDefaultDesignSettings());
+    rejects("design_settings", { ...complete, hidden: holed }, "design_settings.hidden:not-an-array");
+  });
+
   test("when nothing in a design patch is usable, design is not among the changes", () => {
     for (const design_settings of [{ accent: "x" }, { nope: 1 }, { "a.b": 1 }, new Date()]) {
       const result = applied(patch({ design_settings, city: "Austin" }));

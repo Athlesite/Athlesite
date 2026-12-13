@@ -285,7 +285,13 @@ function designShapeProblems(entries: Map<string, unknown>): DesignProblem[] {
   }
   for (const path of ["order", "hidden"]) {
     const list = entries.get(path);
-    if (Array.isArray(list) && Object.keys(list).length !== list.length) {
+    // Every index, not a key count: an extra property can make the count match.
+    if (
+      Array.isArray(list) &&
+      !Array.from({ length: list.length }, (_, i) => i).every((i) =>
+        Object.prototype.hasOwnProperty.call(list, i)
+      )
+    ) {
       problems.push({ path, code: "not-an-array" });
     }
   }
@@ -293,9 +299,37 @@ function designShapeProblems(entries: Map<string, unknown>): DesignProblem[] {
 }
 
 /**
+ * The supplied values for controls that exist. Unknown keys are reported here,
+ * by their exact name, so a literal `"layout.cover"` can never be taken for the
+ * nested control of that path. `undefined` means not supplied.
+ */
+function knownControls(
+  entries: Map<string, unknown>,
+  known: object,
+  prefix: string,
+  problems: DesignProblem[]
+): Record<string, unknown> {
+  const controls: Record<string, unknown> = {};
+  for (const [key, value] of entries) {
+    if (!Object.prototype.hasOwnProperty.call(known, key)) {
+      problems.push({ path: `${prefix}${key.slice(0, 64)}`, code: "unknown-key" });
+    } else if (value !== undefined) {
+      controls[key] = value;
+    }
+  }
+  return controls;
+}
+
+/** The choices that only mean something together with the look they were made for. */
+const LOOK_BOUND = ["look", "palette", "type", "layout.cover"];
+
+/**
  * Applies the acceptable parts of a partial design change. A control that is
  * invalid is left as it was and reported, so it does not take the athlete's
- * other design choices down with it. `applied` is null when nothing was usable.
+ * other design choices down with it. A change of look is the exception: the look,
+ * palette, type and cover chosen with it are applied together or not at all, so
+ * no default is saved in place of a refused choice. `applied` is null when
+ * nothing was usable.
  */
 function applyDesignChange(
   current: DesignSettings,
@@ -309,15 +343,23 @@ function applyDesignChange(
   const problems = designShapeProblems(entries);
   for (const problem of problems) entries.delete(problem.path);
 
-  const remaining: Record<string, unknown> = Object.fromEntries(entries);
+  const shape = serializeDesignSettings(current);
+  const remaining = knownControls(entries, shape, "", problems);
   const layoutEntries = plainEntries(remaining.layout);
-  const layout: Record<string, unknown> | null = layoutEntries
-    ? Object.fromEntries(layoutEntries)
+  const layout = layoutEntries
+    ? knownControls(layoutEntries, shape.layout as object, "layout.", problems)
     : null;
   if (layout) remaining.layout = layout;
 
-  const drop = (target: Record<string, unknown>, key: string): boolean =>
-    Object.prototype.hasOwnProperty.call(target, key) && delete target[key];
+  /** Removes the control at `path` from the change, if it is there. */
+  const drop = (path: string): boolean => {
+    const nested = path.startsWith("layout.");
+    const target = nested ? layout : remaining;
+    const key = nested ? path.slice("layout.".length) : path;
+    return (
+      target !== null && Object.prototype.hasOwnProperty.call(target, key) && delete target[key]
+    );
+  };
 
   for (;;) {
     if (layout && Object.keys(layout).length === 0) delete remaining.layout;
@@ -326,24 +368,18 @@ function applyDesignChange(
     const result = applyDesignSettingsPatch(current, remaining);
     if (result.ok) return { applied: result.value, problems };
 
+    const changingLook = remaining.look !== undefined;
+    const refused = result.violations.map((violation) => violation.path.split("[")[0]);
     let removed = false;
     for (const violation of result.violations) {
       problems.push({ path: violation.path, code: violation.code });
-      if (violation.path.startsWith("layout.") && layout) {
-        removed = drop(layout, violation.path.slice("layout.".length)) || removed;
-        continue;
-      }
-      const key = violation.path.split("[")[0];
-      removed = drop(remaining, key) || removed;
-      // These were chosen for the look that was just refused.
-      if (key === "look") {
-        for (const dependent of ["palette", "type"]) {
-          if (drop(remaining, dependent)) {
-            problems.push({ path: dependent, code: "depends-on-rejected" });
-          }
-        }
-        if (layout && drop(layout, "cover")) {
-          problems.push({ path: "layout.cover", code: "depends-on-rejected" });
+    }
+    for (const path of refused) removed = drop(path) || removed;
+    if (changingLook && refused.some((path) => LOOK_BOUND.includes(path))) {
+      for (const path of LOOK_BOUND) {
+        if (drop(path)) {
+          removed = true;
+          problems.push({ path, code: "depends-on-rejected" });
         }
       }
     }
