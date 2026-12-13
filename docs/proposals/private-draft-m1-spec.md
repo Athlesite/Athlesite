@@ -86,7 +86,7 @@ Owner `postgres`, `set search_path = ''`, references schema-qualified, `EXECUTE`
 | `save_profile_draft(p_draft_id, p_expected_revision, p_fields jsonb)` | `authenticated` | owner lock, eligibility, then update where owner, id and revision match, setting `revision + 1`; else `PT409` |
 | `begin_publication(p_draft_id, p_draft_revision, p_live_id, p_live_revision, p_hero_sha256)` | `authenticated` | section 7 |
 | `commit_publication(p_publication_id, p_owner)` | publisher role | section 7 |
-| `sweep_list()`, `sweep_mark(p_publication_id)` | publisher role | section 8 |
+| `sweep_owners()`, `sweep_list(p_owner)`, `sweep_mark(p_publication_id)` | publisher role | section 8 |
 | `unpublish_own_profile()` (unchanged) | `authenticated` | one row |
 | `is_publicly_referenced_media(name)` (replaced) | `anon`, `authenticated` | true only when a published row names exactly this object in its owner's `hero/` folder |
 | `revoke_pilot_invite(email)`, `open_account_deletion(uid)`, `close_account_deletion(uid)`, `set_publishing(bool)` | none (founder, SQL editor) | section 9 |
@@ -100,8 +100,11 @@ no effect.
 
 **Invite edits.** A trigger makes `owner_user_id` immutable once set and refuses direct update of
 `revoked_at` or delete on a claimed invite, so revocation goes through the function, which takes
-the locks in order. Unclaimed rows are edited freely in the dashboard. `revoke_pilot_invite`
-reads the owner, takes the owner lock, locks the row, and raises a retry if the owner changed.
+the locks in order. The trigger lets those changes through only when a transaction-local marker
+is set, which `revoke_pilot_invite`, `open_account_deletion` and `close_account_deletion` set
+themselves; no client has any grant on the table. Unclaimed rows are edited freely in the
+dashboard. `revoke_pilot_invite` reads the owner, takes the owner lock, locks the row, and raises
+a retry if the owner changed.
 
 **Create**: owner lock, eligibility; lock the draft if present, then the live row if present; then
 insert what is missing: the unpublished live row (reserving the slug) and the draft. A draft
@@ -155,9 +158,11 @@ Record states: `pending` → `live` → `retired` → `purged`, or `pending` →
 
 A **sweeper** in the publisher runs on a schedule and after unpublish. It is independent of the
 browser and the switch, and also covers dashboard revocations, direct owner deletes and crashed
-publishes. For each owner, under the owner lock then the live row, `sweep_list` moves to
-`retired` any `live` record that no published row references, and to `abandoned` any expired
-`pending` one, then returns every `retired` or `abandoned` path. The sweeper deletes the object
+publishes. `sweep_owners` returns, without locking, the owners with possible work. The sweeper
+then calls `sweep_list` **once per owner, each in its own transaction**, so no transaction holds
+two owner locks. Under the owner lock then the live row, it moves to `retired` any `live` record
+that no published row references, and to `abandoned` any expired `pending` one, then returns that
+owner's `retired` and `abandoned` paths. The sweeper deletes the object
 and confirms absence. `sweep_mark` records `purged` only for a record that was `live`, or whose
 `purge_after` has passed; until then it is deleted again on each run, so a late upload is caught.
 Keys are never reused, so a referenced object is never selected. A failed delete is retried.
@@ -176,9 +181,12 @@ Deletion, founder-run:
 3. Delete the draft; delete `{uid}/` in all three buckets; delete the live row; remove the Auth
    user.
 4. Check in the dashboard that `{uid}/` is empty in all three buckets. Then
-   `close_account_deletion` and remove the invite and media records.
+   `close_account_deletion`, which also removes the invite and media records.
 
 With no established bound for step 2, the record stays open and step 4 is repeated.
+
+The existing deletion tool knows only the legacy bucket and no draft table. It must learn the
+draft bucket and draft row, and must not report completion for the published bucket.
 
 ## 10. Cutover and rollback
 
