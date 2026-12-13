@@ -31,15 +31,16 @@ client-writable object immutable, because signed upload URLs are checked when is
 
 **What the publisher needs, and nothing else:**
 
-- select, insert and delete on objects in `athlete-media-published`;
-- `EXECUTE` on `commit_publication`, `sweep_list` and `sweep_mark`.
+- in `athlete-media-published` only: select; insert at a pending publication's destination; delete
+  of dead copies;
+- `EXECUTE` on `commit_publication` and the sweep functions.
 
 It reads draft photos and begins publications with the **athlete's own** token.
 
 | Option | Privilege held | If it leaks or the code is wrong | Unknowns |
 | --- | --- | --- | --- |
-| **1. Scoped token in an app server route (preferred if H0 passes)** | only the list above, through a custom `publisher` database role | can replace photos for publications athletes have begun, commit them, and delete published photos; no access to private data | whether hosted Storage and the project's signing keys accept such a token |
-| 2. Edge Function with the secret key | **everything**: bypasses all RLS | full read and write of all athlete data | none technically; reverses "No service-role key in this project" |
+| **1. Scoped token in an app server route (preferred if H0 passes)** | only the list above, through a custom `publisher` database role | can put wrong bytes into publications athletes have begun and commit them; cannot overwrite or delete a live photo or read private data | whether hosted Storage and the project's signing keys accept such a token |
+| 2. Edge Function with the secret key | **everything**: bypasses all RLS, including the publisher limits above | full read and write of all athlete data | none technically; reverses "No service-role key in this project" and needs explicit approval |
 | 3. No privileged process | none | published photos stay changeable by their owner | does not meet the requirement |
 
 Facts behind this:
@@ -49,9 +50,11 @@ Facts behind this:
 - Supabase **injects the secret key into every Edge Function**, and documents no way to turn that
   off. A scoped token inside an Edge Function therefore protects against a leaked token, not
   against faulty function code. That is why option 1 hosts the route with the app.
-- Option 1's token is long-lived. Minting it needs the project's signing secret, used once by a
-  founder and never stored with the app. Revoking it means rotating that secret. It also puts a
+- Option 1 needs a short-lived token and a rehearsed way to revoke it. How it is renewed without
+  keeping the signing secret on the app host is **unsolved** and is part of H0. It also puts a
   secret on the app host, which holds none today.
+- Either way, the database can check only that a published copy exists. That its bytes are the
+  reviewed ones rests on the publisher.
 
 **Abuse prevention, either option:** verify the caller's token; take no uid, path or bucket from
 the request; one pending publication and at most 20 begins per athlete per hour; check size and
