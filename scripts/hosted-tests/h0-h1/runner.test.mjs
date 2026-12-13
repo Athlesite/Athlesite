@@ -5,26 +5,30 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { configProblems, TEMPLATE } from "./config.mjs";
+import { createServer } from "node:http";
+import { configProblems, databaseOptions, environmentProblems, TEMPLATE, untestedKinds } from "./config.mjs";
 import { startFakeSupabase } from "./fake-supabase.mjs";
-import { checkRotation, cleanUp, runGates } from "./gates.mjs";
-import { createClient, readAnswer, sha256, signatureV4 } from "./requests.mjs";
+import { checkRotation, cleanUp, runGates, runSafely, stop } from "./gates.mjs";
+import { createClient, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4 } from "./requests.mjs";
 import { loadSql } from "./run.mjs";
 import { mintToken, newSigningKey } from "./tokens.mjs";
 
 const KEY = newSigningKey();
 const sql = loadSql();
 
-async function withProject({ featuresOff = [], faults = {}, change = {} }, work) {
-  const project = await startFakeSupabase({ signingKey: KEY, featuresOff, faults });
+async function withProject({ imageResizing = true, faults = {}, change = {} }, work) {
+  const project = await startFakeSupabase({ signingKey: KEY, imageResizing, faults });
   const config = {
     baseUrl: project.baseUrl, projectRef: "a".repeat(20), region: "us-east-1",
-    publishableKey: "sb_publishable_test", signingKey: KEY, signingKeyId: KEY.kid,
-    featuresOff: change.declaredOff ?? featuresOff,
+    publishableKey: "sb_publishable_test", legacyAnonKey: change.legacyAnonKey ?? "sb_publishable_test",
+    imageResizing: change.imageResizing ?? imageResizing, signingKey: KEY, signingKeyId: KEY.kid,
   };
   const context = {
     config, db: project.db, client: createClient(config, { timeout: 2_000 }),
     sql: { ...sql, ...change.sql }, stopWithin: 300, pollEvery: 50,
+    saveMark: (mark) => {
+      context.mark = mark;
+    },
   };
   try {
     return await work(context, project);
@@ -36,27 +40,52 @@ const run = (options) => withProject(options, runGates);
 const failures = (result) =>
   result.rows.filter((r) => r.result === "fail").map((r) => `${r.gate}-${r.number}`);
 
+/**
+ * Watches a connection. Every query must come inside a read-only transaction, which the
+ * database enforces, and nothing else may be executed at all.
+ */
+function watch(db) {
+  const broken = [];
+  let reading = false;
+  return {
+    broken,
+    db: {
+      query: (text, parameters) => {
+        if (!reading) broken.push(text);
+        return db.query(text, parameters);
+      },
+      exec: (text) => {
+        if (text === "begin transaction read only") reading = true;
+        else if (text === "rollback") reading = false;
+        else broken.push(text);
+        return db.exec(text);
+      },
+    },
+  };
+}
+
 describe("a correct project", () => {
-  test("H1 passes, H0 is conditional, and rotation and cleanup work", async () => {
+  test("H1 passes, H0 is conditional, and the later commands work", async () => {
     await withProject({}, async (context, project) => {
       const result = await runGates(context);
       assert.deepEqual(result.rows.filter((r) => r.result !== "pass"), []);
-      assert.equal(result.H1, "PASS");
-      assert.equal(result.H0, "CONDITIONAL");
-      assert.equal(result.rows.length, 4 + 10 + 13);
+      assert.deepEqual([result.H1, result.H0, result.publisherOff], ["PASS", "CONDITIONAL", true]);
+      assert.equal(result.rows.length, 5 + 10 + 13);
       assert.equal(result.stillToDo.length, 2);
 
       // The report must be safe to show.
-      const text = JSON.stringify(result);
-      assert.doesNotMatch(text, /eyJ|token=|127\.0\.0\.1|sb_publishable|[0-9a-f]{8}-[0-9a-f]{4}-/);
+      assert.doesNotMatch(
+        JSON.stringify(result), /eyJ|token=|127\.0\.0\.1|sb_publishable|[0-9a-f]{8}-[0-9a-f]{4}-/
+      );
 
-      // The publisher is off afterwards.
       const [{ on }] = await context.db.query("select pg_has_role('authenticator', 'h0_publisher', 'SET') as on");
       assert.equal(on, false);
+      assert.deepEqual(await stop(context), { publisherOff: true });
 
       assert.equal((await checkRotation(context))["H0-14"], "fail", "the old key still works");
       project.revokeKey();
       assert.equal((await checkRotation(context))["H0-14"], "pass");
+      await assert.rejects(cleanUp(context), /delete the project instead/);
     });
     await withProject({}, async (context) => {
       await runGates(context);
@@ -65,25 +94,99 @@ describe("a correct project", () => {
     });
   });
 
-  test("features that are off are reported as still to test", async () => {
-    const result = await run({ featuresOff: ["transform", "s3"] });
-    assert.equal(result.H1, "PASS");
-    assert.equal(result.stillToDo.filter((text) => text.startsWith("repeat")).length, 2);
+  test("what the project cannot answer is untested, and H1 is then only conditional", async () => {
+    const result = await run({ imageResizing: false, change: { legacyAnonKey: "" }, faults: { graphqlOff: true } });
+    assert.deepEqual(failures(result), []);
+    assert.deepEqual([result.H1, result.H0], ["CONDITIONAL", "CONDITIONAL"]);
+    assert.deepEqual(
+      result.stillToDo.slice(2).map((text) => text.split(": ")[1]), ["transform", "publicTransform", "s3", "GraphQL"]
+    );
+    assert.equal((await run({ faults: { graphqlOff: true } })).H1, "PASS");
+  });
+});
+
+describe("a project that is not the test project is never changed", () => {
+  const theirs = `
+    create schema supabase_migrations;
+    create table supabase_migrations.schema_migrations (version text);
+    create table public.athlete_profiles (id int);
+    insert into auth.users values (gen_random_uuid());
+    insert into storage.buckets (id, public) values ('athlete-media', false);`;
+
+  test("no command writes, whatever mark it is given", async () => {
+    await withProject({ faults: { before: theirs } }, async (context) => {
+      const sent = [];
+      const { client } = context;
+      context.client = Object.fromEntries(
+        Object.entries(client).map(([name, send]) => [name, (...args) => (sent.push(name), send(...args))])
+      );
+      const { db, broken } = watch(context.db);
+      context.db = db;
+
+      const result = await runGates(context);
+      assert.deepEqual([result.H0, result.H1], ["FAIL", "FAIL"]);
+      assert.deepEqual(failures(result), ["setup-1"]);
+      assert.equal(context.mark, undefined, "the mark of an earlier run must be kept");
+
+      for (const mark of [undefined, "", "'; drop table x; --", "0".repeat(36)]) {
+        for (const command of [stop, cleanUp, checkRotation]) {
+          await assert.rejects(command({ ...context, mark }), /no run has been made|nothing was changed/);
+        }
+      }
+      assert.deepEqual(broken, []);
+      assert.deepEqual(sent, [], "nothing may be sent over HTTP either");
+    });
+  });
+
+  test("each sign of real use is enough to refuse, even with the right mark", async () => {
+    for (const sign of theirs.split(";").map((s) => s.trim()).filter((s) => /^(insert|create table public)/.test(s))) {
+      await withProject({}, async (context) => {
+        await runGates(context);
+        await context.db.exec(sign);
+        const { db, broken } = watch(context.db);
+        for (const command of [stop, cleanUp, checkRotation]) {
+          await assert.rejects(command({ ...context, db }), /nothing was changed/, sign);
+        }
+        assert.deepEqual(broken, []);
+        await assert.rejects(context.db.exec(sql.cleanup));
+      });
+    }
+  });
+
+  test("another test project is refused, because its mark differs", async () => {
+    await withProject({}, async (context) => {
+      await runGates(context);
+      const mark = "00000000-0000-4000-8000-000000000000";
+      await assert.rejects(cleanUp({ ...context, mark }), /nothing was changed/);
+    });
+  });
+
+  test("the proof itself cannot write", async () => {
+    await withProject({}, async (context) => {
+      const result = await runGates({ ...context, sql: { ...sql, preflight: "create table public.oops (id int)" } });
+      assert.match(result.rows[0].problems.join(), /25006/);
+    });
   });
 });
 
 describe("a project with a mistake never passes", () => {
   const setup = (from, to) => {
     assert.equal(sql.setup.split(from).length, 2, from);
-    return { sql: { setup: sql.setup.replace(from, () => to), verify: sql.verify } };
+    return { sql: { setup: sql.setup.replace(from, () => to) } };
   };
-  const operation = (name) => `  and (storage.allow_only_operation('${name}'))\n`;
   const after = (text) => ({ sql: { setup: sql.setup.replace(/commit;\s*$/, `${text}\ncommit;`) } });
+  const mayInsert = `where c.path = p_name and c.state = 'pending' and not c.published
+      and c.owner_eligible and c.expires_at > clock_timestamp()
+  )`;
 
   // Each: what is broken, the gate that must fail, and the first row that must notice.
   const cases = [
-    ["uploads not limited to plain uploads", setup(operation("object.upload"), ""), "H0", "H0-8"],
+    ["uploads not limited to plain uploads", setup("  and (storage.allow_only_operation('object.upload'))\n", ""), "H0", "H0-8"],
     ["the publisher may insert anywhere in the bucket", setup("  and h0h1.may_insert(name)\n", ""), "H0", "H0-3"],
+    ["any state accepts uploads", setup(mayInsert, mayInsert.replace(" and c.state = 'pending'", "")), "H0", "H0-3"],
+    ["a copy that a page names accepts uploads", setup(mayInsert, mayInsert.replace(" and not c.published", "")), "H0", "H0-3"],
+    ["expired copies accept uploads", setup(mayInsert, mayInsert.replace(" and c.expires_at > clock_timestamp()", "")), "H0", "H0-3"],
+    ["an ineligible owner's copy accepts uploads", setup(mayInsert, mayInsert.replace("and c.owner_eligible", "")), "H0", "H0-3"],
     [
       "the public policy does not name its operations",
       setup("  and (storage.allow_any_operation(array['object.get_authenticated', 'object.sign']))\n", ""), "H1", "H1-2",
@@ -94,7 +197,7 @@ describe("a project with a mistake never passes", () => {
       "H1", "H1-6",
     ],
     ["any photo in the bucket is readable", setup("  and h0h1.is_published(name)\n", ""), "H1", "H1-5"],
-    ["expired copies accept uploads", setup("and c.owner_eligible and c.expires_at > clock_timestamp()\n  )", "and c.owner_eligible\n  )"), "H0", "H0-3"],
+    ["a commit needs no file", setup("from storage.objects o where o.bucket_id = 'h1-published' and o.name = c.path", "from (values (1)) as o(x)"), "H0", "H0-5"],
     ["anyone may commit", setup("from public, anon, authenticated, service_role;\n\n-- ── Grants", "from public;\n\n-- ── Grants"), "H0", "H0-5"],
   ];
   for (const [name, change, gate, first] of cases) {
@@ -104,6 +207,7 @@ describe("a project with a mistake never passes", () => {
       assert.equal(failures(result)[0], first, JSON.stringify(failures(result)));
       assert.ok(result.halted);
       assert.ok(result.rows.some((r) => r.result === "not run"), "the run did not stop");
+      assert.equal(result.publisherOff, true);
     });
   }
 
@@ -123,17 +227,31 @@ describe("a project with a mistake never passes", () => {
     });
   }
 
+  const ok = { status: 200, json: {} };
   const faults = [
     ["tokens are not checked", { acceptAnyToken: true }, "H0", "H0-11"],
     ["expired tokens are accepted", { ignoreExpiry: true }, "H0", "H0-11"],
-    ["the emergency stop does nothing", { stopIgnored: true }, "H0", "H0-12"],
+    ["forged tokens are accepted", { acceptForged: true }, "H0", "H0-13"],
+    ["the emergency stop is ignored by the APIs", { stopIgnored: true }, "H0", "H0-12"],
+    ["the public address works", { http: (path) => /public\/h1-published/.test(path) && ok }, "H1", "H1-8"],
+    ["the Auth admin API answers the publisher", { http: (path) => path === "/auth/v1/admin/users" && ok }, "H0", "H0-10"],
+    ["GraphQL shows the publisher a table", { graphqlShowsAll: true }, "H0", "H0-10"],
     [
-      "the public address works",
-      { http: (path) => path.includes("/object/public/") && { status: 200, json: {} } }, "H1", "H1-8",
+      "answers reveal that a hidden photo exists",
+      {
+        http: (path, method, role) => role === "anon" && method === "GET" && /authenticated\/.*\/retired-/.test(path)
+          && { status: 400, json: { statusCode: "403", error: "Unauthorized", message: "hidden" } },
+      }, "H1", "H1-5",
     ],
     [
-      "the Auth admin API answers the publisher",
-      { http: (path) => path === "/auth/v1/admin/users" && { status: 200, json: { users: [] } } }, "H0", "H0-10",
+      "a refused request still changes a photo in the other bucket",
+      {
+        http: async (path, method, role, pg) => {
+          if (role !== "h0_publisher" || method !== "PUT" || !path.includes("h1-control")) return null;
+          await pg.query("update storage.objects set version = 'changed' where bucket_id = 'h1-control'");
+          return { status: 400, json: { statusCode: "403", error: "Unauthorized" } };
+        },
+      }, "H0", "H0-9",
     ],
   ];
   for (const [name, fault, gate, row] of faults) {
@@ -146,7 +264,28 @@ describe("a project with a mistake never passes", () => {
 });
 
 describe("what cannot be judged counts as a failure", () => {
-  test("server errors, rate limits and no answer", async () => {
+  test("only an answer about permission is a refusal", () => {
+    const cases = [
+      [{ status: 0 }, "unclear"], [{ status: 302 }, "unclear"], [{ status: 429 }, "unclear"], [{ status: 503 }, "unclear"],
+      [{ status: 400, json: {} }, "unclear"],
+      [{ status: 400, json: { statusCode: "400", error: "InvalidRequest" } }, "unclear"],
+      [{ status: 400, json: { statusCode: "500", error: "Internal" } }, "unclear"],
+      [{ status: 404, json: { statusCode: 404, error: "Not Found", message: "Route POST:/x not found" } }, "unclear"],
+      [{ status: 400, json: { statusCode: "409", error: "Duplicate" } }, "duplicate"],
+      [{ status: 409, json: {} }, "duplicate"],
+      [{ status: 400, json: { statusCode: "403", error: "Unauthorized" } }, "refused"],
+      [{ status: 400, json: { statusCode: "400", message: "jwt expired" } }, "refused"],
+      [{ status: 404, json: { error: "not_found" } }, "refused"],
+      [{ status: 200, json: {} }, "access"],
+    ];
+    for (const [answer, expected] of cases) assert.equal(readAnswer("upload", answer), expected, JSON.stringify(answer));
+    assert.equal(readAnswer("list", { status: 200, json: { message: "?" } }), "unclear");
+    assert.equal(readAnswer("list", { status: 200, json: [] }), "refused");
+    assert.equal(readDataAnswer({ status: 404, json: {} }), "unclear");
+    assert.equal(readDataAnswer({ status: 403, json: { code: "42501" } }), "refused");
+  });
+
+  test("server errors and rate limits during a run", async () => {
     for (const status of [500, 429]) {
       const result = await run({
         faults: { http: (path, _method, role) => role === "anon" && path.includes("/object/list/") && { status, json: {} } },
@@ -154,31 +293,93 @@ describe("what cannot be judged counts as a failure", () => {
       assert.equal(result.H1, "FAIL");
       assert.deepEqual(failures(result), ["H1-6"]);
     }
-    assert.equal(readAnswer("upload", { status: 0 }), "unclear");
-    assert.equal(readAnswer("download", { status: 302 }), "unclear");
-    assert.equal(readAnswer("list", { status: 200, json: { message: "?" } }), "unclear");
   });
 
-  test("a kind of request with no working control", async () => {
-    const result = await run({
-      faults: { http: (path) => path.includes("/object/upload/sign/") && { status: 400, json: {} } },
+  test("a kind of request that does not work where it is allowed", async () => {
+    for (const part of ["/object/upload/sign/", "/storage/v1/bucket", "/object/public/", "/rest/v1/h0_canary"]) {
+      const result = await run({
+        faults: { http: (path) => path.includes(part) && { status: 404, json: { error: "not_found" } } },
+      });
+      assert.deepEqual([result.H0, result.H1], ["FAIL", "FAIL"], part);
+      assert.equal(failures(result)[0], "setup-4", part);
+    }
+  });
+
+  test("image resizing that the settings wrongly promise", async () => {
+    assert.equal((await run({ imageResizing: false, change: { imageResizing: true } })).H1, "FAIL");
+  });
+
+  test("the Auth admin address is missing", async () => {
+    const result = await run({ faults: { http: (path) => path.startsWith("/auth/") && { status: 404, json: {} } } });
+    assert.deepEqual(failures(result), ["H0-10"]);
+  });
+});
+
+describe("when something goes wrong, the publisher does not stay on unnoticed", () => {
+  const isOn = async (project) => {
+    const db = await project.reconnect();
+    return (await db.query("select pg_has_role('authenticator', 'h0_publisher', 'SET') as on"))[0].on;
+  };
+  /** Loses the database connection when the given row has been recorded. */
+  const losingAfter = (context, project, count) => ({
+    ...context, onRow: (rows) => rows.length === count && project.loseConnection(),
+  });
+
+  test("a lost connection: it is switched off over a new one", async () => {
+    await withProject({}, async (context, project) => {
+      const result = await runSafely({ ...losingAfter(context, project, 8), reconnect: project.reconnect });
+      assert.deepEqual([result.H0, result.H1, result.publisherOff], ["FAIL", "FAIL", true]);
+      assert.equal(await isOn(project), false);
     });
-    assert.deepEqual([result.H0, result.H1], ["FAIL", "FAIL"]);
-    assert.deepEqual(failures(result), ["setup-4", "H1-3", "H0-8", "H0-9"]);
   });
 
-  test("a feature declared off that is on, or on that is off", async () => {
-    assert.equal((await run({ change: { declaredOff: ["s3"] } })).H1, "FAIL");
-    assert.equal((await run({ featuresOff: ["s3"], change: { declaredOff: [] } })).H1, "FAIL");
+  test("no new connection either: the report says so first", async () => {
+    await withProject({}, async (context, project) => {
+      const reconnect = async () => {
+        throw new Error("offline");
+      };
+      const result = await runSafely({ ...losingAfter(context, project, 8), reconnect });
+      assert.equal(result.publisherOff, false);
+      assert.match(result.stillToDo[0], /MAY STILL BE ON/);
+      assert.equal(await isOn(project), true);
+      // The stop command then works from a new window.
+      assert.deepEqual(await stop({ ...context, db: await project.reconnect() }), { publisherOff: true });
+      assert.equal(await isOn(project), false);
+    });
   });
 
-  test("a project that is not empty is left alone", async () => {
-    await withProject({ faults: { before: "create table public.someone_elses (id int)" } }, async (context) => {
-      const result = await runGates(context);
+  test("a stop that does nothing is noticed", async () => {
+    const result = await run({ change: { sql: { stop: "select 1" } } });
+    assert.deepEqual([result.H0, result.H1, result.publisherOff], ["FAIL", "FAIL", false]);
+    assert.ok(failures(result).includes("setup-5"));
+  });
+
+  test("a temporary policy that cannot be removed is named, and a retry removes it", async () => {
+    await withProject({}, async (context) => {
+      let broken = true;
+      const db = {
+        ...context.db,
+        exec: async (text) => {
+          if (broken && text.startsWith("drop policy if exists")) throw Object.assign(new Error(), { code: "55P03" });
+          return context.db.exec(text);
+        },
+      };
+      const result = await runGates({ ...context, db });
       assert.deepEqual([result.H0, result.H1], ["FAIL", "FAIL"]);
-      assert.deepEqual(failures(result), ["setup-1"]);
-      const [{ made }] = await context.db.query("select to_regnamespace('h0h1') is not null as made");
-      assert.equal(made, false);
+      assert.match(result.rows.flatMap((r) => r.problems).join(), /temporary policies may remain/);
+      broken = false;
+      assert.deepEqual(await cleanUp({ ...context, db }), { clean: true });
+    });
+  });
+
+  test("a setup that fails leaves nothing", async () => {
+    await withProject({ change: { sql: { setup: sql.setup.replace(/commit;\s*$/, "select 1 / 0; commit;") } } }, async (context) => {
+      const result = await runGates(context);
+      assert.deepEqual(failures(result), ["setup-2"]);
+      const [{ clean }] = await context.db.query(
+        "select to_regnamespace('h0h1') is null and not exists (select 1 from pg_roles where rolname = 'h0_publisher') as clean"
+      );
+      assert.equal(clean, true);
     });
   });
 });
@@ -186,42 +387,88 @@ describe("what cannot be judged counts as a failure", () => {
 describe("settings", () => {
   const ref = "abcdefghijklmnopqrst";
   const others = ["b", "c", "d"].map((letter) => letter.repeat(20));
+  const anon = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.x`;
+  const address = (user, host = "aws-1-us-east-1.pooler.supabase.com", rest = ":5432/postgres") =>
+    `postgresql://${user}:hunter2@${host}${rest}`;
   const good = {
-    ...TEMPLATE, projectRef: ref, protectedProjectRefs: others, region: "us-east-1",
-    databaseUrl: `postgresql://postgres.${ref}:pw@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
+    ...TEMPLATE, projectRef: ref, protectedProjectRefs: others, databaseUrl: address(`postgres.${ref}`),
     publishableKey: "sb_publishable_x", signingKeyId: "kid",
   };
 
   test("acceptable ones", () => {
     assert.deepEqual(configProblems(good, ref), []);
-    const direct = { ...good, databaseUrl: `postgresql://postgres:pw@db.${ref}.supabase.co:5432/postgres` };
-    assert.deepEqual(configProblems(direct, ref), []);
+    assert.deepEqual(configProblems({ ...good, legacyAnonKey: anon({ role: "anon", ref }) }, ref), []);
+    assert.deepEqual(untestedKinds(good), ["transform", "publicTransform", "s3"]);
+    assert.deepEqual(untestedKinds({ imageResizing: true, legacyAnonKey: "x" }), []);
   });
 
-  test("everything else is refused, without repeating the value", () => {
-    const bad = [
-      TEMPLATE,
-      { ...good, projectRef: others[0] },
-      { ...good, protectedProjectRefs: [...others, ref] },
-      { ...good, protectedProjectRefs: others.slice(1) },
-      { ...good, protectedProjectRefs: [others[0], others[0], others[1]] },
-      { ...good, databaseUrl: `postgresql://postgres:hunter2@db.${others[0]}.supabase.co:5432/postgres` },
-      { ...good, databaseUrl: `postgresql://postgres.${others[0]}:hunter2@aws-0-us-east-1.pooler.supabase.com/postgres` },
-      { ...good, databaseUrl: `postgresql://postgres:hunter2@db.${ref}.supabase.co.evil.example/postgres` },
-      { ...good, databaseUrl: `${good.databaseUrl}?sslmode=disable` },
-      { ...good, databaseUrl: good.databaseUrl.replace("5432", "6543") },
-      { ...good, publishableKey: "sb_secret_hunter2" },
-      { ...good, publishableKey: "eyJhunter2" },
-      { ...good, featuresOff: ["list"] },
-    ];
-    for (const config of bad) {
-      const problems = configProblems(config, ref);
-      assert.ok(problems.length > 0, JSON.stringify(config));
-      assert.doesNotMatch(problems.join(), /hunter2|bbbbb/);
-    }
-    assert.ok(configProblems(good, others[0]).length > 0);
-    assert.ok(configProblems(good, undefined).length > 0);
+  // Each wrong value has exactly one problem, so every check is needed.
+  const wrong = {
+    "a malformed reference": [{ projectRef: "abc", databaseUrl: address("postgres.abc") }, "abc"],
+    "another project on the command line": [{}, others[0]],
+    "no project on the command line": [{}, undefined],
+    "a protected project": [{ protectedProjectRefs: [...others, ref] }, ref],
+    "two protected projects": [{ protectedProjectRefs: others.slice(1) }, ref],
+    "a protected project twice": [{ protectedProjectRefs: [others[0], others[0], others[1]] }, ref],
+    "a protected reference that is not one": [{ protectedProjectRefs: [...others, "Production"] }, ref],
+    "another project's database": [{ databaseUrl: address(`postgres.${others[0]}`) }, ref],
+    "a look-alike host": [{ databaseUrl: address(`postgres.${ref}`, "aws-1-us-east-1.pooler.supabase.com.evil.example") }, ref],
+    "a different host": [{ databaseUrl: address(`postgres.${ref}`, "[::1]") }, ref],
+    "the transaction port": [{ databaseUrl: address(`postgres.${ref}`, undefined, ":6543/postgres") }, ref],
+    "no port": [{ databaseUrl: address(`postgres.${ref}`, undefined, "/postgres") }, ref],
+    "another database": [{ databaseUrl: address(`postgres.${ref}`, undefined, ":5432/other") }, ref],
+    "options": [{ databaseUrl: address(`postgres.${ref}`, undefined, ":5432/postgres?sslmode=disable") }, ref],
+    "a space": [{ databaseUrl: `${good.databaseUrl} ` }, ref],
+    "no password": [{ databaseUrl: good.databaseUrl.replace(":hunter2", "") }, ref],
+    "not a URL": [{ databaseUrl: "hunter2" }, ref],
+    "a secret key": [{ publishableKey: "sb_secret_hunter2" }, ref],
+    "a service_role key as the anon key": [{ legacyAnonKey: anon({ role: "service_role", ref }) }, ref],
+    "another project's anon key": [{ legacyAnonKey: anon({ role: "anon", ref: others[0] }) }, ref],
+    "a broken anon key": [{ legacyAnonKey: "hunter2" }, ref],
+    "no signing key id": [{ signingKeyId: "" }, ref],
+    "an unclear resizing setting": [{ imageResizing: "no" }, ref],
+  };
+  for (const [name, [change, confirmed]] of Object.entries(wrong)) {
+    test(`refused: ${name}`, () => {
+      const problems = configProblems({ ...good, ...change }, confirmed);
+      assert.equal(problems.length, 1, problems.join("; "));
+      assert.doesNotMatch(problems.join(), /hunter2|bbbbb|abcdef/);
+    });
+  }
+
+  test("the unfilled template is refused", () => {
+    assert.equal(configProblems(TEMPLATE, "").length, 5);
   });
+
+  test("an environment that weakens connections is refused", () => {
+    assert.deepEqual(environmentProblems({ PATH: "x", PGLITE_x: "1" }), []);
+    for (const env of [{ NODE_TLS_REJECT_UNAUTHORIZED: "0" }, { NODE_USE_ENV_PROXY: "1" }, { PGHOST: "x" }]) {
+      assert.equal(environmentProblems(env).length, 1);
+    }
+  });
+
+  test("the database certificate is checked", () => {
+    const { ssl } = databaseOptions({ databaseUrl: "x", databaseCa: "certificate" });
+    assert.deepEqual(ssl, { ca: "certificate", rejectUnauthorized: true });
+  });
+});
+
+test("redirects are not followed, so a token cannot be sent elsewhere", async () => {
+  const seen = [];
+  const server = createServer((request, response) => {
+    seen.push(request.url);
+    response.writeHead(307, { location: "/elsewhere" }).end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const client = createClient({ baseUrl: `http://127.0.0.1:${server.address().port}`, publishableKey: "x" });
+    const answer = await client.storage(REQUESTS.download({ bucket: "b", path: "p" }), "token");
+    assert.equal(readAnswer("download", answer), "unclear");
+    assert.deepEqual(seen, ["/storage/v1/object/authenticated/b/p"]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 test("tokens: only the two test roles, one hour at most", () => {

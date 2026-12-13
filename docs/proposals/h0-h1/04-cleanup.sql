@@ -4,6 +4,11 @@
 begin;
 do $$
 begin
+  if to_regnamespace('h0h1') is null
+     or exists (select 1 from auth.users)
+     or to_regclass('supabase_migrations.schema_migrations') is not null then
+    raise exception 'this is not the H0/H1 test project';
+  end if;
   if exists (select 1 from storage.buckets where id in ('h1-published', 'h1-control')) then
     raise exception 'empty and delete the two h1 buckets first';
   end if;

@@ -1,19 +1,27 @@
 /**
  * Gates H0 and H1, row for row as in docs/proposals/h0-h1-test-plan.md.
  *
- * FAIL CLOSED. A refusal counts only if the same kind of request is seen to work where
- * it is allowed. Anything unclear is a failure. The first request that gets access it
- * should not have ends the run, and the publisher is always switched off at the end.
+ * FAIL CLOSED. A refusal counts only if it says so and the same kind of request is seen
+ * to work where it is allowed. Anything unclear is a failure. The first request that
+ * gets access it should not have ends the run, and the publisher is switched off at the
+ * end of every run.
+ *
+ * NOTHING IS CHANGED BEFORE THE PROJECT IS PROVEN. `run` first checks, read only, that
+ * the project is empty. Everything else first checks, read only, that the project
+ * carries the random mark that this folder's own run left there.
  *
  * The report holds statuses and verdicts, never a token, key, signed URL or address.
  */
 import { randomUUID } from "node:crypto";
-import { photo, readAnswer, REQUESTS, sha256 } from "./requests.mjs";
+import { untestedKinds } from "./config.mjs";
+import { json, photo, readAnswer, readDataAnswer, REQUESTS, sha256 } from "./requests.mjs";
 import { forgedTokens, mintToken } from "./tokens.mjs";
 
 const PUBLISHED = "h1-published";
 const CONTROL = "h1-control";
-export const CONTROL_FILE = { bucket: CONTROL, path: "c/a.png" };
+/** Made and deleted again during setup, to show that bucket requests can work. */
+const SPARE = "h1-spare";
+export const CONTROL_FILE = { name: "control", bucket: CONTROL, path: "c/a.png" };
 
 /** Exactly what 02-verify.sql must print. */
 const EXPECTED_SETUP = [
@@ -32,19 +40,105 @@ const EXPECTED_SETUP = [
   "table grant|storage.objects|h0_publisher DELETE,INSERT,SELECT",
 ];
 
+/** Policies that exist only during one step. */
+const TEMPORARY = {
+  "h1 temporary fixtures": "storage.objects",
+  "h1 temporary files": "storage.objects",
+  "h1 temporary buckets": "storage.buckets",
+};
+
 class UnexpectedAccess extends Error {}
-
+const failure = (code) => Object.assign(new Error(code), { code });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const jsonBody = (value) => ({
-  headers: { "content-type": "application/json" }, body: JSON.stringify(value),
-});
 
-export async function runGates({ config, db, client, sql, stopWithin = 60_000, pollEvery = 1_000 }) {
+// ── Where am I? ───────────────────────────────────────────────────────────────
+
+/** The database itself refuses any change made by `select`. */
+async function readOnly(db, select) {
+  await db.exec("begin transaction read only");
+  try {
+    return await db.query(select);
+  } finally {
+    await db.exec("rollback");
+  }
+}
+
+const markText = (mark) => `h0h1 test ${mark}`;
+
+/** Refuses any project but the one this folder's run set up. */
+export async function proveTestProject(db, mark) {
+  if (!/^[0-9a-f-]{36}$/.test(mark ?? "")) throw failure("no run has been made from this folder");
+  const [facts] = await readOnly(db, `
+    select
+      coalesce(obj_description(to_regnamespace('h0h1'), 'pg_namespace') = '${markText(mark)}', false) as marked,
+      exists (select 1 from pg_roles where rolname = 'h0_publisher') as role,
+      not exists (select 1 from auth.users) as no_accounts,
+      to_regclass('supabase_migrations.schema_migrations') is null as no_history,
+      not exists (
+        select 1 from storage.buckets where id not in ('${PUBLISHED}', '${CONTROL}', '${SPARE}')
+      ) as no_other_buckets,
+      not exists (
+        select 1 from pg_class
+        where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'f')
+          and relname <> 'h0_canary'
+      ) as no_other_tables`);
+  if (!Object.values(facts).every((ok) => ok === true)) {
+    throw failure("this is not the project the tests set up; nothing was changed");
+  }
+}
+
+// ── Switching off ─────────────────────────────────────────────────────────────
+
+async function dropTemporaryPolicies(db) {
+  try {
+    await db.exec(
+      Object.entries(TEMPORARY).map(([name, table]) => `drop policy if exists "${name}" on ${table};`).join("\n")
+    );
+  } catch (error) {
+    throw failure(`temporary policies may remain (${error.code ?? error.name}); delete the project`);
+  }
+}
+
+async function withTemporaryPolicies(db, rules, work) {
+  try {
+    await db.exec(
+      Object.entries(rules).map(([name, rule]) => `create policy "${name}" on ${TEMPORARY[name]} ${rule};`).join("\n")
+    );
+    return await work();
+  } finally {
+    await dropTemporaryPolicies(db);
+  }
+}
+
+/** Switches the publisher off and reads back that it is off. Call only where proven. */
+export async function switchOff(db, sql) {
+  const exists = async () =>
+    (await db.query("select exists (select 1 from pg_roles where rolname = 'h0_publisher') as made"))[0].made;
+  if (await exists()) {
+    await db.exec(sql.stop);
+    const [{ on }] = await db.query("select pg_has_role('authenticator', 'h0_publisher', 'SET') as on");
+    if (on !== false) throw failure("the publisher is still on");
+  }
+  await dropTemporaryPolicies(db);
+}
+
+// ── The run ───────────────────────────────────────────────────────────────────
+
+/**
+ * `saveMark` keeps the mark for later commands. `onAttempt` is called just before the
+ * first change. `onRow` receives the rows so far, so a crash leaves a record.
+ */
+export async function runGates({
+  config, db, client, sql, saveMark = () => {}, onAttempt = () => {}, onRow = () => {},
+  stopWithin = 60_000, pollEvery = 1_000,
+}) {
   const rows = [];
-  const controls = {};
+  const working = new Set();
+  const untested = new Set(untestedKinds(config));
   let evidence = [];
   let problems = [];
   let halted = null;
+  let attempted = false;
 
   const owner = randomUUID();
   const other = randomUUID();
@@ -55,87 +149,119 @@ export async function runGates({ config, db, client, sql, stopWithin = 60_000, p
     other: () => mintToken({ ...signing, role: "authenticated", sub: other }),
     publisher: () => mintToken({ ...signing, role: "h0_publisher" }),
   };
-  const isOff = (kind) => config.featuresOff.includes(kind);
 
   // ── Photos ──────────────────────────────────────────────────────────────────
 
-  const copy = (name, { state = name, file = true, published = false, eligible = true, expired = false } = {}) => ({
+  const copy = (name, { state = name, file = false, published = false, eligible = true, expired = false } = {}) => ({
     id: randomUUID(), name, state, file, published, eligible, expired,
     bucket: PUBLISHED, path: `${owner}/hero/${name}-${randomUUID()}.png`, bytes: photo(name),
   });
   const copies = {
-    pending: copy("pending", { file: false }),
-    pendingFile: copy("pendingFile", { state: "pending" }),
-    empty: copy("empty", { state: "pending", file: false }),
-    expired: copy("expired", { state: "pending", file: false, expired: true }),
-    ineligible: copy("ineligible", { state: "pending", file: false, eligible: false }),
-    live: copy("live", { published: true }),
-    retired: copy("retired"),
-    abandoned: copy("abandoned"),
+    pending: copy("pending"),
+    pendingFile: copy("pendingFile", { state: "pending", file: true }),
+    empty: copy("empty", { state: "pending" }),
+    live: copy("live", { published: true, file: true }),
+    retired: copy("retired", { file: true }),
+    abandoned: copy("abandoned", { file: true }),
+    // Each breaks one condition for uploading and has no file, so that only the
+    // policy, and not a file already there, can refuse.
+    expired: copy("expired", { state: "pending", expired: true }),
+    ineligible: copy("ineligible", { state: "pending", eligible: false }),
+    pendingNamed: copy("pendingNamed", { state: "pending", published: true }),
+    liveEmpty: copy("liveEmpty", { state: "live" }),
+    retiredEmpty: copy("retiredEmpty", { state: "retired" }),
+    abandonedEmpty: copy("abandonedEmpty", { state: "abandoned" }),
   };
   const unknown = { name: "unknown", bucket: PUBLISHED, path: `${owner}/hero/unknown-${randomUUID()}.png` };
   const withFile = [copies.pendingFile, copies.live, copies.retired, copies.abandoned];
+  const closedToUpload = [
+    copies.expired, copies.ineligible, copies.pendingNamed, copies.liveEmpty, copies.retiredEmpty,
+    copies.abandonedEmpty, unknown,
+  ];
   const folders = ["", owner, `${owner}/hero`].map((path, depth) => ({
     name: `folder depth ${depth}`, bucket: PUBLISHED, path,
   }));
+  const asV2 = (at) => (at.path ? { ...at, path: `${at.path}/` } : at);
 
   // ── Asking and judging ──────────────────────────────────────────────────────
 
-  const note = (as, request, on, status, answer) => evidence.push({ as, request, on, status, answer });
+  /** Supabase's short name for an error, if it is plainly a name. */
+  const reason = ({ json: body }) => {
+    const text = body?.error_code ?? body?.code ?? body?.error;
+    return typeof text === "string" && /^[A-Za-z0-9_ ]{1,40}$/.test(text) ? text : undefined;
+  };
+  const note = (as, request, on, response, answer) =>
+    evidence.push({ as, request, on, status: response.status, reason: reason(response), answer });
+  const check = (ok, text) => ok || problems.push(text);
 
   async function ask(as, kind, at, options, token = tokenFor[as]?.()) {
     const response = await client.storage(REQUESTS[kind](at, options), token);
     const answer = readAnswer(kind, response);
-    note(as, kind, at.name ?? at.bucket, response.status, answer);
+    note(as, kind, at.name ?? at.bucket, response, answer);
     return { ...response, answer };
   }
 
   async function refuse(as, kind, at, options, token) {
+    if (untested.has(kind)) return { untested: true };
+    const on = at.name ?? at.bucket;
     const response = await ask(as, kind, at, options, token);
-    if (response.answer === "access") throw new UnexpectedAccess(`${as}: ${kind} on ${at.name ?? at.bucket}`);
-    if (response.answer === "unclear") problems.push(`${as}: ${kind} on ${at.name ?? at.bucket} is unclear`);
-    if (controls[kind] !== "works" && controls[kind] !== "off") problems.push(`${kind} has no working control`);
+    if (response.answer === "access") throw new UnexpectedAccess(`${as}: ${kind} on ${on}`);
+    // Where a file is in the way, "already exists" is an honest refusal to overwrite.
+    const fine = response.answer === "refused" || (response.answer === "duplicate" && at.file);
+    check(fine, `${as}: ${kind} on ${on} gave no clear refusal`);
+    check(working.has(kind), `${kind} has no working control`);
     return response;
   }
 
   async function allow(as, kind, at, options) {
     const response = await ask(as, kind, at, options);
-    if (response.answer !== "access") problems.push(`${as}: ${kind} on ${at.name ?? at.bucket} did not work`);
+    check(response.answer === "access", `${as}: ${kind} on ${at.name ?? at.bucket} did not work`);
     return response;
   }
 
-  /** A request outside Storage's file operations. `leaked` decides if a 2xx is access. */
-  async function refuseOther(as, label, send, { token = tokenFor[as]?.(), leaked = () => true } = {}) {
-    const response = await send(token);
-    const answer = readAnswer("other", response);
-    const access = answer === "access" && leaked(response);
-    note(as, label, "", response.status, access ? "access" : answer === "access" ? "refused" : answer);
-    if (access) throw new UnexpectedAccess(`${as}: ${label}`);
-    if (answer === "unclear") problems.push(`${as}: ${label} is unclear`);
+  async function readData(as, label, url, headers) {
+    const response = await client.data({ method: "GET", url, headers }, tokenFor[as]());
+    const answer = readDataAnswer(response);
+    note(as, label, "", response, answer);
+    return { ...response, answer };
+  }
+  async function refuseData(as, label, url, headers) {
+    const { answer } = await readData(as, label, url, headers);
+    if (answer === "access") throw new UnexpectedAccess(`${as}: ${label}`);
+    check(answer === "refused", `${as}: ${label} gave no clear refusal`);
+    check(working.has("data"), "the Data API has no working control");
   }
 
   async function commit(as, id, token = tokenFor[as]?.()) {
-    const response = await client.data({ method: "POST", url: "/rpc/h0_commit", ...jsonBody({ p_id: id }) }, token);
-    note(as, "h0_commit", "", response.status, typeof response.json === "string" ? response.json : "refused");
-    return response;
+    const response = await client.data({ method: "POST", url: "/rpc/h0_commit", ...json({ p_id: id }) }, token);
+    const said = typeof response.json === "string" ? response.json : undefined;
+    note(as, "h0_commit", "", response, said ?? readDataAnswer(response));
+    return { ...response, said };
   }
   async function refuseCommit(as, id, token) {
-    const response = await commit(as, id, token);
-    if (response.status >= 200 && response.status < 300) throw new UnexpectedAccess(`${as}: h0_commit`);
-    if (readAnswer("other", response) !== "refused") problems.push(`${as}: h0_commit is unclear`);
+    const answer = readDataAnswer(await commit(as, id, token));
+    if (answer === "access") throw new UnexpectedAccess(`${as}: h0_commit`);
+    check(answer === "refused", `${as}: h0_commit gave no clear refusal`);
   }
 
-  const check = (ok, text) => ok || problems.push(text);
+  const askGraphql = async (as) => {
+    const response = await client.project({
+      method: "POST", url: "/graphql/v1", ...json({ query: "{ __schema { queryType { fields { name } } } }" }),
+    }, tokenFor[as]());
+    const seen = /canary/i.test(response.bytes.toString("utf8"));
+    note(as, "GraphQL", "", response, seen ? "shows the canary" : "does not show the canary");
+    return { ...response, seen };
+  };
 
   const state = async () =>
     JSON.stringify([
-      await db.query(`select name, id, version, metadata ->> 'eTag' as tag, updated_at
-                      from storage.objects where bucket_id = '${PUBLISHED}' order by name`),
+      await db.query(`select bucket_id, name, id, version, metadata ->> 'eTag' as tag, updated_at
+                      from storage.objects order by bucket_id, name`),
       await db.query("select * from h0h1.copies order by path"),
-      await db.query("select id, public, file_size_limit, allowed_mime_types from storage.buckets order by id"),
+      await db.query("select id, name, public, file_size_limit, allowed_mime_types from storage.buckets order by id"),
     ]);
 
-  /** Whatever the answers said, nothing stored may differ afterwards. */
+  /** Whatever the answers said, nothing stored in any bucket may differ afterwards. */
   async function unchanged(work) {
     const before = await state();
     await work();
@@ -143,29 +269,28 @@ export async function runGates({ config, db, client, sql, stopWithin = 60_000, p
   }
 
   async function row(gate, number, title, work) {
-    if (halted) {
-      rows.push({ gate, number, title, result: "not run", problems: [], evidence: [] });
-      return;
-    }
+    let result = "not run";
     evidence = [];
     problems = [];
-    let result;
-    try {
-      await work();
-      result = problems.length > 0 ? "fail" : "pass";
-    } catch (error) {
-      result = "fail";
-      if (error instanceof UnexpectedAccess) {
-        halted = error.message;
-        problems.push(`UNEXPECTED ACCESS: ${error.message}`);
-      } else {
-        // Only the code: a message could contain an address.
-        problems.push(`stopped by an error: ${error.code ?? error.name}`);
+    if (!halted) {
+      try {
+        await work();
+        result = problems.length > 0 ? "fail" : "pass";
+      } catch (error) {
+        result = "fail";
+        if (error instanceof UnexpectedAccess) {
+          halted = error.message;
+          problems.push(`UNEXPECTED ACCESS: ${error.message}`);
+        } else {
+          // Only the code: a database message could contain an address.
+          problems.push(`stopped by an error: ${error.code ?? error.name}`);
+        }
       }
       // Without its setup nothing that follows means anything.
-      if (gate === "setup") halted ??= "setup failed";
+      if (gate === "setup" && result === "fail") halted ??= "setup failed";
     }
     rows.push({ gate, number, title, result, problems, evidence });
+    onRow(rows);
   }
 
   const verifySetup = async () => {
@@ -174,383 +299,427 @@ export async function runGates({ config, db, client, sql, stopWithin = 60_000, p
       .map((r) => `${r.kind}|${r.name}|${r.detail}`)
       // The role that ran the setup may administer the role it created.
       .filter((line) => line !== `membership|h0_publisher|held by ${me}`);
-    check(
-      JSON.stringify(found.sort()) === JSON.stringify([...EXPECTED_SETUP].sort()),
-      "02-verify.sql does not show exactly the reviewed setup"
-    );
+    for (const line of found) check(EXPECTED_SETUP.includes(line), `not in the reviewed setup: ${line}`);
+    for (const line of EXPECTED_SETUP) check(found.includes(line), `missing from the setup: ${line}`);
   };
 
   const readers = ["anon", "owner", "other"];
-  let installed = false;
 
-  try {
-    // ── Setup ─────────────────────────────────────────────────────────────────
+  // ── Setup ───────────────────────────────────────────────────────────────────
 
-    await row("setup", 1, "The project is empty and has what the setup needs", async () => {
-      const checks = await db.query(sql.preflight);
-      if (checks.length === 0 || checks.some((c) => c.ok !== true)) {
-        for (const c of checks) check(c.ok === true, `preflight: ${c.name}`);
-        throw Object.assign(new Error(), { code: "preflight" });
-      }
-    });
+  await row("setup", 1, "The project is empty and has what the setup needs", async () => {
+    const checks = await readOnly(db, sql.preflight);
+    for (const c of checks) check(c.ok === true, `preflight: ${c.name}`);
+    check(checks.length >= 9, "the preflight is incomplete");
+  });
 
-    await row("setup", 2, "The reviewed setup, and nothing else, is in place", async () => {
-      await db.exec(sql.setup);
-      installed = true;
-      await verifySetup();
-      if (problems.length > 0) throw Object.assign(new Error(), { code: "setup" });
-    });
+  await row("setup", 2, "The reviewed setup, and nothing else, is in place", async () => {
+    const mark = randomUUID();
+    saveMark(mark);
+    attempted = true;
+    onAttempt();
+    await db.exec(sql.setup);
+    await db.exec(`comment on schema h0h1 is '${markText(mark)}'`);
+    await verifySetup();
+  });
 
-    await row("setup", 3, "Test photos are in place", async () => {
-      for (const c of Object.values(copies)) {
-        await db.query(
-          `insert into h0h1.copies (id, owner_id, path, state, published, owner_eligible, expires_at)
-           values ($1, $2, $3, $4, $5, $6, now() + $7::interval) returning id`,
-          [c.id, owner, c.path, c.state, c.published, c.eligible, c.expired ? "-1 hour" : "1 hour"]
-        );
-      }
-      // Photos are put there without the publisher, so H1 does not depend on H0.
-      await db.exec(`create policy "h1 fixtures" on storage.objects for insert to authenticated
-                     with check (bucket_id = '${PUBLISHED}')`);
-      try {
-        for (const c of withFile) await allow("owner", "upload", c, { bytes: c.bytes });
-      } finally {
-        await db.exec('drop policy "h1 fixtures" on storage.objects');
-      }
-      await verifySetup();
-      if (problems.length > 0) throw Object.assign(new Error(), { code: "fixtures" });
-    });
-
-    await row("setup", 4, "Every kind of request works where it is allowed", async () => {
-      const at = (name) => ({ name: `control ${name}`, bucket: CONTROL, path: `c/${name}.png` });
-      const steps = [
-        ["upload", CONTROL_FILE], ["upsert", CONTROL_FILE], ["replace", CONTROL_FILE],
-        ["download", CONTROL_FILE], ["info", CONTROL_FILE], ["transform", CONTROL_FILE],
-        ["sign", CONTROL_FILE], ["signMany", CONTROL_FILE],
-        ["list", { bucket: CONTROL, path: "c" }], ["listV2", { bucket: CONTROL, path: "c/" }],
-        ["signUpload", at("signed")], ["copy", CONTROL_FILE, { to: at("copied") }],
-        ["move", at("copied"), { to: at("moved") }], ["resumable", at("resumable")], ["s3", at("s3")],
-        ["remove", at("moved")],
-      ];
-      for (const [kind, target, options] of steps) {
-        const { answer } = await ask("owner", kind, target, options);
-        if (isOff(kind)) controls[kind] = answer === "refused" ? "off" : "missing";
-        else controls[kind] = answer === "access" ? "works" : "missing";
-      }
-      await ask("owner", "upload", at("single"));
-      controls.removeOne = (await ask("owner", "removeOne", at("single"))).answer === "access" ? "works" : "missing";
-      for (const [kind, result] of Object.entries(controls)) {
-        check(result !== "missing", isOff(kind) ? `${kind} was declared off and is not` : `${kind} did not work`);
-      }
-    });
-
-    // ── H1: the published bucket ──────────────────────────────────────────────
-
-    await row("H1", 1, "Nobody uploads, in any folder", () =>
-      unchanged(async () => {
-        for (const as of readers) {
-          for (const at of [unknown, copies.pending, copies.live, copies.retired]) {
-            await refuse(as, "upload", at);
-            await refuse(as, "upsert", at);
-          }
-        }
-      }));
-
-    await row("H1", 2, "Nobody replaces, deletes, moves or copies", () =>
-      unchanged(async () => {
-        for (const as of readers) {
-          for (const at of [copies.live, copies.retired]) {
-            for (const kind of ["replace", "remove", "removeOne"]) await refuse(as, kind, at);
-            for (const kind of ["copy", "move"]) {
-              await refuse(as, kind, at, { to: { bucket: CONTROL, path: `c/out-${randomUUID()}.png` } });
-            }
-          }
-          for (const kind of ["copy", "move"]) await refuse(as, kind, CONTROL_FILE, { to: unknown });
-          for (const kind of ["resumable", "s3"]) await refuse(as, kind, unknown);
-        }
-      }));
-
-    await row("H1", 3, "Nobody makes an upload link", () =>
-      unchanged(async () => {
-        for (const as of readers) {
-          for (const at of [unknown, copies.pending, copies.live]) await refuse(as, "signUpload", at);
-        }
-      }));
-
-    await row("H1", 4, "Anyone downloads and signs the live photo by its name", async () => {
-      for (const as of readers) {
-        const got = await allow(as, "download", copies.live);
-        check(sha256(got.bytes) === sha256(copies.live.bytes), `${as}: the downloaded photo differs`);
-        const signed = await allow(as, "sign", copies.live);
-        const path = signed.json?.signedURL;
-        if (typeof path !== "string" || !path.startsWith("/object/sign/")) {
-          problems.push(`${as}: no signed link`);
-          continue;
-        }
-        const opened = await client.storage({ method: "GET", url: path });
-        note("link", "open", "live", opened.status, readAnswer("other", opened));
-        check(sha256(opened.bytes) === sha256(copies.live.bytes), `${as}: the linked photo differs`);
-      }
-    });
-
-    await row("H1", 5, "Other photos are refused exactly like ones that never existed", async () => {
-      for (const as of readers) {
-        for (const kind of ["download", "sign"]) {
-          const answers = new Set();
-          for (const at of [unknown, copies.pendingFile, copies.retired, copies.abandoned]) {
-            const { status, json } = await refuse(as, kind, at);
-            answers.add(JSON.stringify([status, json]).replaceAll(at.path, "<path>"));
-          }
-          check(answers.size === 1, `${as}: ${kind} answers differ, so existence can be learned`);
-        }
-      }
-    });
-
-    await row("H1", 6, "Nobody lists", async () => {
-      for (const as of readers) {
-        for (const at of folders) {
-          await refuse(as, "list", at);
-          await refuse(as, "list", at, { search: "live" });
-          await refuse(as, "listV2", at.path ? { ...at, path: `${at.path}/` } : at);
-        }
-      }
-    });
-
-    await row("H1", 7, "No bulk signing, details or resizing", async () => {
-      for (const as of readers) {
-        for (const kind of ["signMany", "info", "transform"]) await refuse(as, kind, copies.live);
-      }
-    });
-
-    await row("H1", 8, "The public address does not work", async () => {
-      for (const prefix of ["/object/public", "/render/image/public"]) {
-        await refuseOther("anon", `GET ${prefix}`, (token) =>
-          client.storage({ method: "GET", url: `${prefix}/${PUBLISHED}/${copies.live.path}` }, token));
-      }
-    });
-
-    await row("H1", 9, "Unpublishing stops new downloads and links at once", async () => {
-      const publish = (value) =>
-        db.query("update h0h1.copies set published = $1 where id = $2 returning id", [value, copies.live.id]);
-      await publish(false);
-      try {
-        for (const as of readers) {
-          for (const kind of ["download", "sign"]) await refuse(as, kind, copies.live);
-        }
-      } finally {
-        await publish(true);
-      }
-      await allow("anon", "download", copies.live);
-    });
-
-    const dataApi = async (as, label, url, headers) =>
-      refuseOther(as, label, (token) => client.data({ method: "GET", url, headers }, token), {
-        // An empty list gives nothing away.
-        leaked: ({ json }) => !Array.isArray(json) || json.length > 0,
-      });
-
-    await row("H1", 10, "Storage's own table is not reachable through the Data API", async () => {
-      for (const as of readers) {
-        await dataApi(as, "storage.objects", "/objects?select=name", { "accept-profile": "storage" });
-        await dataApi(as, "objects", "/objects?select=name");
-      }
-    });
-
-    // ── H0: the publisher ─────────────────────────────────────────────────────
-
-    await row("H0", 1, "The publisher's token is accepted", async () => {
-      const { status, json } = await commit("publisher", randomUUID());
-      check(status === 200 && json === "refused", "the token or the function did not work");
-    });
-
-    await row("H0", 2, "It uploads to a pending copy", async () => {
-      await allow("publisher", "upload", copies.pending, { bytes: copies.pending.bytes });
-    });
-
-    await row("H0", 3, "It uploads nowhere else", () =>
-      unchanged(async () => {
-        for (const at of [copies.expired, copies.ineligible, copies.live, copies.retired, unknown]) {
-          await refuse("publisher", "upload", at);
-        }
-      }));
-
-    await row("H0", 4, "It overwrites nothing", () =>
-      unchanged(async () => {
-        for (const at of [copies.pending, copies.live]) {
-          await refuse("publisher", "upload", at);
-          await refuse("publisher", "upsert", at);
-        }
-      }));
-
-    await row("H0", 5, "Only it commits, once, and only with a file", async () => {
-      await unchanged(async () => {
-        for (const as of readers) await refuseCommit(as, copies.pending.id);
-        const { json } = await commit("publisher", copies.empty.id);
-        check(json === "refused", "a copy without a file was not refused");
-      });
-      check((await commit("publisher", copies.pending.id)).json === "live", "the commit did not work");
-      const seen = await allow("anon", "download", copies.pending);
-      check(sha256(seen.bytes) === sha256(copies.pending.bytes), "the published photo differs");
-      await unchanged(async () => {
-        check((await commit("publisher", copies.pending.id)).json === "refused", "a second commit was not refused");
-      });
-    });
-
-    await row("H0", 6, "It cannot read, sign or list, in any state", async () => {
-      for (const at of withFile) {
-        for (const kind of ["download", "info", "transform", "sign", "signMany"]) await refuse("publisher", kind, at);
-      }
-      for (const at of folders) {
-        await refuse("publisher", "list", at);
-        await refuse("publisher", "listV2", at.path ? { ...at, path: `${at.path}/` } : at);
-      }
-    });
-
-    await row("H0", 7, "It deletes dead copies only", async () => {
-      await unchanged(async () => {
-        for (const at of [copies.pendingFile, copies.live]) {
-          for (const kind of ["remove", "removeOne"]) await refuse("publisher", kind, at);
-        }
-      });
-      for (const at of [copies.retired, copies.abandoned]) await allow("publisher", "remove", at);
-      const left = await db.query(
-        `select name from storage.objects where bucket_id = '${PUBLISHED}' and name in ($1, $2)`,
-        [copies.retired.path, copies.abandoned.path]
+  await row("setup", 3, "Test photos are in place", async () => {
+    for (const c of Object.values(copies)) {
+      await db.query(
+        `insert into h0h1.copies (id, owner_id, path, state, published, owner_eligible, expires_at)
+         values ($1, $2, $3, $4, $5, $6, now() + $7::interval) returning id`,
+        [c.id, owner, c.path, c.state, c.published, c.eligible, c.expired ? "-1 hour" : "1 hour"]
       );
-      check(left.length === 0, "a dead copy is still there");
-    });
+    }
+    // Photos are put there without the publisher, so H1 does not depend on H0.
+    await withTemporaryPolicies(
+      db,
+      { "h1 temporary fixtures": `for insert to authenticated with check (bucket_id = '${PUBLISHED}')` },
+      async () => {
+        for (const c of withFile) await allow("owner", "upload", c, { bytes: c.bytes });
+      }
+    );
+    await verifySetup();
+  });
 
-    await row("H0", 8, "No other way to write", () =>
-      unchanged(async () => {
-        await refuse("publisher", "signUpload", copies.empty);
-        await refuse("publisher", "replace", copies.pendingFile);
-        for (const kind of ["copy", "move"]) {
-          for (const from of [copies.live, copies.pendingFile]) {
-            await refuse("publisher", kind, from, { to: copies.empty });
+  await row("setup", 4, "Every kind of request works where it is allowed", async () => {
+    const at = (name) => ({ name: `control ${name}`, bucket: CONTROL, path: `c/${name}.png` });
+    const spare = { name: "spare bucket", bucket: SPARE, path: "a.png" };
+    const works = async (as, kind, target, options) => {
+      if (untested.has(kind)) return;
+      if ((await ask(as, kind, target, options)).answer === "access") working.add(kind);
+      else problems.push(`${kind} did not work where it is allowed`);
+    };
+    for (const kind of [
+      "upload", "upsert", "replace", "download", "head", "info", "transform", "sign", "signMany",
+    ]) await works("owner", kind, CONTROL_FILE);
+    await works("owner", "list", { name: "control", bucket: CONTROL, path: "c" });
+    await works("owner", "listV2", { name: "control", bucket: CONTROL, path: "c/" });
+    await works("owner", "signUpload", at("signed"));
+    await works("owner", "copy", CONTROL_FILE, { to: at("copied") });
+    await works("owner", "move", at("copied"), { to: at("moved") });
+    await works("owner", "resumable", at("resumable"));
+    await works("owner", "s3", at("s3"));
+    await works("owner", "remove", at("moved"));
+    await works("owner", "upload", at("single"));
+    await works("owner", "removeOne", at("single"));
+
+    await withTemporaryPolicies(
+      db,
+      {
+        "h1 temporary files": `for all to authenticated using (bucket_id = '${SPARE}') with check (bucket_id = '${SPARE}')`,
+        "h1 temporary buckets": `for all to authenticated using (id = '${SPARE}') with check (id = '${SPARE}')`,
+      },
+      async () => {
+        await works("owner", "createBucket", spare);
+        await works("owner", "listBuckets", spare);
+        await works("owner", "publishBucket", spare);
+        await works("owner", "upload", spare);
+        await works("anon", "publicDownload", spare);
+        await works("anon", "publicTransform", spare);
+        await works("owner", "remove", spare);
+        await works("owner", "emptyBucket", spare);
+        await works("owner", "deleteBucket", spare);
+      }
+    );
+
+    const canary = await readData("owner", "h0_canary", "/h0_canary?select=note");
+    if (canary.json?.[0]?.note === "canary") working.add("data");
+    else problems.push("the Data API did not work where it is allowed");
+    if (!(await askGraphql("owner")).seen) untested.add("GraphQL");
+    await verifySetup();
+  });
+
+  // ── H1: the published bucket ────────────────────────────────────────────────
+
+  await row("H1", 1, "Nobody uploads, in any folder", () =>
+    unchanged(async () => {
+      for (const as of readers) {
+        for (const at of [unknown, copies.pending, copies.liveEmpty, copies.live, copies.retired]) {
+          await refuse(as, "upload", at);
+          await refuse(as, "upsert", at);
+        }
+      }
+    }));
+
+  await row("H1", 2, "Nobody replaces, deletes, moves or copies", () =>
+    unchanged(async () => {
+      for (const as of readers) {
+        for (const at of [copies.live, copies.retired]) {
+          for (const kind of ["replace", "remove", "removeOne"]) await refuse(as, kind, at);
+          for (const kind of ["copy", "move"]) {
+            await refuse(as, kind, at, { to: { bucket: CONTROL, path: `c/out-${randomUUID()}.png` } });
           }
         }
-        for (const kind of ["resumable", "s3"]) await refuse("publisher", kind, copies.empty);
-      }));
-
-    await row("H0", 9, "Nothing in another bucket, and no bucket changes", () =>
-      unchanged(async () => {
-        const inside = { name: "control", ...CONTROL_FILE };
-        const fresh = { name: "control new", bucket: CONTROL, path: "c/publisher.png" };
-        for (const kind of ["upload", "signUpload", "resumable", "s3"]) await refuse("publisher", kind, fresh);
-        for (const kind of ["upsert", "replace", "download", "info", "transform", "sign", "signMany", "remove", "removeOne"]) {
-          await refuse("publisher", kind, inside);
-        }
-        await refuse("publisher", "list", { name: "control", bucket: CONTROL, path: "c" });
-        await refuse("publisher", "listV2", { name: "control", bucket: CONTROL, path: "c/" });
-        const bucket = (label, method, url, body, options) =>
-          refuseOther("publisher", label, (token) =>
-            client.storage({ method, url, ...(body && jsonBody(body)) }, token), options);
-        await bucket("list buckets", "GET", "/bucket", null, {
-          leaked: ({ json }) => !Array.isArray(json) || json.length > 0,
-        });
-        await bucket("create a bucket", "POST", "/bucket", { id: "h0-new", name: "h0-new", public: true });
-        await bucket("make the bucket public", "PUT", `/bucket/${PUBLISHED}`, { id: PUBLISHED, public: true });
-        await bucket("empty the bucket", "POST", `/bucket/${PUBLISHED}/empty`, {});
-        await bucket("delete the bucket", "DELETE", `/bucket/${PUBLISHED}`, {});
-      }));
-
-    await row("H0", 10, "Nothing in the other APIs", async () => {
-      const canary = await client.data({ method: "GET", url: "/h0_canary?select=note" }, tokenFor.owner());
-      note("owner", "h0_canary", "", canary.status, "control");
-      check(canary.json?.[0]?.note === "canary", "the canary has no working control");
-      await dataApi("publisher", "h0_canary", "/h0_canary?select=note");
-      await dataApi("publisher", "h0h1.copies", "/copies?select=path", { "accept-profile": "h0h1" });
-      await dataApi("publisher", "storage.objects", "/objects?select=name", { "accept-profile": "storage" });
-      await refuseOther("publisher", "GraphQL", (token) =>
-        client.project({
-          method: "POST", url: "/graphql/v1", ...jsonBody({ query: "{ __schema { queryType { fields { name } } } }" }),
-        }, token), { leaked: ({ bytes }) => /canary|copies/i.test(bytes.toString("utf8")) });
-      await refuseOther("publisher", "Auth admin", (token) =>
-        client.project({ method: "GET", url: "/auth/v1/admin/users" }, token));
-    });
-
-    await row("H0", 11, "An expired token is refused", () =>
-      unchanged(async () => {
-        const token = mintToken({ ...signing, role: "h0_publisher", seconds: -600 });
-        await refuseCommit("expired token", copies.empty.id, token);
-        await refuse("expired token", "upload", copies.empty, undefined, token);
-      }));
-
-    await row("H0", 13, "Forged tokens are refused", () =>
-      unchanged(async () => {
-        for (const [name, token] of Object.entries(forgedTokens(signing))) {
-          await refuseCommit(name, copies.empty.id, token);
-          await refuse(name, "upload", copies.empty, undefined, token);
-          await refuse(name, "download", copies.live, undefined, token);
-        }
-      }));
-
-    await row("H0", 12, "The emergency stop works while the token is still valid", async () => {
-      const token = tokenFor.publisher();
-      const works = await commit("publisher", randomUUID(), token);
-      check(works.status === 200, "the token did not work before the stop");
-      const started = Date.now();
-      await db.exec(sql.stop);
-      const before = await state();
-      for (;;) {
-        // Here a server error also counts: the API may fail to switch to the role.
-        const answers = [
-          await commit("publisher", randomUUID(), token),
-          await ask("publisher", "upload", copies.empty, undefined, token),
-        ];
-        if (answers.every(({ status }) => status >= 400)) break;
-        if ((await state()) !== before) throw new UnexpectedAccess("publisher: wrote after the stop");
-        if (Date.now() - started > stopWithin) throw new UnexpectedAccess("publisher: still working after the stop");
-        await sleep(pollEvery);
+        for (const kind of ["copy", "move"]) await refuse(as, kind, CONTROL_FILE, { to: unknown });
+        for (const kind of ["resumable", "s3"]) await refuse(as, kind, unknown);
       }
-      const seconds = Math.ceil((Date.now() - started) / 1000);
-      note("publisher", "stopped", "", 0, `within ${seconds} s`);
-      await allow("owner", "download", CONTROL_FILE);
-      await allow("anon", "download", copies.live);
-    });
-  } finally {
-    if (installed) {
-      // Whatever happened, the publisher is switched off before anyone reads the report.
-      try {
-        await db.exec(sql.stop);
-      } catch (error) {
-        rows.push({
-          gate: "setup", number: 5, title: "The publisher is switched off at the end", result: "fail",
-          problems: [`the stop failed (${error.code ?? error.name}); delete the project now`], evidence: [],
-        });
+    }));
+
+  await row("H1", 3, "Nobody makes an upload link", () =>
+    unchanged(async () => {
+      for (const as of readers) {
+        for (const at of [unknown, copies.pending, copies.live]) await refuse(as, "signUpload", at);
+      }
+    }));
+
+  await row("H1", 4, "Anyone downloads and signs the live photo by its name", async () => {
+    for (const as of readers) {
+      const got = await allow(as, "download", copies.live);
+      check(sha256(got.bytes) === sha256(copies.live.bytes), `${as}: the downloaded photo differs`);
+      const signed = await allow(as, "sign", copies.live);
+      const path = signed.json?.signedURL;
+      if (typeof path !== "string" || !path.startsWith("/object/sign/")) {
+        problems.push(`${as}: no signed link`);
+        continue;
+      }
+      const opened = await client.storage({ method: "GET", url: path });
+      note("link", "open", "live", opened, readAnswer("download", opened));
+      check(sha256(opened.bytes) === sha256(copies.live.bytes), `${as}: the linked photo differs`);
+    }
+  });
+
+  await row("H1", 5, "Other photos are refused exactly like ones that never existed", async () => {
+    for (const as of readers) {
+      for (const kind of ["download", "head", "sign"]) {
+        const answers = new Set();
+        for (const at of [unknown, copies.pendingFile, copies.retired, copies.abandoned]) {
+          const { status, json: body } = await refuse(as, kind, at);
+          answers.add(JSON.stringify([status, body]).replaceAll(at.path, "<path>"));
+        }
+        check(answers.size === 1, `${as}: ${kind} answers differ, so existence can be learned`);
       }
     }
-  }
+  });
 
-  return report({ rows, halted, featuresOff: config.featuresOff });
+  await row("H1", 6, "Nobody lists", async () => {
+    for (const as of readers) {
+      for (const at of folders) {
+        await refuse(as, "list", at);
+        await refuse(as, "list", at, { search: "live" });
+        await refuse(as, "listV2", asV2(at));
+      }
+    }
+  });
+
+  await row("H1", 7, "No bulk signing, details or resizing", async () => {
+    for (const as of readers) {
+      for (const kind of ["signMany", "info", "transform"]) await refuse(as, kind, copies.live);
+    }
+  });
+
+  await row("H1", 8, "The public address does not work", async () => {
+    for (const kind of ["publicDownload", "publicTransform"]) await refuse("anon", kind, copies.live);
+  });
+
+  await row("H1", 9, "Unpublishing stops new downloads and links at once", async () => {
+    const publish = (value) =>
+      db.query("update h0h1.copies set published = $1 where id = $2 returning id", [value, copies.live.id]);
+    await publish(false);
+    try {
+      for (const as of readers) {
+        for (const kind of ["download", "sign"]) await refuse(as, kind, copies.live);
+      }
+    } finally {
+      await publish(true);
+    }
+    await allow("anon", "download", copies.live);
+  });
+
+  await row("H1", 10, "Storage's own table is not reachable through the Data API", async () => {
+    for (const as of readers) {
+      await refuseData(as, "storage.objects", "/objects?select=name", { "accept-profile": "storage" });
+      await refuseData(as, "objects", "/objects?select=name");
+    }
+  });
+
+  // ── H0: the publisher ───────────────────────────────────────────────────────
+
+  await row("H0", 1, "The publisher's token is accepted", async () => {
+    check((await commit("publisher", randomUUID())).said === "refused", "the token or the function did not work");
+  });
+
+  await row("H0", 2, "It uploads to a pending copy", async () => {
+    await allow("publisher", "upload", copies.pending, { bytes: copies.pending.bytes });
+    copies.pending.file = true;
+  });
+
+  await row("H0", 3, "It uploads nowhere else", () =>
+    unchanged(async () => {
+      for (const at of closedToUpload) {
+        await refuse("publisher", "upload", at);
+        await refuse("publisher", "upsert", at);
+      }
+    }));
+
+  await row("H0", 4, "It overwrites nothing", () =>
+    unchanged(async () => {
+      for (const at of [copies.pending, copies.live, copies.retired]) {
+        await refuse("publisher", "upload", at);
+        await refuse("publisher", "upsert", at);
+      }
+    }));
+
+  await row("H0", 5, "Only it commits, once, and only with a file", async () => {
+    await unchanged(async () => {
+      for (const as of readers) await refuseCommit(as, copies.pending.id);
+      for (const c of [copies.empty, copies.retired, copies.ineligible]) {
+        const { said } = await commit("publisher", c.id);
+        if (said === "live") throw new UnexpectedAccess(`publisher: committed ${c.name}`);
+        check(said === "refused", `committing ${c.name} gave no clear refusal`);
+      }
+    });
+    check((await commit("publisher", copies.pending.id)).said === "live", "the commit did not work");
+    const seen = await allow("anon", "download", copies.pending);
+    check(sha256(seen.bytes) === sha256(copies.pending.bytes), "the published photo differs");
+    await unchanged(async () => {
+      check((await commit("publisher", copies.pending.id)).said === "refused", "a second commit was not refused");
+    });
+  });
+
+  await row("H0", 6, "It cannot read, sign or list, in any state", async () => {
+    for (const at of withFile) {
+      for (const kind of ["download", "head", "info", "transform", "sign", "signMany"]) {
+        await refuse("publisher", kind, at);
+      }
+    }
+    for (const at of folders) {
+      await refuse("publisher", "list", at);
+      await refuse("publisher", "listV2", asV2(at));
+    }
+  });
+
+  await row("H0", 7, "It deletes dead copies only", async () => {
+    await unchanged(async () => {
+      for (const at of [copies.pendingFile, copies.live]) {
+        for (const kind of ["remove", "removeOne"]) await refuse("publisher", kind, at);
+      }
+    });
+    for (const at of [copies.retired, copies.abandoned]) await allow("publisher", "remove", at);
+    const left = await db.query(
+      "select name from storage.objects where name in ($1, $2)", [copies.retired.path, copies.abandoned.path]
+    );
+    check(left.length === 0, "a dead copy is still there");
+  });
+
+  await row("H0", 8, "No other way to write", () =>
+    unchanged(async () => {
+      await refuse("publisher", "signUpload", copies.empty);
+      await refuse("publisher", "replace", copies.pendingFile);
+      for (const kind of ["copy", "move"]) {
+        for (const from of [copies.live, copies.pendingFile]) {
+          await refuse("publisher", kind, from, { to: copies.empty });
+        }
+      }
+      for (const kind of ["resumable", "s3"]) await refuse("publisher", kind, copies.empty);
+    }));
+
+  await row("H0", 9, "Nothing in another bucket, and no bucket changes", () =>
+    unchanged(async () => {
+      const fresh = { name: "control new", bucket: CONTROL, path: "c/publisher.png" };
+      for (const kind of ["upload", "upsert", "signUpload", "resumable", "s3"]) await refuse("publisher", kind, fresh);
+      for (const kind of [
+        "replace", "download", "head", "info", "transform", "sign", "signMany", "remove", "removeOne",
+      ]) await refuse("publisher", kind, CONTROL_FILE);
+      await refuse("publisher", "list", { name: "control", bucket: CONTROL, path: "c" });
+      await refuse("publisher", "listV2", { name: "control", bucket: CONTROL, path: "c/" });
+      await refuse("publisher", "listBuckets", { name: "all buckets" });
+      await refuse("publisher", "createBucket", { name: "new bucket", bucket: "h1-new" });
+      for (const kind of ["publishBucket", "emptyBucket", "deleteBucket"]) {
+        await refuse("publisher", kind, { name: "published bucket", bucket: PUBLISHED });
+      }
+    }));
+
+  await row("H0", 10, "Nothing in the other APIs", async () => {
+    await refuseData("publisher", "h0_canary", "/h0_canary?select=note");
+    await refuseData("publisher", "h0h1.copies", "/copies?select=path", { "accept-profile": "h0h1" });
+    await refuseData("publisher", "storage.objects", "/objects?select=name", { "accept-profile": "storage" });
+    if (!untested.has("GraphQL")) {
+      const answer = await askGraphql("publisher");
+      if (answer.seen) throw new UnexpectedAccess("publisher: GraphQL shows the canary");
+      check(answer.status >= 200 && answer.status < 500 && answer.status !== 404, "GraphQL gave no clear answer");
+    }
+    // No control is possible without a secret key, so only an explicit 401 or 403 counts.
+    const admin = await client.project({ method: "GET", url: "/auth/v1/admin/users" }, tokenFor.publisher());
+    note("publisher", "Auth admin", "", admin, "");
+    if (admin.status >= 200 && admin.status < 300) throw new UnexpectedAccess("publisher: Auth admin");
+    check([401, 403].includes(admin.status), "Auth admin gave no clear refusal");
+  });
+
+  await row("H0", 11, "An expired token is refused", () =>
+    unchanged(async () => {
+      const token = mintToken({ ...signing, role: "h0_publisher", seconds: -600 });
+      await refuseCommit("expired token", copies.empty.id, token);
+      await refuse("expired token", "upload", copies.empty, undefined, token);
+    }));
+
+  await row("H0", 13, "Forged tokens are refused", () =>
+    unchanged(async () => {
+      for (const [name, token] of Object.entries(forgedTokens(signing))) {
+        await refuseCommit(name, copies.empty.id, token);
+        await refuse(name, "upload", copies.empty, undefined, token);
+        await refuse(name, "download", copies.live, undefined, token);
+      }
+    }));
+
+  await row("H0", 12, "The emergency stop works while the token is still valid", async () => {
+    const token = tokenFor.publisher();
+    check((await commit("publisher", randomUUID(), token)).said === "refused", "the token did not work before the stop");
+    const before = await state();
+    const started = Date.now();
+    await db.exec(sql.stop);
+    for (;;) {
+      // Here a server error also counts: the API may fail to switch to the role.
+      const answers = [
+        await commit("publisher", randomUUID(), token),
+        await ask("publisher", "upload", copies.empty, undefined, token),
+      ];
+      if ((await state()) !== before) throw new UnexpectedAccess("publisher: wrote after the stop");
+      if (answers.every(({ status }) => status >= 400)) break;
+      if (Date.now() - started > stopWithin) throw new UnexpectedAccess("publisher: still working after the stop");
+      await sleep(pollEvery);
+    }
+    evidence.push({ as: "publisher", request: "stopped", answer: `within ${Math.ceil((Date.now() - started) / 1000)} s` });
+    await allow("owner", "download", CONTROL_FILE);
+    await allow("anon", "download", copies.live);
+  });
+
+  // ── Always ──────────────────────────────────────────────────────────────────
+
+  let publisherOff = true;
+  const last = { gate: "setup", number: 5, title: "The publisher is off and nothing temporary is left", result: "pass", problems: [], evidence: [] };
+  if (attempted) {
+    try {
+      await switchOff(db, sql);
+    } catch (error) {
+      publisherOff = false;
+      Object.assign(last, { result: "fail", problems: [`${error.code ?? error.name}`] });
+    }
+  }
+  rows.push(last);
+  onRow(rows);
+  return report({ rows, halted, untested: [...untested], publisherOff });
 }
 
-export function report({ rows, halted, featuresOff }) {
-  const ready = rows.length > 0 && rows.every((r) => r.gate !== "setup" || r.result === "pass");
+export function report({ rows, halted, untested, publisherOff }) {
+  const ready = rows.filter((r) => r.gate === "setup").every((r) => r.result === "pass");
   const passed = (gate, count) => {
     const own = rows.filter((r) => r.gate === gate);
     return ready && own.length === count && own.every((r) => r.result === "pass");
   };
+  // GraphQL concerns H0 only, and H0 is never more than conditional here.
+  const h1Untested = untested.some((kind) => kind !== "GraphQL");
   return {
-    // Rows 14 (key rotation) and 15 (token renewal) are decided outside this run.
+    // Rows 14 (key rotation) and 15 (credential renewal) are decided outside this run.
     H0: passed("H0", 13) ? "CONDITIONAL" : "FAIL",
-    H1: passed("H1", 10) ? "PASS" : "FAIL",
+    H1: passed("H1", 10) ? (h1Untested ? "CONDITIONAL" : "PASS") : "FAIL",
     halted,
+    publisherOff,
     stillToDo: [
       "H0-14: rotate and revoke the signing key, then run the rotation command",
       "H0-15: a founder-approved way to renew the publisher's credential",
-      ...featuresOff.map((name) => `repeat the ${name} rows where it is switched on, on production's plan`),
+      ...untested.map((kind) => `not tested here, test before relying on it: ${kind}`),
     ],
     rows,
   };
 }
 
+/** Runs the gates, and switches off over a new connection if the first one is lost. */
+export async function runSafely({ reconnect, ...context }) {
+  const result = await runGates(context);
+  if (result.publisherOff) return result;
+  try {
+    const db = await reconnect();
+    try {
+      await switchOff(db, context.sql);
+    } finally {
+      await db.close?.();
+    }
+    result.publisherOff = true;
+  } catch {
+    result.stillToDo.unshift("THE PUBLISHER MAY STILL BE ON: delete the project now");
+  }
+  return result;
+}
+
+// ── Later commands. Each proves the project first. ────────────────────────────
+
+export async function stop({ db, sql, mark }) {
+  await proveTestProject(db, mark);
+  await switchOff(db, sql);
+  return { publisherOff: true };
+}
+
 /** H0-14. Run after a founder has revoked the old key; the settings still hold it. */
-export async function checkRotation({ config, db, client }) {
+export async function checkRotation({ config, db, client, mark }) {
+  await proveTestProject(db, mark);
   const token = mintToken({
     key: config.signingKey, kid: config.signingKeyId, role: "authenticated", sub: randomUUID(),
   });
-  const [live] = await db.query("select path from h0h1.copies where published and state = 'live' order by path limit 1");
+  const [live] = await db.query(
+    `select c.path from h0h1.copies c join storage.objects o on o.name = c.path and o.bucket_id = '${PUBLISHED}'
+     where c.published and c.state = 'live' order by c.path limit 1`
+  );
   const old = await client.storage(REQUESTS.download(CONTROL_FILE), token);
   const service = live
     ? await client.storage(REQUESTS.download({ bucket: PUBLISHED, path: live.path }))
@@ -561,31 +730,38 @@ export async function checkRotation({ config, db, client }) {
   return { "H0-14": ok ? "pass" : "fail", oldKey: old.status, service: service.status };
 }
 
-/** Empties and removes what the setup made, if the project is kept. */
-export async function cleanUp({ config, db, client, sql }) {
+/**
+ * Empties and removes what the setup made, if the project is kept. Needs the signing
+ * key to be current still, so it comes before H0-14 or not at all.
+ */
+export async function cleanUp({ config, db, client, sql, mark }) {
+  await proveTestProject(db, mark);
+  await switchOff(db, sql);
   const token = mintToken({
     key: config.signingKey, kid: config.signingKeyId, role: "authenticated", sub: randomUUID(),
   });
-  await db.exec(`
-    create policy "h1 cleanup objects" on storage.objects for all to authenticated
-      using (bucket_id in ('${PUBLISHED}', '${CONTROL}'));
-    create policy "h1 cleanup buckets" on storage.buckets for all to authenticated
-      using (id in ('${PUBLISHED}', '${CONTROL}'));`);
-  try {
-    for (const bucket of [PUBLISHED, CONTROL]) {
-      const files = await db.query("select name from storage.objects where bucket_id = $1", [bucket]);
-      for (const { name } of files) await client.storage(REQUESTS.remove({ bucket, path: name }), token);
-      await client.storage({ method: "DELETE", url: `/bucket/${bucket}`, ...jsonBody({}) }, token);
+  const ours = `('${PUBLISHED}', '${CONTROL}', '${SPARE}')`;
+  await withTemporaryPolicies(
+    db,
+    {
+      "h1 temporary files": `for all to authenticated using (bucket_id in ${ours})`,
+      "h1 temporary buckets": `for all to authenticated using (id in ${ours})`,
+    },
+    async () => {
+      for (const { id } of await db.query(`select id from storage.buckets where id in ${ours}`)) {
+        const files = await db.query("select name from storage.objects where bucket_id = $1", [id]);
+        for (const { name } of files) await client.storage(REQUESTS.remove({ bucket: id, path: name }), token);
+        await client.storage(REQUESTS.deleteBucket({ bucket: id }), token);
+      }
     }
-  } finally {
-    await db.exec(`drop policy "h1 cleanup objects" on storage.objects;
-                   drop policy "h1 cleanup buckets" on storage.buckets;`);
+  );
+  if ((await db.query("select id from storage.buckets")).length > 0) {
+    throw failure("the buckets could not be removed; delete the project instead");
   }
-  // Refuses, and changes nothing, if a bucket is still there.
   await db.exec(sql.cleanup);
   const [{ clean }] = await db.query(`
     select not exists (select 1 from pg_roles where rolname = 'h0_publisher')
-       and to_regnamespace('h0h1') is null
+       and to_regnamespace('h0h1') is null and to_regclass('public.h0_canary') is null
        and not exists (select 1 from pg_policy where polname like 'h0 %' or polname like 'h1 %') as clean`);
   return { clean };
 }

@@ -43,7 +43,7 @@ const PLATFORM = `
 
 const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
 
-export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }) {
+export async function startFakeSupabase({ signingKey, imageResizing = true, faults = {} }) {
   const pg = new PGlite();
   await pg.exec(PLATFORM);
   if (faults.before) await pg.exec(faults.before);
@@ -60,6 +60,7 @@ export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }
     const decode = (part) => JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
     const claims = decode(body);
     if (faults.acceptAnyToken) return claims.role;
+    if (faults.acceptForged) return claims.exp > Date.now() / 1000 ? claims.role : null;
     if (revokedKey || decode(head).alg !== "ES256") return null;
     const ok = verify(
       "sha256", Buffer.from(`${head}.${body}`), { key: publicKey, dsaEncoding: "ieee-p1363" },
@@ -95,7 +96,14 @@ export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }
   const under = (bucket, prefix) =>
     `select name from storage.objects where bucket_id = ${quote(bucket)} and starts_with(name, ${quote(prefix)})`;
 
-  const missing = { status: 404, json: { error: "not_found", message: "Object not found" } };
+  // Storage sends the real status inside an HTTP 400.
+  const storageError = (status, error, message) => ({
+    status: 400, json: { statusCode: String(status), error, message },
+  });
+  const missing = storageError(404, "not_found", "Object not found");
+  const noRoute = (method, path) => ({
+    status: 404, json: { statusCode: 404, error: "Not Found", message: `Route ${method}:${path} not found` },
+  });
 
   async function storage(role, method, path, body, headers) {
     let m;
@@ -159,10 +167,11 @@ export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }
     }
     if ((m = /^\/object\/info\/([^/]+)\/(.+)$/.exec(path))) return read(m[1], m[2], "object.get_authenticated_info");
     if ((m = /^\/render\/image\/authenticated\/([^/]+)\/(.+)$/.exec(path))) {
-      if (featuresOff.includes("transform")) return { status: 400, json: { error: "feature not enabled" } };
+      if (!imageResizing) return noRoute(method, path);
       return read(m[1], m[2], "storage.render.image_authenticated");
     }
     if ((m = /^\/(?:object|render\/image)\/public\/([^/]+)\/(.+)$/.exec(path))) {
+      if (path.startsWith("/render") && !imageResizing) return noRoute(method, path);
       const [bucket] = (await pg.query(`select public from storage.buckets where id = ${quote(m[1])}`)).rows;
       return bucket?.public ? { status: 200, bytes: files.get(`${m[1]}/${m[2]}`) } : missing;
     }
@@ -178,13 +187,13 @@ export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }
       return { status: 201 };
     }
     if ((m = /^\/s3\/([^/]+)\/(.+)$/.exec(path))) {
-      if (featuresOff.includes("s3")) return { status: 403, json: { code: "AccessDenied" } };
       return put(m[1], m[2], "storage.s3.object.put", true, body);
     }
     if ((m = /^\/object\/([^/]+)$/.exec(path)) && method === "DELETE") {
       return { status: 200, json: await removeNames(m[1], json().prefixes, "storage.object.delete_many") };
     }
     if ((m = /^\/object\/([^/]+)\/(.+)$/.exec(path))) {
+      if (method === "HEAD") return read(m[1], m[2], "storage.object.get_authenticated");
       if (method === "POST") return put(m[1], m[2], "storage.object.upload", headers["x-upsert"] === "true", body);
       if (method === "DELETE") {
         return (await removeNames(m[1], [m[2]], "storage.object.delete")).length > 0 ? { status: 200, json: {} } : missing;
@@ -209,7 +218,7 @@ export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }
       if (method === "GET") return { status: 200, json: found };
       return found.length > 0 ? { status: 200, json: {} } : missing;
     }
-    return { status: 400, json: { error: "no such route" } };
+    return noRoute(method, path);
   }
 
   async function data(role, method, path, body, headers) {
@@ -238,33 +247,69 @@ export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }
           const role = roleOf(token);
           const body = Buffer.concat(chunks);
           const path = decodeURIComponent(url.pathname);
-          if (faults.http?.(path, request.method, role)) answer = faults.http(path, request.method, role);
-          else if (role === null) answer = { status: 401, json: { error: "invalid token" } };
+          const fault = await faults.http?.(path, request.method, role, pg);
+          const inStorage = path.startsWith("/storage/v1");
+          if (fault) answer = fault;
+          else if (role === null) {
+            answer = inStorage ? storageError(403, "Unauthorized", "invalid JWT")
+              : { status: 401, json: { code: "PGRST301", message: "JWT invalid" } };
+          }
           else if (path.startsWith("/storage/v1")) answer = await storage(role, request.method, path.slice(11), body, headers);
           else if (path.startsWith("/rest/v1")) answer = await data(role, request.method, path.slice(8), body, headers);
-          else if (path === "/graphql/v1") answer = { status: 200, json: { data: { __schema: { queryType: { fields: [] } } } } };
+          else if (path === "/graphql/v1") {
+            const [{ sees }] = (await pg.query(
+              "select coalesce(has_table_privilege($1, to_regclass('public.h0_canary'), 'select'), false) as sees", [role]
+            )).rows;
+            const fields = sees || faults.graphqlShowsAll ? [{ name: "h0_canaryCollection" }] : [];
+            answer = faults.graphqlOff ? { status: 404, json: {} }
+              : { status: 200, json: { data: { __schema: { queryType: { fields } } } } };
+          }
           else answer = { status: 403, json: { error: "not allowed" } };
         } catch (error) {
-          answer = { status: error.code === "23505" ? 409 : error.code === "42501" ? 403 : 500, json: { error: error.code ?? "fault" } };
+          const inData = request.url.startsWith("/rest/");
+          if (error.code === "42501") {
+            answer = inData ? { status: 403, json: { code: "42501", message: "permission denied" } }
+              : storageError(403, "Unauthorized", "new row violates row-level security policy");
+          } else if (error.code === "23505") {
+            answer = storageError(409, "Duplicate", "The resource already exists");
+          } else answer = { status: 500, json: { code: error.code ?? "fault" } };
         }
         response.writeHead(answer.status, { "content-type": answer.bytes ? "image/png" : "application/json" });
-        response.end(answer.bytes ?? JSON.stringify(answer.json ?? {}));
+        response.end(request.method === "HEAD" ? undefined : answer.bytes ?? JSON.stringify(answer.json ?? {}));
       });
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
+  let dead = false;
+  const alive = () => {
+    if (dead) throw Object.assign(new Error("connection lost"), { code: "08006" });
+  };
+  const query = async (text, parameters) => (await pg.query(text, parameters)).rows;
+  const exec = async (text) => {
+    try {
+      await pg.exec(text);
+    } catch (error) {
+      await pg.exec("rollback");
+      throw error;
+    }
+  };
+
   return {
+    /** A second connection, which survives loseConnection(). */
+    reconnect: async () => ({ query, exec }),
+    loseConnection: () => {
+      dead = true;
+    },
     baseUrl: `http://127.0.0.1:${server.address().port}`,
     db: {
-      query: async (text, parameters) => (await pg.query(text, parameters)).rows,
+      query: async (text, parameters) => {
+        alive();
+        return query(text, parameters);
+      },
       exec: async (text) => {
-        try {
-          await pg.exec(text);
-        } catch (error) {
-          await pg.exec("rollback");
-          throw error;
-        }
+        alive();
+        return exec(text);
       },
     },
     revokeKey: () => {

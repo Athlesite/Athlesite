@@ -5,10 +5,11 @@
  * the repository calls this file.
  *
  *   node scripts/hosted-tests/h0-h1/run.mjs init
- *   node scripts/hosted-tests/h0-h1/run.mjs check    --project <ref>   no connection
+ *   node scripts/hosted-tests/h0-h1/run.mjs check    --project <ref>   connects to nothing
  *   node scripts/hosted-tests/h0-h1/run.mjs run      --project <ref>
- *   node scripts/hosted-tests/h0-h1/run.mjs rotation --project <ref>   after revoking the key
- *   node scripts/hosted-tests/h0-h1/run.mjs cleanup  --project <ref>
+ *   node scripts/hosted-tests/h0-h1/run.mjs stop     --project <ref>   after a crash
+ *   node scripts/hosted-tests/h0-h1/run.mjs cleanup  --project <ref>   to run again
+ *   node scripts/hosted-tests/h0-h1/run.mjs rotation --project <ref>   last, after revoking the key
  *
  * Settings, the test signing key and results stay in .env.h0h1/, which git ignores.
  */
@@ -16,13 +17,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { FOLDER, loadConfig, TEMPLATE } from "./config.mjs";
-import { checkRotation, cleanUp, runGates } from "./gates.mjs";
+import { databaseOptions, FOLDER, loadConfig, TEMPLATE } from "./config.mjs";
+import { checkRotation, cleanUp, runSafely, stop, switchOff } from "./gates.mjs";
 import { createClient } from "./requests.mjs";
 import { newSigningKey } from "./tokens.mjs";
 
 const root = resolve(import.meta.dirname, "../../..");
 const folder = join(root, FOLDER);
+const markFile = join(folder, "mark.json");
+const save = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
 
 const readSql = (name) => readFileSync(join(root, "docs/proposals/h0-h1", name), "utf8");
 export const loadSql = () => ({
@@ -37,23 +40,20 @@ function init() {
   if (existsSync(folder)) throw new Error(`${FOLDER} already exists; nothing was changed`);
   mkdirSync(folder, { mode: 0o700 });
   const key = newSigningKey();
-  const write = (name, value) =>
-    writeFileSync(join(folder, name), `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-  write("signing-key.json", key);
-  write("config.json", { ...TEMPLATE, signingKeyId: key.kid });
+  save(join(folder, "signing-key.json"), key);
+  save(join(folder, "config.json"), { ...TEMPLATE, signingKeyId: key.kid });
   // Keeps the database client out of the app's own dependencies.
-  write("package.json", { private: true });
+  save(join(folder, "package.json"), { private: true });
   console.log(`Created ${FOLDER} with a new test signing key. Fill in config.json and add ca.crt.`);
 }
 
 async function connect(config) {
-  // Installed in the ignored folder: npm install --prefix .env.h0h1 pg
+  // Installed in the ignored folder. Install scripts stay off: the key is next to it.
+  //   npm install --prefix .env.h0h1 --ignore-scripts --save-exact pg@8.16.3
   const { Client } = createRequire(join(folder, "package.json"))("pg");
-  const client = new Client({
-    connectionString: config.databaseUrl,
-    ssl: { ca: config.databaseCa, rejectUnauthorized: true },
-    statement_timeout: 30_000,
-  });
+  const client = new Client(databaseOptions(config));
+  // A lost connection must reach the code that switches off, not end the process.
+  client.on("error", () => {});
   await client.connect();
   return {
     query: async (text, parameters) => (await client.query(text, parameters)).rows,
@@ -62,11 +62,34 @@ async function connect(config) {
         await client.query(text);
       } catch (error) {
         // A file that opened its own transaction leaves it open when it fails.
-        await client.query("rollback");
+        await client.query("rollback").catch(() => {});
         throw error;
       }
     },
-    close: () => client.end(),
+    close: () => client.end().catch(() => {}),
+  };
+}
+
+const MAY_BE_ON = "THE PUBLISHER MAY STILL BE ON. Run the stop command, or delete the project now.";
+
+/** Ctrl+C or closing the window once the setup has started. */
+function stopOnInterrupt(config, sql) {
+  let started = false;
+  const interrupt = async () => {
+    if (!started) process.exit(130);
+    console.error("Interrupted. Switching the publisher off.");
+    try {
+      const db = await connect(config);
+      await switchOff(db, sql);
+      console.error("It is off.");
+    } catch {
+      console.error(MAY_BE_ON);
+    }
+    process.exit(130);
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.once(signal, interrupt);
+  return () => {
+    started = true;
   };
 }
 
@@ -76,20 +99,33 @@ async function main() {
   });
   const [command] = positionals;
   if (command === "init") return init();
-  if (!["check", "run", "rotation", "cleanup"].includes(command) || !values.project) {
-    throw new Error("usage: run.mjs init | check | run | rotation | cleanup, with --project <ref>");
+  if (!["check", "run", "stop", "cleanup", "rotation"].includes(command) || !values.project) {
+    throw new Error("usage: run.mjs init | check | run | stop | cleanup | rotation, with --project <ref>");
   }
 
   const config = loadConfig(folder, values.project);
   if (command === "check") return console.log("The settings are acceptable. Nothing was contacted.");
 
+  const sql = loadSql();
   const db = await connect(config);
   try {
-    const context = { config, db, client: createClient(config), sql: loadSql() };
-    const work = { run: runGates, rotation: checkRotation, cleanup: cleanUp }[command];
-    const result = await work(context);
+    const context = { config, db, client: createClient(config), sql };
     const file = join(folder, `${command}-${new Date().toISOString().replaceAll(":", "-")}.json`);
-    writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`, { mode: 0o600 });
+    let result;
+    if (command === "run") {
+      console.log("If this stops before it finishes, run the stop command or delete the project.");
+      result = await runSafely({
+        ...context,
+        reconnect: () => connect(config),
+        onAttempt: stopOnInterrupt(config, sql),
+        saveMark: (mark) => save(markFile, { mark }),
+        onRow: (rows) => save(file, { unfinished: true, rows }),
+      });
+    } else {
+      const mark = existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")).mark : undefined;
+      result = await { stop, cleanup: cleanUp, rotation: checkRotation }[command]({ ...context, mark });
+    }
+    save(file, result);
     for (const r of result.rows ?? []) {
       console.log(`${r.result.padEnd(8)} ${r.gate}-${r.number} ${r.title}`);
       for (const problem of r.problems) console.log(`           ${problem}`);
@@ -97,8 +133,9 @@ async function main() {
     const { rows: _rows, ...summary } = result;
     void _rows;
     console.log(summary);
-    const failed = result.H0 === "FAIL" || result.H1 === "FAIL" || result["H0-14"] === "fail" || result.clean === false;
-    if (failed) process.exitCode = 1;
+    if (result.publisherOff === false) console.error(MAY_BE_ON);
+    if (["H0", "H1"].some((gate) => result[gate] === "FAIL") || result["H0-14"] === "fail"
+      || result.clean === false || result.publisherOff === false) process.exitCode = 1;
   } finally {
     await db.close();
   }

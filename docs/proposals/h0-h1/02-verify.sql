@@ -15,6 +15,8 @@ union all
 select 'function', p.oid::regprocedure::text, 'publisher may execute'
 from pg_proc p
 where p.pronamespace in ('public'::regnamespace, 'h0h1'::regnamespace)
+  -- Supabase may add event trigger functions, which nobody can call directly.
+  and p.prorettype <> 'event_trigger'::regtype
   and has_function_privilege('h0_publisher', p.oid, 'execute')
 union all
 select 'policy', polname::text,

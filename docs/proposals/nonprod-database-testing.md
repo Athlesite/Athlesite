@@ -93,7 +93,7 @@ Prices were read from Supabase's documentation on 2026-12-13. Check the dashboar
 | Credential | Used for | Limit |
 | --- | --- | --- |
 | Test project's database password | Applying and reading the test SQL | That project only |
-| Test project's publishable key | Calling its APIs | Public by design |
+| Test project's publishable key, and its older `anon` key if it has one | Calling its APIs, and the S3 tests | Public by design |
 | Signing key made for the test project | Short-lived test tokens | That project only, deleted with it |
 
 These go in one ignored file on the machine that runs the tests, **never in chat, the repository or CI**.
@@ -111,7 +111,7 @@ projects, and the preflight finds an empty database.
 | Step | Who | Why |
 | --- | --- | --- |
 | Check plan and free slots; create the project; accept any cost | **Founder** | Account and billing |
-| Put the settings and the database certificate in the ignored folder | **Founder** | Secrets stay out of chat |
+| Put the settings and the database certificate in the ignored folder, as in [`h0-h1-founder-checklist.md`](h0-h1-founder-checklist.md) | **Founder** | Secrets stay out of chat |
 | Import the test signing key and rotate it in | **Founder** | Dashboard only |
 | Review the SQL and say go | **Founder** | Schema and permission changes need approval |
 | Delete the project | **Founder** | Account |

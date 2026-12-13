@@ -34,7 +34,9 @@ export const photo = (text) =>
   ]);
 
 const PNG = { "content-type": "image/png" };
-const json = (body) => ({ headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+export const json = (body) => ({
+  headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+});
 const pair = (from, to) =>
   json({
     bucketId: from.bucket, sourceKey: from.path, destinationBucket: to.bucket, destinationKey: to.path,
@@ -54,6 +56,7 @@ export const REQUESTS = {
     method: "PUT", url: `/object/${at.bucket}/${at.path}`, headers: PNG, body: photo("replaced"),
   }),
   download: (at) => ({ method: "GET", url: `/object/authenticated/${at.bucket}/${at.path}` }),
+  head: (at) => ({ method: "HEAD", url: `/object/${at.bucket}/${at.path}` }),
   info: (at) => ({ method: "GET", url: `/object/info/${at.bucket}/${at.path}` }),
   transform: (at) => ({
     method: "GET", url: `/render/image/authenticated/${at.bucket}/${at.path}?width=10`,
@@ -85,31 +88,62 @@ export const REQUESTS = {
     },
   }),
   s3: (at) => ({ method: "PUT", url: `/s3/${at.bucket}/${at.path}`, body: photo("s3"), s3: true }),
+
+  publicDownload: (at) => ({ method: "GET", url: `/object/public/${at.bucket}/${at.path}` }),
+  publicTransform: (at) => ({ method: "GET", url: `/render/image/public/${at.bucket}/${at.path}?width=10` }),
+
+  listBuckets: () => ({ method: "GET", url: "/bucket" }),
+  createBucket: (at) => ({
+    method: "POST", url: "/bucket", ...json({ id: at.bucket, name: at.bucket, public: true }),
+  }),
+  publishBucket: (at) => ({
+    method: "PUT", url: `/bucket/${at.bucket}`, ...json({ id: at.bucket, name: at.bucket, public: true }),
+  }),
+  emptyBucket: (at) => ({ method: "POST", url: `/bucket/${at.bucket}/empty`, ...json({}) }),
+  deleteBucket: (at) => ({ method: "DELETE", url: `/bucket/${at.bucket}`, ...json({}) }),
 };
 
+const noVerdict = (status) =>
+  status < 200 || (status >= 300 && status < 400) || status === 408 || status === 429 || status >= 500;
+
 /**
- * `access`, `refused` or `unclear`. Storage answers 200 to a list, bulk sign or delete
- * that policy reduced to nothing, so those are judged by what came back. A timeout, a
- * server error or a rate limit says nothing about permissions.
+ * Storage's answer: `access`, `refused`, `duplicate` or `unclear`.
+ *
+ * Only an answer that is about permission counts as refused. Storage often sends
+ * HTTP 400 with the real status in the body, and answers 200 to a list, bulk sign or
+ * delete that policy reduced to nothing. A bad request, an unknown address, a timeout,
+ * a rate limit or a server error says nothing about permissions.
  */
 export function readAnswer(kind, { status, json: body }) {
-  if (status < 200 || (status >= 300 && status < 400) || status === 408 || status === 429 || status >= 500) {
+  if (noVerdict(status)) return "unclear";
+  if (status >= 400) {
+    // HEAD has no body to explain itself.
+    if (kind === "head") return [400, 401, 403, 404].includes(status) ? "refused" : "unclear";
+    const inner = Number(body?.statusCode) || status;
+    const text = [body?.error, body?.code, body?.message].join(" ");
+    if (/\bRoute \w+:/.test(text) || noVerdict(inner)) return "unclear";
+    // Says a file is in the way, not that the caller may not write.
+    if (inner === 409 || /duplicate|already ?exists/i.test(text)) return "duplicate";
+    if ([401, 403, 404].includes(inner) || /\bjw[st]\b|"exp"/i.test(text)) return "refused";
     return "unclear";
   }
-  if (status >= 400) return "refused";
-  if (kind === "list" || kind === "remove") {
-    if (!Array.isArray(body)) return "unclear";
-    return body.length > 0 ? "access" : "refused";
-  }
+  const some = (list) => (Array.isArray(list) ? (list.length > 0 ? "access" : "refused") : "unclear");
+  if (["list", "listBuckets", "remove"].includes(kind)) return some(body);
   if (kind === "listV2") {
-    if (!Array.isArray(body?.objects) || !Array.isArray(body?.folders)) return "unclear";
-    return body.objects.length + body.folders.length > 0 ? "access" : "refused";
+    return Array.isArray(body?.objects) && Array.isArray(body?.folders)
+      ? some([...body.objects, ...body.folders]) : "unclear";
   }
   if (kind === "signMany") {
-    if (!Array.isArray(body)) return "unclear";
-    return body.some((item) => item.signedURL) ? "access" : "refused";
+    return Array.isArray(body) ? some(body.filter((item) => item.signedURL)) : "unclear";
   }
   return "access";
+}
+
+/** The Data API's answer. It names its own errors, so anything else is unclear. */
+export function readDataAnswer({ status, json: body }) {
+  if (noVerdict(status)) return "unclear";
+  if (status < 400) return Array.isArray(body) && body.length === 0 ? "refused" : "access";
+  return status === 401 || /^(PGRST\w+|42501)$/.test(body?.code) ? "refused" : "unclear";
 }
 
 /** Sends requests to the configured project only, and follows no redirect. */
@@ -123,11 +157,11 @@ export function createClient(config, { timeout = 15_000 } = {}) {
       const payloadHash = sha256(body);
       const amz = {
         "x-amz-content-sha256": payloadHash, "x-amz-date": date,
-        "x-amz-security-token": token ?? config.publishableKey,
+        "x-amz-security-token": token ?? config.legacyAnonKey,
       };
       const authorization = signatureV4({
         method, path: address.pathname, headers: { host: address.host, ...amz }, payloadHash, date,
-        region: config.region, service: "s3", accessKey: config.projectRef, secretKey: config.publishableKey,
+        region: config.region, service: "s3", accessKey: config.projectRef, secretKey: config.legacyAnonKey,
       });
       Object.assign(sent, amz, { authorization });
     }

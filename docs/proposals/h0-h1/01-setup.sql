@@ -32,7 +32,8 @@ alter table h0h1.copies enable row level security;
 revoke all on table h0h1.copies from public, anon, authenticated, service_role, h0_publisher;
 
 -- Something the publisher must not reach, with the access a signed-in user has.
-create table public.h0_canary (note text);
+-- GraphQL shows only tables that have a primary key.
+create table public.h0_canary (note text primary key);
 insert into public.h0_canary values ('canary');
 alter table public.h0_canary enable row level security;
 revoke all on table public.h0_canary from public, anon, authenticated, service_role;

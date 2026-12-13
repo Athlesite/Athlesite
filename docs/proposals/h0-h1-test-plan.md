@@ -24,9 +24,24 @@ live rows. Both gates are run again on the real M1 SQL when it exists.
 policy allowed and refused what it should. That shows the SQL is sound. It says nothing about Supabase's real
 roles, Storage or tokens, which is what the gates are for.
 
-The runner was tested against a local stand-in that executes this SQL. It passes a correct project and fails each of 17
+The runner was tested against a local stand-in that executes this SQL. It passes a correct project and fails each of 25
 deliberately broken ones, such as a missing operation check, a readable private photo or a stop that does nothing.
-`npm test` repeats this. **Not exercised yet:** its database connection, and how the real services word their answers.
+`npm test` repeats this. **Not exercised yet:** its database connection, and how the real services word their answers. The
+first real run may therefore fail for harmless reasons. It is then corrected and repeated, never waved through.
+
+## It cannot change the wrong project
+
+Four independent checks stand before the first change:
+
+1. **Settings.** The project must be named twice, differ from the three existing projects, and own the database address.
+2. **`run` proves the project is empty:** no accounts, tables, buckets, photos or migration history. All three existing
+   projects have a migration history, so this stops the run even if every setting was wrong.
+3. **Every later command proves it is the same project,** by a random mark that only this folder's run left there, and by
+   the same signs of emptiness.
+4. Both proofs run in a **read-only transaction**, so the database itself refuses a change.
+
+`npm test` checks that on a project in use, no command sends any other statement or any web request, even when the
+settings accept it.
 
 ## Roles and permissions
 
@@ -67,8 +82,10 @@ that grant, **H0 fails**; do not add it.
 Each row is one request with a recorded status, body and timestamp, followed by a check of the database and the
 photo's SHA-256. The status alone proves nothing: Storage can answer 200 to a delete that removed nothing.
 
-Every refusal needs its **positive control**: the same request, as a signed-in user in `h1-control`, must succeed.
-Otherwise the refusal may be a mistake in the test.
+Every refusal needs its **positive control**: the same kind of request must succeed where it is allowed. Otherwise the
+refusal may be a mistake in the test. Only an answer that is about permission counts. "Already exists", "bad request" and
+"no such address" do not. The one exception is the Auth admin API, which cannot be shown to work without a secret key, so
+there only an explicit 401 or 403 counts.
 
 Fixtures: one photo each in state pending, pending-expired, pending with an ineligible owner, live, retired and
 abandoned. Expected results use these names.
@@ -79,14 +96,14 @@ abandoned. Expected results use these names.
 | --- | --- | --- |
 | 1 | Call `h0_commit` with an unknown id | Accepted, answers `refused`. The token works |
 | 2 | Upload to the pending path, `upsert: false` | Stored, hash matches |
-| 3 | Upload to the expired, ineligible, live, retired and an unknown path | Refused, nothing stored |
+| 3 | Upload where one condition is broken and no file is in the way: expired, ineligible owner, live, retired, abandoned, already named by a page, and an unknown path | Refused, nothing stored |
 | 4 | Upload again to the pending and live paths, with `upsert` false and true | Refused, bytes unchanged |
 | 5 | `h0_commit` on the uploaded copy; the same as `anon`, an athlete and with no file present | `live`; then refused each time |
 | 6 | Download, info, transform, sign, bulk sign, list and list v2, on every state | Refused, or an empty list |
 | 7 | Delete pending and live; delete retired and abandoned | Still there; then gone |
 | 8 | Create a signed upload URL; copy; move; replace; resumable upload; S3 upload | Refused |
 | 9 | Any of these in `h1-control`; create, change, empty or delete a bucket | Refused |
-| 10 | Read `h0_canary` and `h0h1.copies`; every other function; GraphQL; the Auth admin API | Refused |
+| 10 | Read `h0_canary` and `h0h1.copies`; GraphQL; the Auth admin API. `02-verify.sql` shows that it may execute no other function | Refused |
 | 11 | Use an expired token | Refused by Storage and the Data API |
 | 12 | Run `03-stop.sql`, then repeat 1 and 2 with an unexpired token | Refused within 60 seconds by both. Athletes unaffected |
 | 13 | A token with an unknown key, an edited role, or `alg: none` | Refused |
@@ -126,6 +143,7 @@ carry on; a change is reviewed and the whole gate is run again.
 | --- | --- |
 | H0 1 to 14 fail | No scoped publisher. Founders choose between the options in the proposal. Publishing stays off |
 | H0 1 to 14 pass, 15 unanswered | **Conditional.** Build against it, but approve no production credential |
+| H1 passes but something was untested | **Conditional.** Test it on production's plan before relying on it |
 | H1 fails on a write | The bucket design is wrong. Nothing is built on it |
 | H1 fails only on listing | Founders decide whether listing is acceptable, as the specification says. Until then, a failure |
 
@@ -139,19 +157,21 @@ All commands are `node scripts/hosted-tests/h0-h1/run.mjs <command>`. Settings, 
 | Step | Command | Who |
 | --- | --- | --- |
 | 1. Make the settings folder and a new test signing key | `init` | Claude |
-| 2. Create the empty project. Import the key, wait 20 minutes, rotate it in. Check that S3 access is off | dashboard | Founder |
-| 3. Fill in `config.json` and add the database certificate | edit the two files | Founder |
-| 4. Check the settings without connecting | `check --project <ref>` | Claude |
-| 5. Preflight, setup, H1, H0 and the final stop | `run --project <ref>` | Claude, after a founder says go |
+| 2. Create the project and fill in the settings | [`h0-h1-founder-checklist.md`](h0-h1-founder-checklist.md) | Founder |
+| 3. Check the settings without connecting | `check --project <ref>` | Claude |
+| 4. Preflight, setup, H1, H0 and the final stop | `run --project <ref>` | Claude, after a founder says go |
+| 5. Only to run again: remove everything | `cleanup --project <ref>` | Claude |
 | 6. Rotate to another key and revoke the first | dashboard | Founder |
 | 7. Confirm the old key is refused (H0-14) | `rotation --project <ref>` | Claude |
-| 8. Delete the project and `.env.h0h1/` | dashboard | Founder |
+| 8. Delete the project, then `.env.h0h1/` | dashboard | Founder, then Claude |
 
-- The runner refuses to start unless the project is named twice, differs from the three existing projects, and every
-  address belongs to it. It refuses secret keys. It stops if the project is not empty.
-- It needs the `pg` database client, installed in the ignored folder, not in the app: `npm install --prefix .env.h0h1 pg`.
-- The first unexpected access ends the run. The publisher is switched off at the end of every run.
+- Cleanup needs the first key, so it comes before step 6 or not at all.
+- It needs the `pg` database client, installed in the ignored folder, not in the app:
+  `npm install --prefix .env.h0h1 --ignore-scripts --save-exact pg@8.16.3`. This is its first use and needs approval.
+- The first unexpected access ends the run. The publisher is switched off at the end of every run, over a new connection if
+  the first is lost, and on Ctrl+C. If that cannot be confirmed, the runner says so. Then run `stop --project <ref>` or
+  delete the project. Its tokens last at most 15 minutes in any case.
 - The report holds statuses only: no token, key, link or project reference.
-- `featuresOff` lists `transform` and `s3`. A Free project is expected to have no image resizing. Both are then reported
-  as still to test on production's plan, not as passed.
-- To run again in the same project, `cleanup --project <ref>` removes everything first.
+- **Untested is reported as untested, never as passed.** Image resizing needs the Pro plan. The S3 address accepts a user's
+  token only together with the project's older `anon` key, so it is tested if that key is supplied. If GraphQL is off, it
+  is listed too.
