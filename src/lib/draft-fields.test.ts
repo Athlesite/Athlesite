@@ -36,8 +36,14 @@ function fields(overrides: Partial<DraftFields> = {}): DraftFields {
   };
 }
 
-const check = (input: unknown) => validateDraftFields(input, OWNER);
-const patch = (change: unknown, current = fields()) => applyDraftPatch(current, change, OWNER);
+const check = (input: unknown) => validateDraftFields(JSON.stringify(input), OWNER);
+const patch = (change: unknown, current = fields()) =>
+  applyDraftPatch(current, JSON.stringify(change), OWNER);
+
+/** Hands the boundary something other than the string it asks for. */
+const checkRaw = (input: unknown) => validateDraftFields(input as string, OWNER);
+const patchRaw = (input: unknown, current = fields()) =>
+  applyDraftPatch(current, input as string, OWNER);
 
 /** Everything refused: the whole input, or the individual edits of a patch. */
 function codes(result: DraftResult | DraftPatchResult): string[] {
@@ -91,7 +97,7 @@ describe("the allow-list", () => {
       "updated_at",
     ]) {
       assert.deepEqual(codes(check({ ...fields(), [key]: "x" })), [`${key}:forbidden-field`]);
-      for (const supplied of ["x", undefined]) {
+      for (const supplied of ["x", null]) {
         assert.deepEqual(codes(patch({ [key]: supplied })), [`${key}:forbidden-field`]);
       }
     }
@@ -99,7 +105,7 @@ describe("the allow-list", () => {
 
   test("unknown keys are refused, including __proto__ and camelCase names", () => {
     assert.deepEqual(codes(patch({ firstName: "x" })), ["firstName:unknown-field"]);
-    assert.deepEqual(codes(patch(JSON.parse('{"__proto__":{"is_published":true}}'))), [
+    assert.deepEqual(codes(patchRaw('{"__proto__":{"is_published":true}}')), [
       "__proto__:unknown-field",
     ]);
     assert.equal(({} as Record<string, unknown>).is_published, undefined);
@@ -112,35 +118,104 @@ describe("the allow-list", () => {
   });
 });
 
-describe("malformed payloads", () => {
-  test("anything but a plain object is refused", () => {
-    class Payload {}
-    const throwing = Object.defineProperty({}, "bio", {
+describe("the JSON text boundary", () => {
+  test("text that is not JSON is refused", () => {
+    for (const text of ["", " ", "{", "{'a':1}", "{a:1}", "undefined", "NaN", '{"bio":1,}']) {
+      assert.deepEqual(codes(checkRaw(text)), [":invalid-json"], text);
+      assert.deepEqual(codes(patchRaw(text)), [":invalid-json"], text);
+    }
+  });
+
+  test("JSON that is not an object is refused", () => {
+    for (const text of ["null", "1", '"x"', "true", "[]", '[{"bio":"x"}]']) {
+      assert.deepEqual(codes(checkRaw(text)), [":wrong-type"], text);
+      assert.deepEqual(codes(patchRaw(text)), [":wrong-type"], text);
+    }
+  });
+
+  test("oversized text is refused before it is parsed", () => {
+    const text = "{".repeat(DRAFT_LIMITS.inputCharacters + 1);
+    assert.deepEqual(codes(checkRaw(text)), [":too-large"]);
+    assert.deepEqual(codes(patchRaw(text)), [":too-large"]);
+  });
+
+  test("very deeply nested JSON gives a structured error", () => {
+    const deep = `${"[".repeat(200_000)}${"]".repeat(200_000)}`;
+    for (const name of ["bio", "highlight_links", "design_settings"]) {
+      assert.ok(codes(patchRaw(`{"${name}":${deep}}`)).length > 0, name);
+    }
+    const nested = `{"design_settings":{"order":${deep}}}`;
+    assert.deepEqual(codes(patchRaw(nested)), ["design_settings:too-large"]);
+  });
+
+  test("anything that is not a string is refused without being touched", () => {
+    let touched = 0;
+    const note = () => {
+      touched += 1;
+      throw new Error("must not run");
+    };
+    const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const inputs: unknown[] = [
+      null,
+      undefined,
+      1,
+      true,
+      fields(),
+      [],
+      Symbol("s"),
+      BigInt(1),
+      new String("{}"),
+      revoked,
+      new Proxy({}, { get: note, ownKeys: note, getPrototypeOf: note }),
+      // The reviewed cases: a serialization hook and throwing getters.
+      { toJSON: note },
+      { design_settings: { toJSON: note } },
+      Object.defineProperty({}, "bio", { enumerable: true, get: note }),
+      { design_settings: Object.defineProperty({}, "layout", { enumerable: true, get: note }) },
+      { toString: note, valueOf: note, [Symbol.toPrimitive]: note },
+    ];
+    for (const input of inputs) {
+      assert.deepEqual(codes(checkRaw(input)), [":wrong-type"]);
+      assert.deepEqual(codes(patchRaw(input)), [":wrong-type"]);
+    }
+    assert.equal(touched, 0);
+  });
+
+  test("a toJSON key in the text is only an unknown name", () => {
+    assert.deepEqual(codes(patchRaw('{"toJSON":"x"}')), ["toJSON:unknown-field"]);
+    assert.deepEqual(codes(patchRaw('{"design_settings":{"toJSON":"x"}}')), [
+      "design_settings.toJSON:unknown-key",
+    ]);
+  });
+
+  test("a stored draft that cannot be read gives a structured error", () => {
+    const unreadable = Object.defineProperty({ ...fields() }, "city", {
       enumerable: true,
       get() {
         throw new Error("no");
       },
     });
-    for (const input of [null, undefined, 1, "x", true, [], new Payload(), new Date(), throwing]) {
-      assert.deepEqual(codes(check(input)), [":wrong-type"]);
-      assert.deepEqual(codes(patch(input)), [":wrong-type"]);
+    assert.deepEqual(codes(patch({ bio: "x" }, unreadable)), [":wrong-type"]);
+  });
+
+  test("a layout that cannot be read does not let the look switch", () => {
+    for (const layout of [null, "x", [], 1]) {
+      const result = applied(
+        patch({ design_settings: { look: "editorial", layout, intro: false } })
+      );
+      const design = result.changes.design_settings as Record<string, unknown>;
+      assert.equal(design.look, "cinematic", JSON.stringify(layout));
+      assert.equal(design.intro, false);
+      assert.deepEqual(codes(result).sort(), [
+        "design_settings.layout:not-an-object",
+        "design_settings.look:depends-on-rejected",
+      ]);
     }
   });
+});
 
-  test("inherited fields are not input", () => {
-    assert.deepEqual(codes(check(Object.create(fields()))), [":wrong-type"]);
-  });
-
-  test("a getter is read once, so it cannot pass the check and then change", () => {
-    let reads = 0;
-    const input = Object.defineProperty({ ...fields() }, "bio", {
-      enumerable: true,
-      get: () => (reads++ === 0 ? "fine" : "x".repeat(100_000)),
-    });
-    assert.equal(value(check(input)).bio, "fine");
-    assert.equal(reads, 1);
-  });
-
+describe("malformed payloads", () => {
   test("wrong types are not coerced", () => {
     rejects("first_name", 1, "first_name:wrong-type");
     rejects("first_name", null, "first_name:wrong-type");
@@ -185,7 +260,7 @@ describe("size limits", () => {
     value(check(fields({ first_name: "🏟".repeat(DRAFT_LIMITS.text) })));
     rejects("bio", "a".repeat(DRAFT_LIMITS.bio + 1), "bio:too-long");
     rejects("first_name", "a".repeat(DRAFT_LIMITS.text + 1), "first_name:too-long");
-    rejects("recruiting_notes", "a".repeat(5_000_000), "recruiting_notes:too-long");
+    rejects("recruiting_notes", "a".repeat(100_000), "recruiting_notes:too-long");
   });
 
   test("highlight links are measured as PostgreSQL prints them", () => {
@@ -197,7 +272,7 @@ describe("size limits", () => {
   });
 
   test("oversized link arrays are refused", () => {
-    const many = Array.from({ length: 100_000 }, () => ({ label: "", url: "" }));
+    const many = Array.from({ length: 20_000 }, () => ({ label: "", url: "" }));
     rejects("highlight_links", many, "highlight_links:too-large");
   });
 
@@ -211,13 +286,9 @@ describe("size limits", () => {
   });
 
   test("an oversized design value is refused before it is parsed", () => {
-    const huge = { hidden: Array.from({ length: 100_000 }, () => "film") };
+    const huge = { hidden: Array.from({ length: 10_000 }, () => "film") };
     rejects("design_settings", huge, "design_settings:too-large");
     assert.deepEqual(codes(patch({ design_settings: huge })), ["design_settings:too-large"]);
-
-    const circular: Record<string, unknown> = {};
-    circular.self = circular;
-    assert.deepEqual(codes(patch({ design_settings: circular })), ["design_settings:too-large"]);
   });
 
   test("the largest valid design value is well within the limit", () => {
@@ -266,7 +337,7 @@ describe("photo paths", () => {
   });
 
   test("with no signed-in owner, no path is accepted", () => {
-    const result = validateDraftFields(fields(), { ownerUserId: "" });
+    const result = validateDraftFields(JSON.stringify(fields()), { ownerUserId: "" });
     assert.deepEqual(codes(result), ["hero_photo_path:invalid-path"]);
   });
 });
@@ -274,7 +345,7 @@ describe("photo paths", () => {
 describe("partial updates", () => {
   const current = fields({ bio: "Kept", height_in: 70 });
 
-  test("omitted and undefined fields are kept", () => {
+  test("omitted fields, including ones serialization drops, are kept", () => {
     assert.deepEqual(value(patch({}, current)), current);
     assert.deepEqual(value(patch({ bio: undefined, city: "Austin" }, current)), {
       ...current,
@@ -402,17 +473,6 @@ describe("one bad edit does not lose the good ones", () => {
     assert.deepEqual(codes(result), ["design_settings.type:unknown-type"]);
   });
 
-  test("a full list with an extra property is refused without taking the patch down", () => {
-    const list = Object.assign(["film"], { forEach: "not a function" });
-    const result = applied(patch({ design_settings: { order: list, intro: false }, city: "Austin" }));
-    assert.equal(result.changes.city, "Austin");
-    assert.equal((result.changes.design_settings as Record<string, unknown>).intro, false);
-    assert.deepEqual(codes(result), ["design_settings.order:not-an-array"]);
-
-    const complete = serializeDesignSettings(createDefaultDesignSettings());
-    rejects("design_settings", { ...complete, order: list }, "design_settings.order:not-an-array");
-  });
-
   test("a literal dotted key is not mistaken for the nested control", () => {
     const result = applied(
       patch({ design_settings: { "layout.cover": "x", layout: { cover: "split", mirror: true } } })
@@ -436,37 +496,14 @@ describe("one bad edit does not lose the good ones", () => {
     }
   });
 
-  test("an extra property does not hide a hole in a list", () => {
-    const holed = new Array(2) as unknown[] & { extra?: string };
-    holed[1] = "film";
-    holed.extra = "x";
-    assert.deepEqual(codes(patch({ design_settings: { order: holed } })), [
-      "design_settings.order:not-an-array",
-    ]);
-    const complete = serializeDesignSettings(createDefaultDesignSettings());
-    rejects("design_settings", { ...complete, hidden: holed }, "design_settings.hidden:not-an-array");
-  });
-
   test("when nothing in a design patch is usable, design is not among the changes", () => {
-    for (const design_settings of [{ accent: "x" }, { nope: 1 }, { "a.b": 1 }, new Date()]) {
+    for (const design_settings of [{ accent: "x" }, { nope: 1 }, { "a.b": 1 }, "x"]) {
       const result = applied(patch({ design_settings, city: "Austin" }));
       assert.deepEqual(result.changes, { city: "Austin" });
       assert.ok(result.rejected.length > 0);
     }
   });
 
-  test("objects and holed arrays inside a design value are refused", () => {
-    const holed = new Array(2);
-    holed[1] = "film";
-    assert.deepEqual(codes(patch({ design_settings: { layout: new Date() } })), [
-      "design_settings.layout:not-an-object",
-    ]);
-    assert.deepEqual(codes(patch({ design_settings: { hidden: holed } })), [
-      "design_settings.hidden:not-an-array",
-    ]);
-    const complete = serializeDesignSettings(createDefaultDesignSettings());
-    rejects("design_settings", { ...complete, order: holed }, "design_settings.order:not-an-array");
-  });
 });
 
 describe("slugs follow the existing profile rules", () => {
@@ -594,112 +631,6 @@ describe("height and weight", () => {
     const result = applied(patch({ city: "Austin" }, stored));
     assert.deepEqual(codes(check(result.value)), ["weight_lb:out-of-range"]);
     assert.equal(value(patch({ weight_lb: 185 }, stored)).weight_lb, 185);
-  });
-});
-
-describe("lists built in process", () => {
-  const link = { label: "Film", url: "https://example.com" };
-
-  /** Ways to make a list that JSON could never carry, each from a fresh copy. */
-  const tamperings: [string, (list: unknown[]) => unknown[]][] = [
-    ["hidden forEach", (list) => Object.defineProperty(list, "forEach", { value: "x" })],
-    ["hidden entries", (list) => Object.defineProperty(list, "entries", { value: 1 })],
-    ["enumerable entries", (list) => Object.assign(list, { entries: null })],
-    ["hidden extra", (list) => Object.defineProperty(list, "extra", { value: 1 })],
-    ["symbol key", (list) => Object.assign(list, { [Symbol("s")]: 1 })],
-    ["hidden symbol", (list) => Object.defineProperty(list, Symbol("s"), { value: 1 })],
-    ["own iterator", (list) => Object.defineProperty(list, Symbol.iterator, { value: null })],
-    ["negative index", (list) => Object.assign(list, { "-1": "film" })],
-    ["padded index", (list) => Object.assign(list, { "01": "film" })],
-    ["fractional index", (list) => Object.assign(list, { "1.5": "film" })],
-    ["past the last index", (list) => Object.assign(list, { "4294967295": "film" })],
-    [
-      "a hole made up by a hidden property",
-      (list) => {
-        delete list[0];
-        return Object.defineProperty(list, "x", { value: 1 });
-      },
-    ],
-    [
-      "an element that throws",
-      (list) =>
-        Object.defineProperty(list, 0, {
-          get() {
-            throw new Error("no");
-          },
-        }),
-    ],
-  ];
-
-  for (const [name, tamper] of tamperings) {
-    test(`${name}: refused with a structured error, never thrown`, () => {
-      const complete = serializeDesignSettings(createDefaultDesignSettings());
-      for (const key of ["order", "hidden"]) {
-        const list = tamper(["film"]);
-        const result = applied(patch({ design_settings: { [key]: list }, city: "Austin" }));
-        assert.deepEqual(result.changes, { city: "Austin" });
-        assert.deepEqual(codes(result), [`design_settings.${key}:not-an-array`]);
-        rejects(
-          "design_settings",
-          { ...complete, [key]: list },
-          `design_settings.${key}:not-an-array`
-        );
-      }
-
-      const links = tamper([{ ...link }]);
-      const result = applied(patch({ highlight_links: links, city: "Austin" }));
-      assert.deepEqual(result.changes, { city: "Austin" });
-      assert.deepEqual(codes(result), ["highlight_links:wrong-type"]);
-      rejects("highlight_links", links, "highlight_links:wrong-type");
-    });
-  }
-
-  test("an element is read once", () => {
-    let reads = 0;
-    const list = Object.defineProperty(["film"], 0, {
-      enumerable: true,
-      get: () => (reads++ === 0 ? "film" : "not-a-section"),
-    });
-    const result = applied(patch({ design_settings: { order: list } }));
-    assert.deepEqual((result.changes.design_settings as { order: string[] }).order, ["film"]);
-    assert.equal(reads, 1);
-  });
-
-  test("no hostile value in any field makes either function throw", () => {
-    const revoked = (target: object) => {
-      const { proxy, revoke } = Proxy.revocable(target, {});
-      revoke();
-      return proxy;
-    };
-    const trap = () => {
-      throw new Error("no");
-    };
-    const hostile: [string, unknown][] = [
-      ["revoked object", revoked({})],
-      ["revoked array", revoked([])],
-      ["throwing proxy", new Proxy([], { get: trap, ownKeys: trap, getPrototypeOf: trap })],
-      ["symbol", Symbol("s")],
-      ["bigint", BigInt(1)],
-      ["function", trap],
-      ["throwing toJSON", { toJSON: trap }],
-      ["list holding a revoked proxy", [revoked({})]],
-    ];
-    const nested = ["layout", "order", "hidden"];
-
-    for (const [label, input] of hostile) {
-      for (const name of DRAFT_FIELD_NAMES) {
-        const context = `${name} = ${label}`;
-        assert.ok(codes(check({ ...fields(), [name]: input })).length > 0, context);
-        assert.ok(codes(patch({ [name]: input })).length > 0, context);
-      }
-      for (const key of nested) {
-        assert.ok(codes(patch({ design_settings: { [key]: input } })).length > 0, `${key} ${label}`);
-      }
-    }
-    for (const input of [revoked({}), new Proxy({}, { ownKeys: trap, getPrototypeOf: trap })]) {
-      assert.deepEqual(codes(check(input)), [":wrong-type"]);
-      assert.deepEqual(codes(patch(input)), [":wrong-type"]);
-    }
   });
 });
 
