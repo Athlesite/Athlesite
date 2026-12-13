@@ -56,8 +56,8 @@ cannot be publicly listed, downloaded or shared through unauthorized URLs. If th
 draft Storage access remains disabled.**
 
 M1 creates the bucket private and with **no policy and no grant for any role**. Access is added by
-a separate, later migration (M1b), applied to production only after H1-D passes on the
-non-production project with exactly the policies M1b contains. The intended policies are: owner
+a separate, later migration (M1b), applied to production only after H1-D and the rollback rehearsal
+H1-R pass on the non-production project with exactly the policies M1b contains. The intended policies are: owner
 insert, update and delete in `{uid}/`; owner read by authenticated download only, never signing;
 **restrictive** `participation_allows_retention()` on insert and update.
 
@@ -78,9 +78,47 @@ policy or grant that can reach it, a role that holds one, or the Storage operati
 policies rely on, reruns H1-D on non-production before it reaches production. A static check in CI
 fails on any policy naming this bucket that is not in the reviewed list.
 
-**On failure**, before the grant: do not apply M1b. After it: a forward migration removes the
-client policies. URLs already issued cannot be recalled and work until they expire, so the
-affected objects are deleted.
+**On failure**, before the grant: do not apply M1b. After it: run the rollback below.
+
+### Draft Storage rollback
+
+Removing policies is not enough: a bucket set to public serves downloads whatever the policies say,
+and links already issued are not checked against policies again. The rollback migration (M1b-R) is
+written, reviewed and rehearsed on non-production **before M1b reaches production** (gate H1-R).
+
+It runs when H1-D fails, when the bucket is found public or reachable through an unreviewed policy
+or grant, when someone obtains a link they should not have, or when the checks cannot be completed.
+
+1. **Contain.** `set_publishing(false)`. If the bucket is public, make it private in the dashboard
+   at once, without waiting for the migration.
+2. **Restore the closed state**, in one transaction:
+   - settings: `public = false`, and the size and file type limits of M1;
+   - policies: drop every policy M1b added, and add one **restrictive** policy refusing this bucket
+     to `anon`, `authenticated` and the publisher role for every operation. It also overrides a
+     permissive policy that does not name the bucket;
+   - grants: revoke every grant and role membership M1b added, and `EXECUTE` on any helper only its
+     policies used. Table grants on `storage.objects` belong to Supabase and cover all buckets, so
+     the closed state rests on row-level security and this policy, not on them.
+3. **Read back** the bucket settings, policies, grants and role memberships, and compare them with
+   the reviewed closed state. Run H1-D's refusals again; the owner is now refused too.
+4. **Outstanding upload links.** One issued earlier can still write or recreate an object. Wait out
+   the upload drain of section 9, step 2, counted from the commit of step 2 here. No bound
+   established means the drain has not ended.
+5. **Outstanding download links.** Delete the affected objects: those a link may exist for, or the
+   whole bucket if that cannot be established. This destroys athletes' draft photos, so a founder
+   approves it and does it in the dashboard, since no app role can. After the drain, list again and
+   repeat until a check made after the drain finds none of them.
+6. **Test old links.** Links of every kind issued before the rollback (signed, public and
+   transformed) must fail when fetched cold, from a previously cached URL, and after a download that
+   was in flight has ended. Copies already downloaded cannot be recalled.
+
+**Access is declared disabled only when steps 3 to 6 have all passed, with recorded results.** Until
+then the incident stays open. A missing or inconclusive result counts as a failure.
+
+Afterwards athlete access **stays disabled**, and publishing stays off, until a founder approves a
+new migration that has passed H1-D and H1-R. Time passing does not reopen it. Meanwhile unpublish
+works as usual, and the founder deletes draft photos on an athlete's request or for an account
+deletion, because the owner no longer can.
 
 Until M1b is applied, no athlete can upload a draft photo and **publishing stays switched off**.
 
@@ -189,8 +227,14 @@ Errors: `PT409` stale; `42501` not eligible; `23514` invalid field; `23505` slug
 
 ## 6. Draft fields
 
-The allow-list, and the rules the database must apply. `src/lib/draft-fields.ts` (PR #43) is the
-same contract in the application; a shared set of accept and reject cases tests both.
+The allow-list, and the rules the database must apply. `src/lib/draft-fields.ts` (merged, PR #43) is
+the same contract in the application; a shared set of accept and reject cases tests both. It is not
+enforcement, since the athlete's browser runs it.
+
+The application accepts athlete input only as JSON text and sends the **checked result**, never the
+original text: the `value` of `validateDraftFields` as `p_fields`, the `changes` of
+`applyDraftPatch` as `p_changes`. Input must not be built from non-finite numbers, which JSON writes
+as `null` and would clear a field.
 
 Text is measured in characters; NUL and unpaired surrogates are refused. JSON sizes are
 `octet_length(value::text)` of the `jsonb`.
@@ -305,7 +349,7 @@ draft table. **At cutover it must be updated to this workflow or refuse to repor
 
 M1 is one transaction with publishing **off**. It locks `athlete_profiles` exclusively and aborts
 if any profile row or legacy object exists, or either new bucket already exists. M1 gives no
-access to draft Storage; M1b adds it only after H1-D (section 2). Then: publisher,
+access to draft Storage; M1b adds it only after H1-D and H1-R (section 2). Then: publisher,
 app, verification with publishing off, founder switches it on. Recheck that the legacy bucket is
 still empty after the proven upload drain.
 
@@ -316,7 +360,8 @@ needs `EXECUTE` on its pre-request dispatcher or its calls fail.
 
 Rollback is forward only: `set_publishing(false)` (waits for commits holding the switch and
 invalidates pending records), disable the publish route if needed, keep the sweeper. Grants and
-Storage restrictions stay; unpublish works; direct client writes are not restored.
+Storage restrictions stay; unpublish works; direct client writes are not restored. If draft Storage
+is involved, or its privacy is in doubt, also run the draft Storage rollback (section 2).
 
 ## 11. Test plan
 
@@ -343,6 +388,7 @@ Storage restrictions stay; unpublish works; direct client writes are not restore
 | Deletion cannot close early: Auth present, object present, drain not passed | H | I7 |
 | Public RPC: 18 columns, only `{label, url}` | S, H | I8 |
 | Cutover abort conditions and rollback | H | I1 |
+| Draft Storage rollback, starting from a public bucket, an extra permissive policy, and unused upload and download links | S, H | I3 |
 
 ## 12. Hosted testing
 
@@ -355,9 +401,10 @@ identities (invited, second invited, uninvited, revoked); no production data.
 | H0 | Can a custom-role token be limited to section 2's publisher rights under the project's signing keys, and how is it expired and revoked? | choosing publisher hosting |
 | H1 | Clients cannot write or sign uploads in the published bucket; the public can read a named object but not list; the publisher can neither sign nor read live or uncommitted copies, nor issue signed uploads | building against it |
 | H1-D | The draft Storage refusals and owner operations listed in section 2 | any athlete access to draft Storage (M1b), and again after any permission change |
-| H2 | When download URLs stop working after deletion, cold, cached and in flight | production |
+| H1-R | The draft Storage rollback in section 2, run end to end from a deliberately exposed bucket with links already issued and cached | M1b in production |
+| H2 | When download URLs stop working after deletion, cold, cached and in flight | M1b in production |
 | H3 | Publisher maximum run time and upload completion bound | production |
-| H4 | Completion bounds for signed and resumable uploads; disabling unused upload modes | first deletion |
+| H4 | Completion bounds for signed and resumable uploads; disabling unused upload modes | M1b in production, and the first deletion |
 | H5 | The concurrency and failure tests; confirmed-email and email-change behavior | production |
 | H6 | Migration order, rollback, effective grants and policies | production |
 
@@ -365,5 +412,5 @@ H0 on a disposable prototype informs the decision; rerun it against the final mi
 
 ## 13. First coding milestone
 
-`src/lib/draft-fields.ts`, built as PR #43: the section 6 contract as a validator, partial patches
-and the domain mapping. When the SQL is written, shared cases hold the two to the same behavior.
+Done. `src/lib/draft-fields.ts`, merged in PR #43 (`f90e99e`): the section 6 contract as a validator,
+partial patches and the domain mapping. Nothing calls it yet. When the SQL is written, shared cases hold the two to the same behavior.

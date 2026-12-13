@@ -1,7 +1,7 @@
 # Proposal: private drafts and explicit Publish Changes
 
 Status: **proposed. No migration, function or route exists.** The detail is in the
-[M1 specification](private-draft-m1-spec.md). Written against `main` @ `0de310f8`; live database
+[M1 specification](private-draft-m1-spec.md). Aligned with `main` @ `f90e99e`; live database
 state comes from the founder record in `docs/ai/NOW.md` and was not verified.
 
 Founder decisions already made: one private draft covering content **and** design; switching looks
@@ -91,12 +91,18 @@ M3, showing design publicly, **widens the public projection** and needs separate
 
 ## Sequence
 
-1. First coding milestone: the draft field contract (no database).
+1. First coding milestone: the draft field contract (no database). **Done**, merged in PR #43.
 2. Founder: migration histories; disposable project; gates H0 and H1.
 3. Publisher hosting and guardian sequencing decisions.
 4. SQL, publisher and app code with contract tests. Merged, not deployed.
-5. M1 on non-production; H2, H3, H5, H6.
-6. Production M1, publisher and app; verify with publishing off; switch on; invite.
+5. M1, then M1b, on non-production; H1-D, H1-R, and H2 to H6.
+6. Production M1, publisher and app; verify with publishing off. No draft photo access yet.
+7. Production M1b, with its own founder approval, only after H1-D, H1-R, H2 and H4 pass. Then switch
+   on; invite.
+
+**If draft photo privacy ever fails or cannot be shown**, the rehearsed rollback in the
+specification restores a private, deny-all bucket and waits out old links. Athlete access then stays
+off until a founder approves turning it back on.
 
 ## Founder decisions before SQL
 
