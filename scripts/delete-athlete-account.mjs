@@ -97,6 +97,7 @@ import {
 import { enumerateOwnerNamespace, makeStorageLister } from "./lifecycle/enumerate.mjs";
 import { sendDeletionOtp, verifyDeletionOtp, confirmIdentity } from "./lifecycle/reauth.mjs";
 import { runDeletion, MODE } from "./lifecycle/orchestrator.mjs";
+import { unpublishOwnProfile } from "./lifecycle/unpublish.mjs";
 import { readHiddenLine, readVisibleLine } from "./lifecycle/terminal.mjs";
 
 const BUCKET = "athlete-media";
@@ -276,18 +277,7 @@ function buildPorts({ token, identity, workDir, rl }) {
       };
     },
 
-    unpublish: async (uid) => {
-      const r = await api(`/rest/v1/athlete_profiles?owner_user_id=eq.${uid}`, {
-        token,
-        method: "PATCH",
-        body: { is_published: false },
-        headers: { Prefer: "return=representation" },
-      });
-      if (r.status !== 200 || !Array.isArray(r.json) || r.json.length !== 1) {
-        return { ok: false, status: r.status };
-      }
-      return { ok: r.json[0].is_published === false, status: r.status };
-    },
+    unpublish: (uid) => unpublishOwnProfile({ api, token, uid }),
 
     /**
      * Anonymous public lookup. Deliberately sends no Authorization beyond the publishable key,
