@@ -3,9 +3,9 @@
 Status: **preparation only.** No test project exists and nothing has been linked or applied. Each step
 needs separate founder authorization.
 
-Aligned with `main` @ `846d062` and the private-draft specification in PR #40 (not yet merged).
-Gate names such as H0 and H1-D are defined there, section 12. This file is the plan for running
-them.
+Aligned with `main` @ `1bcbf70`, the private-draft specification in PR #40 and the draft SQL in PR #47 (neither
+merged). Gate names such as H0 and H1-D are defined in the specification, section 12. This file is the plan for running
+them. The detailed plan for the first two is [`h0-h1-test-plan.md`](h0-h1-test-plan.md).
 
 ## 1. Project inventory
 
@@ -21,9 +21,9 @@ Migration histories, read live and read-only by a founder on 2026-12-13:
 the files, nor what the deployed application does.
 
 **Runtime Acceptance is past what this repository records.**
-- Eight of its 23 migrations are on no GitHub branch or pull request. They were found on 2026-12-13,
-  committed but not pushed, in a founder's local clone. Until they are backed up, that is the only known
-  copy. File names match the history; whether their contents match what was applied is not checked.
+- Eight of its 23 migrations are on no GitHub branch or pull request. They were found on 2026-12-13, committed but not
+  pushed, in a founder's local clone, which has since been backed up. File names match the history; whether their
+  contents match what was applied is not checked.
 - It has the arming migration, `20261014000003`, so every API request there may run the guardian hook.
   The history does not show whether the hook is still on.
 - `docs/ai/RUNBOOK-phase2-acceptance.md` still expects 14 migrations there and says nothing has run. Do
@@ -63,15 +63,67 @@ run the SQL and race tests, but not the hosted Storage, signing-key or caching g
 | --- | --- |
 | Data | none copied; never production or Ops |
 | PostgreSQL | 17, the same as all three projects |
-| Plan | match production's. Caching can differ by plan, so otherwise the photo link results do not transfer |
+| Plan | Free is enough for stage 1 (see Cost). From stage 2 on, match production's. Caching can differ by plan, so otherwise the photo link results do not transfer |
 | Settings | email OTP sign-in, access token lifetime 1800 s |
-| Test accounts | four: invited, second invited, uninvited, revoked. Addresses the founders control; no real athletes |
+| Test accounts | Stage 1: none, only made-up user ids. Later: four, invited, second invited, uninvited and revoked. Addresses the founders control; no real athletes |
 | Secrets | stay with the founder or in an ignored local file. Never in chat, the repository or CI |
 | Teardown | delete the project when testing ends |
 
-**Protecting existing links.** The Supabase CLI remembers one project per checkout. Linking the test
+### Cost
+
+Prices were read from Supabase's documentation on 2026-12-13. Check the dashboard before approving.
+
+| Choice | Cost | Good for |
+| --- | --- | --- |
+| **Free project (recommended first)** | $0, if a slot is free | H0, H1, and the SQL and race tests |
+| Extra project in an organization already on Pro | $0.01344 an hour for Micro: about $0.32 a day, $2.26 a week, $10 a month | H2 and H4, if production is on Pro |
+| A new Pro organization | $25 a month, with $10 of compute included | Only if neither of the above is possible |
+
+- Each person gets [two active free projects](https://supabase.com/docs/guides/platform/billing-on-supabase), counted across
+  every organization they own or administer. Paused projects do not count. Free projects pause after about a week without
+  use, and one organization cannot mix plans.
+- [Compute](https://supabase.com/docs/guides/platform/manage-your-usage/compute) is charged per started hour and is **not
+  limited by the spend cap**. Deleting the project ends it.
+- The permission questions in H0 and H1 do not depend on the plan. Caching does:
+  [Smart CDN](https://supabase.com/docs/guides/storage/cdn/smart-cdn) is on for Pro and above. So repeat H1 tests 4 and 9
+  on production's plan together with H2.
+
+### Access, kept to the minimum
+
+| Credential | Used for | Limit |
+| --- | --- | --- |
+| Test project's database password | Applying and reading the test SQL | That project only |
+| Test project's publishable key | Calling its APIs | Public by design |
+| Signing key made for the test project | Short-lived test tokens | That project only, deleted with it |
+
+These go in one ignored file on the machine that runs the tests, **never in chat, the repository or CI**.
+
+**Not needed, and not to be shared:**
+- **A Supabase access token or CLI login.** It reaches every project in the account, production included.
+- The secret (`service_role`) key. Fixtures are loaded with SQL.
+- Any credential of the three existing projects.
+
+The test script must stop unless the project reference equals the one a founder supplied, differs from the three existing
+projects, and the preflight finds an empty database.
+
+### Who does what
+
+| Step | Who | Why |
+| --- | --- | --- |
+| Check plan and free slots; create the project; accept any cost | **Founder** | Account and billing |
+| Put the three credentials in the ignored file | **Founder** | Secrets stay out of chat |
+| Import the test signing key and rotate it in | **Founder** | Dashboard only |
+| Review the SQL and say go | **Founder** | Schema and permission changes need approval |
+| Delete the project | **Founder** | Account |
+| Write the test script; generate the key file; run preflight, setup, tests and checks; write the results | **Claude** | Automatic once the file exists |
+
+That is about 20 minutes of founder time, plus a 20-minute wait between importing and rotating the key.
+
+### Protecting existing links
+
+The Supabase CLI remembers one project per checkout. Linking the test
 project in a checkout linked to production replaces that link, and a later `db push` goes to the
-wrong database.
+wrong database. H0 and H1 connect directly and need no CLI link. For M1 itself:
 
 1. Build a **release folder** as the specification describes (section 14): exactly the 11 base files and
    M1, outside every checkout.
@@ -86,7 +138,7 @@ Rehearse the refusals here first: a wrong project, an unexpected remote version 
 each stop the release.
 
 This repository's Claude settings do not pre-approve the Supabase CLI and deny edits under
-`supabase/`, so a founder runs these steps.
+`supabase/`, so a founder runs these release steps.
 
 ## 4. Guardian migrations: decided
 
@@ -118,9 +170,11 @@ stays off.
 
 Stage 1 uses throwaway SQL on the test project. It is not a migration, but it still needs approval.
 
-**Running them.** Access tests can run as Node scripts against the REST and Storage APIs. Races and
-setup need direct SQL: `psql` is recorded as blocked on the authoring machine (`NOW.md`), so use
-another machine, or the test project's SQL editor where one session is enough.
+**Running them.** Access tests run as Node scripts against the REST and Storage APIs. Races and setup need a direct
+database connection: `psql` is recorded as blocked on the authoring machine (`NOW.md`), so the script uses a Node
+PostgreSQL client, installed in its own folder outside the app's dependencies.
+
+Stage 1 uses a small model, not M1, and its project is emptied or deleted before stage 3.
 
 **Before any hosted project,** PR #46 runs the M1 SQL on a real PostgreSQL 17 server in GitHub Actions, at no
 cost. Races and row-level security with stand-in roles can be tested there first. Supabase's own roles,
@@ -129,8 +183,8 @@ sign-in, Storage and the publisher credential cannot.
 ## 6. Founder actions, in order
 
 1. ~~Confirm each project's role and read its history.~~ **Done 2026-12-13.**
-2. Back up the eight guardian migration files. They are found, but exist only in one local clone.
+2. ~~Back up the eight guardian migration files.~~ **Done**, reported by a founder on 2026-12-13.
 3. ~~Decide on the guardian files.~~ **Decided 2026-12-13:** unchanged, with a separate release folder.
-4. Check plan and free project slots.
-5. Approve creating the test project and its cost, and name who runs CLI and SQL steps.
-6. Approve the stage 1 throwaway SQL and a **test-only** publisher token.
+4. Review [`h0-h1-test-plan.md`](h0-h1-test-plan.md) and its SQL.
+5. Check whether a free project slot is available, and which plan production is on.
+6. Create the empty project and supply its three credentials, as in section 3.

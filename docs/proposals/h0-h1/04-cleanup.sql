@@ -1,0 +1,29 @@
+-- Cleanup, if the project is kept for later tests. Deleting the project is simpler.
+-- First empty and delete both buckets in the dashboard: deleting rows with SQL would
+-- leave the files behind.
+begin;
+do $$
+begin
+  if exists (select 1 from storage.buckets where id in ('h1-published', 'h1-control')) then
+    raise exception 'empty and delete the two h1 buckets first';
+  end if;
+end;
+$$;
+drop policy "h0 publisher inserts a pending copy" on storage.objects;
+drop policy "h0 publisher finds a dead copy to delete" on storage.objects;
+drop policy "h0 publisher deletes a dead copy" on storage.objects;
+drop policy "h1 anyone reads a published photo by name" on storage.objects;
+drop policy "h1 control" on storage.objects;
+drop function public.h0_commit(uuid);
+drop table public.h0_canary;
+drop schema h0h1 cascade;
+revoke all on table storage.objects from h0_publisher;
+revoke all on schema public, storage from h0_publisher;
+drop role h0_publisher;
+commit;
+-- Nothing may remain:
+select count(*) = 0 as clean from (
+  select 1 from pg_roles where rolname = 'h0_publisher'
+  union all select 1 from pg_namespace where nspname = 'h0h1'
+  union all select 1 from pg_policy where polname like 'h0 %' or polname like 'h1 %'
+) as remaining;
