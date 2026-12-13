@@ -8,7 +8,7 @@ empty test project in [`nonprod-database-testing.md`](nonprod-database-testing.m
 | **H0** | Can a token be limited to the publisher's few rights, and be stopped quickly? |
 | **H1** | Is the published bucket closed to every client write, and readable only one exactly named published photo at a time? |
 
-The files are in [`h0-h1/`](h0-h1/). They model M1 in miniature: one table stands in for `published_media` and the
+The SQL is in [`h0-h1/`](h0-h1/) and the program that runs the tests is in `scripts/hosted-tests/h0-h1/`. The SQL models M1 in miniature: one table stands in for `published_media` and the
 live rows. Both gates are run again on the real M1 SQL when it exists.
 
 | File | Purpose |
@@ -18,11 +18,15 @@ live rows. Both gates are run again on the real M1 SQL when it exists.
 | `02-verify.sql` | Read only. Lists everything the publisher has |
 | `03-stop.sql` | The emergency stop, also test H0-12 |
 | `04-cleanup.sql` | Removes it all. Not needed if the project is deleted |
-| `mint-test-token.mjs` | Makes one short-lived test token. Refuses `service_role` and more than one hour |
+| `run.mjs` | Runs all of the above and the tests, and writes the report. Cannot run without a founder's settings file |
 
 **Checked so far:** all five SQL files ran in a local in-memory PostgreSQL 17 with stand-in Storage tables, and each
 policy allowed and refused what it should. That shows the SQL is sound. It says nothing about Supabase's real
 roles, Storage or tokens, which is what the gates are for.
+
+The runner was tested against a local stand-in that executes this SQL. It passes a correct project and fails each of 17
+deliberately broken ones, such as a missing operation check, a readable private photo or a stop that does nothing.
+`npm test` repeats this. **Not exercised yet:** its database connection, and how the real services word their answers.
 
 ## Roles and permissions
 
@@ -89,8 +93,9 @@ abandoned. Expected results use these names.
 | 14 | Rotate to a new key and revoke the old one | Old tokens refused; time recorded |
 | 15 | **On paper:** how production renews the token without the signing key on the app host | A written method a founder accepts |
 
-**H0-15 has no known answer yet.** The options to judge are: a founder makes a token by hand at a fixed interval; or a
-separate, minimal service holds the key. Test 12 gives either one a fast stop that does not sign athletes out.
+**H0-15 has no known answer yet.** Four options are compared in
+[`h0-15-credential-renewal.md`](h0-15-credential-renewal.md). Test 12 gives all of them a fast stop that does not sign
+athletes out.
 
 ## H1 tests
 
@@ -128,12 +133,25 @@ Passing both allows building the publisher. It does not approve production, draf
 
 ## Steps and cleanup
 
-1. Preflight, setup, verify. Save the verify output. It should show only what the tables above list; one extra
-   membership held by the role that ran the setup is normal.
-2. Make the tokens, load the fixtures, run H1, then H0. Tests 12 to 14 go last because they break the publisher.
-3. Save results without tokens, keys, signed URLs or the project reference.
-4. Delete the project, or empty both buckets in the dashboard and run `04-cleanup.sql`, which must answer `clean`.
-5. Delete the local key file.
+All commands are `node scripts/hosted-tests/h0-h1/run.mjs <command>`. Settings, the test key and results stay in
+`.env.h0h1/`, which git ignores.
 
-The script that sends these requests is not written. It is the next step after this plan is approved, and needs no hosted
-access to write.
+| Step | Command | Who |
+| --- | --- | --- |
+| 1. Make the settings folder and a new test signing key | `init` | Claude |
+| 2. Create the empty project. Import the key, wait 20 minutes, rotate it in. Check that S3 access is off | dashboard | Founder |
+| 3. Fill in `config.json` and add the database certificate | edit the two files | Founder |
+| 4. Check the settings without connecting | `check --project <ref>` | Claude |
+| 5. Preflight, setup, H1, H0 and the final stop | `run --project <ref>` | Claude, after a founder says go |
+| 6. Rotate to another key and revoke the first | dashboard | Founder |
+| 7. Confirm the old key is refused (H0-14) | `rotation --project <ref>` | Claude |
+| 8. Delete the project and `.env.h0h1/` | dashboard | Founder |
+
+- The runner refuses to start unless the project is named twice, differs from the three existing projects, and every
+  address belongs to it. It refuses secret keys. It stops if the project is not empty.
+- It needs the `pg` database client, installed in the ignored folder, not in the app: `npm install --prefix .env.h0h1 pg`.
+- The first unexpected access ends the run. The publisher is switched off at the end of every run.
+- The report holds statuses only: no token, key, link or project reference.
+- `featuresOff` lists `transform` and `s3`. A Free project is expected to have no image resizing. Both are then reported
+  as still to test on production's plan, not as passed.
+- To run again in the same project, `cleanup --project <ref>` removes everything first.

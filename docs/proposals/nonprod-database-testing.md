@@ -111,11 +111,11 @@ projects, and the preflight finds an empty database.
 | Step | Who | Why |
 | --- | --- | --- |
 | Check plan and free slots; create the project; accept any cost | **Founder** | Account and billing |
-| Put the three credentials in the ignored file | **Founder** | Secrets stay out of chat |
+| Put the settings and the database certificate in the ignored folder | **Founder** | Secrets stay out of chat |
 | Import the test signing key and rotate it in | **Founder** | Dashboard only |
 | Review the SQL and say go | **Founder** | Schema and permission changes need approval |
 | Delete the project | **Founder** | Account |
-| Write the test script; generate the key file; run preflight, setup, tests and checks; write the results | **Claude** | Automatic once the file exists |
+| Generate the key file; run preflight, setup, tests and checks; write the results | **Claude** | The script is written: `scripts/hosted-tests/h0-h1/` |
 
 That is about 20 minutes of founder time, plus a 20-minute wait between importing and rotating the key.
 
@@ -185,6 +185,6 @@ sign-in, Storage and the publisher credential cannot.
 1. ~~Confirm each project's role and read its history.~~ **Done 2026-12-13.**
 2. ~~Back up the eight guardian migration files.~~ **Done**, reported by a founder on 2026-12-13.
 3. ~~Decide on the guardian files.~~ **Decided 2026-12-13:** unchanged, with a separate release folder.
-4. Review [`h0-h1-test-plan.md`](h0-h1-test-plan.md) and its SQL.
+4. Review [`h0-h1-test-plan.md`](h0-h1-test-plan.md), its SQL and its runner.
 5. Check whether a free project slot is available, and which plan production is on.
 6. Create the empty project and supply its three credentials, as in section 3.

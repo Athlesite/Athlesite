@@ -1,0 +1,279 @@
+/**
+ * A local stand-in for the parts of Supabase that the H0/H1 runner talks to.
+ *
+ * FOR TESTING THE RUNNER ONLY. The reviewed SQL and its policies really run, in an
+ * in-memory PostgreSQL. The HTTP side is a guess at how Supabase behaves, so nothing
+ * here is evidence about Supabase.
+ *
+ * `faults` breaks it on purpose, to show that the gates notice.
+ */
+import { createServer } from "node:http";
+import { createPublicKey, randomUUID, verify } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+
+const PLATFORM = `
+  create role anon; create role authenticated; create role service_role bypassrls;
+  create role authenticator noinherit login;
+  grant anon, authenticated, service_role to authenticator;
+  create schema auth;
+  create table auth.users (id uuid primary key);
+  create schema storage;
+  grant usage on schema storage to anon, authenticated, service_role;
+  create table storage.buckets (
+    id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text,
+    version text, metadata jsonb, updated_at timestamptz default clock_timestamp(), unique (bucket_id, name)
+  );
+  alter table storage.objects enable row level security;
+  alter table storage.buckets enable row level security;
+  grant all on storage.objects, storage.buckets to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+  create function storage.allow_any_operation(ops text[]) returns boolean language sql stable as $$
+    select coalesce(
+      regexp_replace(current_setting('storage.operation', true), '^storage\\.', '')
+        = any (select regexp_replace(op, '^storage\\.', '') from unnest(ops) as op), false)
+  $$;
+  create function storage.allow_only_operation(op text) returns boolean language sql stable as $$
+    select storage.allow_any_operation(array[op])
+  $$;
+`;
+
+const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
+
+export async function startFakeSupabase({ signingKey, featuresOff, faults = {} }) {
+  const pg = new PGlite();
+  await pg.exec(PLATFORM);
+  if (faults.before) await pg.exec(faults.before);
+
+  const files = new Map();
+  const links = new Map();
+  let revokedKey = false;
+  const { kty, crv, x, y } = signingKey;
+  const publicKey = createPublicKey({ key: { kty, crv, x, y }, format: "jwk" });
+
+  function roleOf(token) {
+    if (!token || token.startsWith("sb_publishable_")) return "anon";
+    const [head, body, signature] = token.split(".");
+    const decode = (part) => JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+    const claims = decode(body);
+    if (faults.acceptAnyToken) return claims.role;
+    if (revokedKey || decode(head).alg !== "ES256") return null;
+    const ok = verify(
+      "sha256", Buffer.from(`${head}.${body}`), { key: publicKey, dsaEncoding: "ieee-p1363" },
+      Buffer.from(signature, "base64url")
+    );
+    return ok && (faults.ignoreExpiry || claims.exp > Date.now() / 1000) ? claims.role : null;
+  }
+
+  /** Runs one statement as an API role, as Storage and the Data API do. */
+  async function as(role, operation, statement, { keep = true } = {}) {
+    const [{ may }] = (await pg.query(
+      "select pg_has_role('authenticator', $1, 'SET') as may", [role]
+    )).rows;
+    if (!may && !faults.stopIgnored) throw Object.assign(new Error("permission denied to set role"), { code: "42501" });
+    await pg.exec("begin");
+    try {
+      await pg.exec(`set local role ${role}; set local storage.operation = ${quote(operation)}`);
+      const { rows } = await pg.query(statement);
+      await pg.exec(keep ? "commit" : "rollback");
+      return rows;
+    } catch (error) {
+      await pg.exec("rollback");
+      throw error;
+    }
+  }
+
+  const insert = (bucket, name, upsert) =>
+    `insert into storage.objects (bucket_id, name, version, metadata)
+     values (${quote(bucket)}, ${quote(name)}, ${quote(randomUUID())}, '{"eTag": "x"}')
+     ${upsert ? "on conflict (bucket_id, name) do update set version = excluded.version, updated_at = clock_timestamp()" : ""}`;
+  const select = (bucket, name) =>
+    `select name from storage.objects where bucket_id = ${quote(bucket)} and name = ${quote(name)}`;
+  const under = (bucket, prefix) =>
+    `select name from storage.objects where bucket_id = ${quote(bucket)} and starts_with(name, ${quote(prefix)})`;
+
+  const missing = { status: 404, json: { error: "not_found", message: "Object not found" } };
+
+  async function storage(role, method, path, body, headers) {
+    let m;
+    const put = async (bucket, name, operation, upsert, bytes) => {
+      await as(role, operation, insert(bucket, name, upsert));
+      files.set(`${bucket}/${name}`, bytes);
+      return { status: 200, json: { Key: `${bucket}/${name}` } };
+    };
+    const read = async (bucket, name, operation) =>
+      (await as(role, operation, select(bucket, name))).length > 0
+        ? { status: 200, bytes: files.get(`${bucket}/${name}`) } : missing;
+    const removeNames = async (bucket, names, operation) => {
+      const gone = await as(role, operation,
+        `delete from storage.objects where bucket_id = ${quote(bucket)} and name in (${names.map(quote).join(",")}) returning name`);
+      for (const { name } of gone) files.delete(`${bucket}/${name}`);
+      return gone;
+    };
+    const json = () => JSON.parse(body.toString("utf8") || "{}");
+
+    if (path === "/object/copy" || path === "/object/move") {
+      const { bucketId, sourceKey, destinationBucket, destinationKey } = json();
+      const operation = `storage.object.${path.slice(8)}`;
+      if ((await as(role, operation, select(bucketId, sourceKey))).length === 0) return missing;
+      const bytes = files.get(`${bucketId}/${sourceKey}`);
+      if (path === "/object/copy") return put(destinationBucket, destinationKey, operation, false, bytes);
+      const moved = await as(role, operation,
+        `update storage.objects set bucket_id = ${quote(destinationBucket)}, name = ${quote(destinationKey)}
+         where bucket_id = ${quote(bucketId)} and name = ${quote(sourceKey)} returning name`);
+      if (moved.length === 0) return missing;
+      files.delete(`${bucketId}/${sourceKey}`);
+      files.set(`${destinationBucket}/${destinationKey}`, bytes);
+      return { status: 200, json: { message: "Successfully moved" } };
+    }
+    if ((m = /^\/object\/list(-v2)?\/([^/]+)$/.exec(path))) {
+      const { prefix, search = "" } = json();
+      const found = (await as(role, m[1] ? "storage.object.list_v2" : "storage.object.list", under(m[2], prefix)))
+        .filter(({ name }) => name.includes(search));
+      return { status: 200, json: m[1] ? { objects: found, folders: [] } : found };
+    }
+    if ((m = /^\/object\/upload\/sign\/([^/]+)\/(.+)$/.exec(path))) {
+      await as(role, "storage.object.sign_upload_url", insert(m[1], m[2]), { keep: false });
+      return { status: 200, json: { url: "/object/upload/sign/x?token=x" } };
+    }
+    if ((m = /^\/object\/sign\/([^/]+)$/.exec(path))) {
+      const found = [];
+      for (const name of json().paths) {
+        const ok = (await as(role, "storage.object.sign_many", select(m[1], name))).length > 0;
+        found.push({ path: name, signedURL: ok ? "/object/sign/x?token=x" : null });
+      }
+      return { status: 200, json: found };
+    }
+    if ((m = /^\/object\/sign\/([^/]+)\/(.+)$/.exec(path))) {
+      if (method === "GET") {
+        const link = links.get(headers.linkToken);
+        return link ? { status: 200, bytes: files.get(link) } : missing;
+      }
+      if ((await as(role, "storage.object.sign", select(m[1], m[2]))).length === 0) return missing;
+      const token = randomUUID();
+      links.set(token, `${m[1]}/${m[2]}`);
+      return { status: 200, json: { signedURL: `${path}?token=${token}` } };
+    }
+    if ((m = /^\/object\/info\/([^/]+)\/(.+)$/.exec(path))) return read(m[1], m[2], "object.get_authenticated_info");
+    if ((m = /^\/render\/image\/authenticated\/([^/]+)\/(.+)$/.exec(path))) {
+      if (featuresOff.includes("transform")) return { status: 400, json: { error: "feature not enabled" } };
+      return read(m[1], m[2], "storage.render.image_authenticated");
+    }
+    if ((m = /^\/(?:object|render\/image)\/public\/([^/]+)\/(.+)$/.exec(path))) {
+      const [bucket] = (await pg.query(`select public from storage.buckets where id = ${quote(m[1])}`)).rows;
+      return bucket?.public ? { status: 200, bytes: files.get(`${m[1]}/${m[2]}`) } : missing;
+    }
+    if ((m = /^\/object\/authenticated\/([^/]+)\/(.+)$/.exec(path))) {
+      return read(m[1], m[2], "storage.object.get_authenticated");
+    }
+    if (path === "/upload/resumable") {
+      const meta = Object.fromEntries(headers["upload-metadata"].split(",").map((part) => {
+        const [key, value] = part.split(" ");
+        return [key, Buffer.from(value, "base64").toString("utf8")];
+      }));
+      await as(role, "storage.tus.upload.create", insert(meta.bucketName, meta.objectName), { keep: false });
+      return { status: 201 };
+    }
+    if ((m = /^\/s3\/([^/]+)\/(.+)$/.exec(path))) {
+      if (featuresOff.includes("s3")) return { status: 403, json: { code: "AccessDenied" } };
+      return put(m[1], m[2], "storage.s3.object.put", true, body);
+    }
+    if ((m = /^\/object\/([^/]+)$/.exec(path)) && method === "DELETE") {
+      return { status: 200, json: await removeNames(m[1], json().prefixes, "storage.object.delete_many") };
+    }
+    if ((m = /^\/object\/([^/]+)\/(.+)$/.exec(path))) {
+      if (method === "POST") return put(m[1], m[2], "storage.object.upload", headers["x-upsert"] === "true", body);
+      if (method === "DELETE") {
+        return (await removeNames(m[1], [m[2]], "storage.object.delete")).length > 0 ? { status: 200, json: {} } : missing;
+      }
+      const updated = await as(role, "storage.object.upload_update",
+        `update storage.objects set version = ${quote(randomUUID())}, updated_at = clock_timestamp()
+         where bucket_id = ${quote(m[1])} and name = ${quote(m[2])} returning name`);
+      if (updated.length === 0) return missing;
+      files.set(`${m[1]}/${m[2]}`, body);
+      return { status: 200, json: {} };
+    }
+    if ((m = /^\/bucket(?:\/([^/]+))?(\/empty)?$/.exec(path))) {
+      const where = `where id = ${quote(m[1])} returning id`;
+      const statement = {
+        GET: "select id from storage.buckets",
+        POST: m[2] ? `select id from storage.buckets where id = ${quote(m[1])}`
+          : `insert into storage.buckets (id, public) values (${quote(json().id)}, true) returning id`,
+        PUT: `update storage.buckets set public = true ${where}`,
+        DELETE: `delete from storage.buckets ${where}`,
+      }[method];
+      const found = await as(role, `storage.bucket.${method}`, statement);
+      if (method === "GET") return { status: 200, json: found };
+      return found.length > 0 ? { status: 200, json: {} } : missing;
+    }
+    return { status: 400, json: { error: "no such route" } };
+  }
+
+  async function data(role, method, path, body, headers) {
+    const schema = headers["accept-profile"] ?? "public";
+    if (schema !== "public") return { status: 406, json: { code: "PGRST106" } };
+    if (path === "/rpc/h0_commit") {
+      const [{ answer }] = await as(role, "", `select public.h0_commit(${quote(JSON.parse(body).p_id)}) as answer`);
+      return { status: 200, json: answer };
+    }
+    if (path === "/h0_canary") return { status: 200, json: await as(role, "", "select note from public.h0_canary") };
+    return { status: 404, json: { code: "PGRST205" } };
+  }
+
+  // One request at a time: there is one database connection.
+  let queue = Promise.resolve();
+  const server = createServer((request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      queue = queue.then(async () => {
+        const url = new URL(request.url, "http://localhost");
+        const headers = { ...request.headers, linkToken: url.searchParams.get("token") };
+        let answer;
+        try {
+          const token = headers["x-amz-security-token"] ?? headers.authorization?.replace(/^Bearer /, "");
+          const role = roleOf(token);
+          const body = Buffer.concat(chunks);
+          const path = decodeURIComponent(url.pathname);
+          if (faults.http?.(path, request.method, role)) answer = faults.http(path, request.method, role);
+          else if (role === null) answer = { status: 401, json: { error: "invalid token" } };
+          else if (path.startsWith("/storage/v1")) answer = await storage(role, request.method, path.slice(11), body, headers);
+          else if (path.startsWith("/rest/v1")) answer = await data(role, request.method, path.slice(8), body, headers);
+          else if (path === "/graphql/v1") answer = { status: 200, json: { data: { __schema: { queryType: { fields: [] } } } } };
+          else answer = { status: 403, json: { error: "not allowed" } };
+        } catch (error) {
+          answer = { status: error.code === "23505" ? 409 : error.code === "42501" ? 403 : 500, json: { error: error.code ?? "fault" } };
+        }
+        response.writeHead(answer.status, { "content-type": answer.bytes ? "image/png" : "application/json" });
+        response.end(answer.bytes ?? JSON.stringify(answer.json ?? {}));
+      });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+  return {
+    baseUrl: `http://127.0.0.1:${server.address().port}`,
+    db: {
+      query: async (text, parameters) => (await pg.query(text, parameters)).rows,
+      exec: async (text) => {
+        try {
+          await pg.exec(text);
+        } catch (error) {
+          await pg.exec("rollback");
+          throw error;
+        }
+      },
+    },
+    revokeKey: () => {
+      revokedKey = true;
+    },
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      await pg.close();
+    },
+  };
+}
