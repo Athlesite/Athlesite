@@ -59,8 +59,11 @@ Things that may surprise:
   deletion, once opened, stays open, and its invitation row, which holds an email address, is kept.
 - Updating `scripts/delete-athlete-account.mjs`, which does not know drafts. The draft is removed with the
   Auth user, its last step. For the pilot, run `open_account_deletion` **before** that tool. Without it,
-  removing the Auth user while the athlete is creating a draft or attesting can deadlock. PostgreSQL then
-  cancels one of the two and nothing partial is kept; if it was the removal, run it again.
+  removing the Auth user while the athlete is creating a draft or accepting newer terms can deadlock.
+  PostgreSQL then cancels one of the two (`40P01`) and nothing partial is kept; if it was the removal, run
+  it again. A first attestation at that moment fails with `23503`. Saving is not affected.
+- `open_account_deletion` ends the invitation the account **claimed**. One sent to the same address but never
+  claimed stays usable by a new account. To end that too, also run `revoke_pilot_invite(email)`.
 - The checks at cutover: exact migration history, no profile rows, no stored photos.
 
 ### Guardian support later

@@ -584,7 +584,11 @@ $$;
 -- Writes the supplied fields and leaves the rest. The caller has validated p_fields
 -- and holds the locks. Every column is named, so nothing else can be reached, and a
 -- field without NOT NULL is told apart from one that was not supplied.
-create function private.write_draft_fields(p_owner uuid, p_fields jsonb)
+--
+-- The revision is written here, in the same statement. A second update of the row in
+-- one transaction makes PostgreSQL check its foreign key again, which locks the Auth
+-- user and could deadlock with the account being removed.
+create function private.write_draft_fields(p_owner uuid, p_fields jsonb, p_revision integer)
 returns void
 language sql
 set search_path = ''
@@ -628,7 +632,9 @@ as $$
     nil_open = coalesce((p_fields ->> 'nil_open')::boolean, d.nil_open),
     nil_contact = coalesce(p_fields ->> 'nil_contact', d.nil_contact),
     nil_interests = coalesce(p_fields ->> 'nil_interests', d.nil_interests),
-    design_settings = coalesce(p_fields -> 'design_settings', d.design_settings)
+    design_settings = coalesce(p_fields -> 'design_settings', d.design_settings),
+    revision = p_revision,
+    updated_at = clock_timestamp()
   where d.owner_user_id = p_owner
 $$;
 
@@ -678,7 +684,7 @@ begin
     insert into public.athlete_profile_drafts (owner_user_id, slug, design_settings)
     values (v_owner, p_fields ->> 'slug', p_fields -> 'design_settings')
     returning * into v_draft;
-    perform private.write_draft_fields(v_owner, p_fields);
+    perform private.write_draft_fields(v_owner, p_fields, v_draft.revision);
   end if;
 
   return jsonb_build_object(
@@ -721,13 +727,8 @@ begin
     raise exception 'invalid draft field' using errcode = '23514', detail = v_problem;
   end if;
 
-  perform private.write_draft_fields(v_owner, p_changes);
-  update public.athlete_profile_drafts d
-  set revision = d.revision + 1, updated_at = clock_timestamp()
-  where d.owner_user_id = v_owner
-  returning * into v_draft;
-
-  return jsonb_build_object('draft_id', v_draft.draft_id, 'revision', v_draft.revision);
+  perform private.write_draft_fields(v_owner, p_changes, v_draft.revision + 1);
+  return jsonb_build_object('draft_id', v_draft.draft_id, 'revision', v_draft.revision + 1);
 end;
 $$;
 
@@ -742,7 +743,7 @@ revoke all on function
   private.end_participation(uuid),
   private.revoke_pilot_invite(text),
   private.open_account_deletion(uuid),
-  private.write_draft_fields(uuid, jsonb)
+  private.write_draft_fields(uuid, jsonb, integer)
 from public, anon, authenticated, service_role;
 
 revoke all on function
