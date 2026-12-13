@@ -4,6 +4,8 @@ import {
   type AthleteProfileData,
   type PublicAthleteProfileFields,
 } from "@/lib/athlete-profile";
+import { normalizeDesignSettings, type DesignSettings } from "@/lib/design-settings";
+import type { DesignSettingsColumn } from "@/lib/design-settings-persistence";
 
 /**
  * The `public.athlete_profiles` row shape, exactly as the database defines it.
@@ -236,6 +238,15 @@ export type OwnerAthleteProfileRecord = {
   heroPhotoPath: string | null;
   profilePhotoPath: string | null;
   profile: AthleteProfileData;
+  /**
+   * Private, editable presentation settings. On the owner record only, and
+   * deliberately not part of AthleteProfileData, which the public record's
+   * fields are derived from.
+   *
+   * Always the defaults today: there is no column to load them from. See
+   * design-settings-persistence.ts.
+   */
+  designSettings: DesignSettings;
 };
 
 /**
@@ -245,7 +256,9 @@ export type OwnerAthleteProfileRecord = {
  * authenticated user (see getOwnProfile in profile-repository.ts) — this
  * function performs no ownership check itself. RLS is the actual backstop.
  */
-export function toOwnerAthleteProfileRecord(row: AthleteProfileRow): OwnerAthleteProfileRecord {
+export function toOwnerAthleteProfileRecord(
+  row: AthleteProfileRow & DesignSettingsColumn
+): OwnerAthleteProfileRecord {
   return {
     scope: "owner",
     id: row.id,
@@ -257,6 +270,7 @@ export function toOwnerAthleteProfileRecord(row: AthleteProfileRow): OwnerAthlet
     heroPhotoPath: row.hero_photo_path,
     profilePhotoPath: row.profile_photo_path,
     profile: toAthleteProfileData(row),
+    designSettings: normalizeDesignSettings(row.design_settings),
   };
 }
 
