@@ -102,7 +102,7 @@ export const fieldsFor = (uid, slug, changes = {}) => ({
 /** Everything a test does with one connection, as the database owner or as a client. */
 export function actor(session) {
   const rows = async (select, parameters) => (await session.query(select, parameters)).rows;
-  const call = async (expression) => (await rows(`select ${expression} as result`))[0].result;
+  const call = async (expression) => (await rows(`select ${expression} as answer`))[0].answer;
 
   /** Runs `work` as a signed-in athlete, or as any role, then returns to the owner. */
   async function as(identity, work) {
