@@ -340,7 +340,9 @@ delete draft photos; the sweeper removes published copies.
 
 Deletion, founder-run:
 
-1. `open_account_deletion`: owner lock; insert the record; revoke the invite; unpublish.
+1. `open_account_deletion`: owner lock; insert the record; revoke the invite; unpublish. It must also revoke an
+   unclaimed invite for the verified address (founder decision, 2026-12-13), designed in
+   [`account-deletion-invitations.md`](account-deletion-invitations.md) and not yet in the SQL.
 2. Drain: the later of every record's `purge_after` and the end of the last possible upload. A
    signed upload URL can still be issued by a request in flight at revocation, so for signed
    uploads count: revocation, plus the request timeout (latest issuance), plus the URL lifetime,

@@ -33,10 +33,16 @@ A failed status request also becomes `absent`. That is safe, because the databas
 
 ## Minimum for a release
 
+**Founder decision, 2026-12-13:** text-only drafts are fine during development, but **the first athlete-facing pilot needs
+working photo upload and display.** So M1b and every gate in front of it must pass before any athlete is invited.
+
 **Backend**
 1. The finished M1, including publishing. PR #47 alone would leave no way to publish.
 2. H0, H1, H5 and H6 passed, with publishing still switched off.
-3. M1b and its gates before any draft photo. Without it, athletes get no photo upload at all, so the app must hide that control.
+3. M1b, after its gates H1-D, H1-R, H2 and H4 pass. Until then the app hides photo upload, and only founders use it.
+4. Before applying M1, check that removing an Auth user clears `athlete_participation` before `athlete_profile_drafts`.
+   PostgreSQL orders this by internal trigger names, and the other order would let a save and a removal deadlock. Nothing
+   would be lost, but the removal might need repeating.
 
 **App**
 1. Create with `create_profile_draft` and save with `save_profile_draft`, sending only the checked result of
@@ -62,6 +68,7 @@ A failed status request also becomes `absent`. That is safe, because the databas
 
 **Operations**
 1. The deletion tool runs `private.open_account_deletion` first and knows about drafts, or refuses to report completion.
+   It also ends an unclaimed invitation: [`account-deletion-invitations.md`](account-deletion-invitations.md).
 2. A founder adds the migration and its pin, from the release folder.
 3. Invitations are added only after the app is verified.
 
@@ -71,7 +78,7 @@ A failed status request also becomes `absent`. That is safe, because the databas
 2. Confirm production still has no profile rows and no photos. M1 refuses to apply otherwise.
 3. Switch maintenance on. Apply M1, with publishing off. Deploy the new app.
 4. Verify with founder test accounts: invited, not invited, revoked, two tabs saving at once, unpublish.
-5. Switch maintenance off, then publishing on, then invite.
+5. Switch maintenance off, then publishing on. Apply M1b once its gates pass, and test photos end to end. **Then** invite.
 
 An old tab left open keeps the old code. Its saves are refused, and its unsaved text is lost on reload. With no athletes in
 production at cutover, this affects founders only.
@@ -90,5 +97,4 @@ off, and fix forward. Unpublishing keeps working throughout.
 ## For the founders
 
 - The wording for "not invited" and "access ended".
-- Whether the first release goes out without photo upload, or waits for M1b.
 - Who builds the editor, and how it fits with Willy's design branches. This document assumes no design.
