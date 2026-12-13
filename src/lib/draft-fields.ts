@@ -133,6 +133,29 @@ function plainEntries(value: unknown): Map<string, unknown> | null {
   }
 }
 
+/**
+ * A copy of a list, taken by index. Null unless its own properties are exactly
+ * its indices and `length`: no hole, symbol or extra property, enumerable or not.
+ * Callers use the copy, so nothing hung on the original (an `entries` or
+ * `forEach` of its own) is ever called, and each element is read once.
+ */
+function plainList(value: unknown): unknown[] | null {
+  try {
+    if (!Array.isArray(value)) return null;
+    const length = value.length;
+    // A hole and an extra property can cancel out in the count, hence both tests.
+    if (Reflect.ownKeys(value).length !== length + 1) return null;
+    const copy: unknown[] = [];
+    for (let index = 0; index < length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(value, index)) return null;
+      copy.push(value[index]);
+    }
+    return copy;
+  } catch {
+    return null;
+  }
+}
+
 /** PostgreSQL text cannot hold NUL, and `jsonb` refuses unpaired surrogates. */
 function storable(text: string): boolean {
   return !text.includes("\u0000") && !/\p{Surrogate}/u.test(text);
@@ -243,10 +266,12 @@ const highlightLinks: Rule = (value, fail) => {
   if (!Array.isArray(value)) return fail("wrong-type");
   // Even an empty link is longer than one byte, so this many can never fit.
   if (value.length > DRAFT_LIMITS.highlightLinksBytes) return fail("too-large");
+  const items = plainList(value);
+  if (!items) return fail("wrong-type");
 
   const links: { label: string; url: string }[] = [];
   let characters = 0;
-  for (const [index, item] of value.entries()) {
+  for (const [index, item] of items.entries()) {
     const entries = plainEntries(item);
     const label = entries?.get("label");
     const raw = entries?.get("url");
@@ -274,30 +299,34 @@ function designFits(value: unknown): boolean {
 type DesignProblem = { path: string; code: DraftViolation["code"] };
 
 /**
- * Shapes the design parser would let through: a `Date` or other object where a
- * plain one belongs, and arrays with holes, which it silently closes up.
+ * Replaces the nested layout and lists in `entries` with copies, so the parser
+ * only ever sees data read once. Reports, and removes, those that cannot be
+ * copied: a `Date` or other object where a plain one belongs, and any list
+ * `plainList` refuses (the parser would silently close up its holes).
  */
-function designShapeProblems(entries: Map<string, unknown>): DesignProblem[] {
+function detachDesign(entries: Map<string, unknown>): DesignProblem[] {
   const problems: DesignProblem[] = [];
   const layout = entries.get("layout");
-  if (layout !== undefined && !plainEntries(layout)) {
-    problems.push({ path: "layout", code: "not-an-object" });
+  if (layout !== undefined) {
+    const nested = plainEntries(layout);
+    if (nested) entries.set("layout", Object.fromEntries(nested));
+    else problems.push({ path: "layout", code: "not-an-object" });
   }
   for (const path of ["order", "hidden"]) {
     const list = entries.get(path);
-    // Exactly the indices and nothing else. The count alone misses a hole filled
-    // out by an extra property; the indices alone miss a property added to a full
-    // list, which could shadow an array method the parser calls.
-    if (
-      Array.isArray(list) &&
-      (Object.keys(list).length !== list.length ||
-        !Array.from({ length: list.length }, (_, i) => i).every((i) =>
-          Object.prototype.hasOwnProperty.call(list, i)
-        ))
-    ) {
-      problems.push({ path, code: "not-an-array" });
+    let isList = false;
+    try {
+      isList = Array.isArray(list);
+    } catch {
+      // A revoked proxy: not a list, and not anything else that can be read.
+      isList = true;
     }
+    if (!isList) continue;
+    const copy = plainList(list);
+    if (copy) entries.set(path, copy);
+    else problems.push({ path, code: "not-an-array" });
   }
+  for (const problem of problems) entries.delete(problem.path);
   return problems;
 }
 
@@ -338,13 +367,13 @@ function applyDesignChange(
   current: DesignSettings,
   patch: unknown
 ): { applied: DesignSettings | null; problems: DesignProblem[] } {
-  if (!designFits(patch)) return { applied: null, problems: [{ path: "", code: "too-large" }] };
-
   const entries = plainEntries(patch);
   if (!entries) return { applied: null, problems: [{ path: "", code: "not-an-object" }] };
 
-  const problems = designShapeProblems(entries);
-  for (const problem of problems) entries.delete(problem.path);
+  const problems = detachDesign(entries);
+  if (!designFits(Object.fromEntries(entries))) {
+    return { applied: null, problems: [{ path: "", code: "too-large" }] };
+  }
 
   const shape = serializeDesignSettings(current);
   const remaining = knownControls(entries, shape, "", problems);
@@ -399,16 +428,17 @@ function applyDesignChange(
  * partial changes go through `applyDraftPatch`.
  */
 const designSettings: Rule = (value, fail) => {
-  if (!designFits(value)) return fail("too-large");
+  const supplied = plainEntries(value);
+  if (!supplied) return fail("not-an-object");
 
-  const entries = plainEntries(value);
-  if (entries) {
-    const problems = designShapeProblems(entries);
-    for (const problem of problems) fail(problem.code, `.${problem.path}`);
-    if (problems.length > 0) return;
-  }
+  const problems = detachDesign(supplied);
+  for (const problem of problems) fail(problem.code, `.${problem.path}`);
+  if (problems.length > 0) return;
 
-  const parsed = parseDesignSettings(value);
+  const design = Object.fromEntries(supplied);
+  if (!designFits(design)) return fail("too-large");
+
+  const parsed = parseDesignSettings(design);
   if (!parsed.ok) {
     for (const violation of parsed.violations) {
       fail(violation.code, violation.path ? `.${violation.path}` : "");
@@ -417,11 +447,10 @@ const designSettings: Rule = (value, fail) => {
   }
 
   const stored = serializeDesignSettings(parsed.value);
-  const supplied = plainEntries(value);
-  if (supplied?.size === 0) return stored;
-  const layout = plainEntries(supplied?.get("layout"));
+  if (supplied.size === 0) return stored;
+  const layout = plainEntries(supplied.get("layout"));
   const complete =
-    Object.keys(stored).every((key) => supplied?.get(key) !== undefined) &&
+    Object.keys(stored).every((key) => supplied.get(key) !== undefined) &&
     Object.keys(stored.layout as object).every((key) => layout?.get(key) !== undefined);
 
   return complete ? stored : fail("incomplete");
@@ -482,6 +511,18 @@ function unlistedKeys(entries: Map<string, unknown>): DraftViolation[] {
 }
 
 /**
+ * Runs one field's rule. Input built in process can throw from anywhere (a
+ * revoked proxy, say), and that must come back as an error on the field.
+ */
+function runRule(name: keyof DraftFields, value: unknown, fail: Fail, context: DraftContext) {
+  try {
+    return RULES[name](value, fail, context);
+  } catch {
+    return fail("wrong-type");
+  }
+}
+
+/**
  * Validates a complete draft: exactly the listed fields, every one present. This
  * is the shape a create or save would send. All violations are collected.
  */
@@ -501,7 +542,7 @@ export function validateDraftFields(input: unknown, context: DraftContext): Draf
     const fail: Fail = (code, path = "") => {
       if (violations.length < MAX_VIOLATIONS) violations.push({ field: `${name}${path}`, code });
     };
-    value[name] = RULES[name](supplied, fail, context);
+    value[name] = runRule(name, supplied, fail, context);
   }
 
   return violations.length > 0 ? rejected(violations) : { ok: true, value: value as DraftFields };
@@ -551,12 +592,16 @@ export function applyDraftPatch(
     if (input === undefined) continue;
 
     if (name === "design_settings") {
-      const { applied, problems } = applyDesignChange(
-        normalizeDesignSettings(current.design_settings),
-        input
-      );
-      for (const { path, code } of problems) refuse(path ? `${name}.${path}` : name, code);
-      if (applied) changes[name] = serializeDesignSettings(applied);
+      try {
+        const { applied, problems } = applyDesignChange(
+          normalizeDesignSettings(current.design_settings),
+          input
+        );
+        for (const { path, code } of problems) refuse(path ? `${name}.${path}` : name, code);
+        if (applied) changes[name] = serializeDesignSettings(applied);
+      } catch {
+        refuse(name, "wrong-type");
+      }
       continue;
     }
 
@@ -565,7 +610,7 @@ export function applyDraftPatch(
       failed = true;
       refuse(`${name}${path}`, code);
     };
-    const checked = RULES[name](input, fail, context);
+    const checked = runRule(name, input, fail, context);
     if (!failed) changes[name] = checked;
   }
 

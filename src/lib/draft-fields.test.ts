@@ -597,6 +597,112 @@ describe("height and weight", () => {
   });
 });
 
+describe("lists built in process", () => {
+  const link = { label: "Film", url: "https://example.com" };
+
+  /** Ways to make a list that JSON could never carry, each from a fresh copy. */
+  const tamperings: [string, (list: unknown[]) => unknown[]][] = [
+    ["hidden forEach", (list) => Object.defineProperty(list, "forEach", { value: "x" })],
+    ["hidden entries", (list) => Object.defineProperty(list, "entries", { value: 1 })],
+    ["enumerable entries", (list) => Object.assign(list, { entries: null })],
+    ["hidden extra", (list) => Object.defineProperty(list, "extra", { value: 1 })],
+    ["symbol key", (list) => Object.assign(list, { [Symbol("s")]: 1 })],
+    ["hidden symbol", (list) => Object.defineProperty(list, Symbol("s"), { value: 1 })],
+    ["own iterator", (list) => Object.defineProperty(list, Symbol.iterator, { value: null })],
+    ["negative index", (list) => Object.assign(list, { "-1": "film" })],
+    ["padded index", (list) => Object.assign(list, { "01": "film" })],
+    ["fractional index", (list) => Object.assign(list, { "1.5": "film" })],
+    ["past the last index", (list) => Object.assign(list, { "4294967295": "film" })],
+    [
+      "a hole made up by a hidden property",
+      (list) => {
+        delete list[0];
+        return Object.defineProperty(list, "x", { value: 1 });
+      },
+    ],
+    [
+      "an element that throws",
+      (list) =>
+        Object.defineProperty(list, 0, {
+          get() {
+            throw new Error("no");
+          },
+        }),
+    ],
+  ];
+
+  for (const [name, tamper] of tamperings) {
+    test(`${name}: refused with a structured error, never thrown`, () => {
+      const complete = serializeDesignSettings(createDefaultDesignSettings());
+      for (const key of ["order", "hidden"]) {
+        const list = tamper(["film"]);
+        const result = applied(patch({ design_settings: { [key]: list }, city: "Austin" }));
+        assert.deepEqual(result.changes, { city: "Austin" });
+        assert.deepEqual(codes(result), [`design_settings.${key}:not-an-array`]);
+        rejects(
+          "design_settings",
+          { ...complete, [key]: list },
+          `design_settings.${key}:not-an-array`
+        );
+      }
+
+      const links = tamper([{ ...link }]);
+      const result = applied(patch({ highlight_links: links, city: "Austin" }));
+      assert.deepEqual(result.changes, { city: "Austin" });
+      assert.deepEqual(codes(result), ["highlight_links:wrong-type"]);
+      rejects("highlight_links", links, "highlight_links:wrong-type");
+    });
+  }
+
+  test("an element is read once", () => {
+    let reads = 0;
+    const list = Object.defineProperty(["film"], 0, {
+      enumerable: true,
+      get: () => (reads++ === 0 ? "film" : "not-a-section"),
+    });
+    const result = applied(patch({ design_settings: { order: list } }));
+    assert.deepEqual((result.changes.design_settings as { order: string[] }).order, ["film"]);
+    assert.equal(reads, 1);
+  });
+
+  test("no hostile value in any field makes either function throw", () => {
+    const revoked = (target: object) => {
+      const { proxy, revoke } = Proxy.revocable(target, {});
+      revoke();
+      return proxy;
+    };
+    const trap = () => {
+      throw new Error("no");
+    };
+    const hostile: [string, unknown][] = [
+      ["revoked object", revoked({})],
+      ["revoked array", revoked([])],
+      ["throwing proxy", new Proxy([], { get: trap, ownKeys: trap, getPrototypeOf: trap })],
+      ["symbol", Symbol("s")],
+      ["bigint", BigInt(1)],
+      ["function", trap],
+      ["throwing toJSON", { toJSON: trap }],
+      ["list holding a revoked proxy", [revoked({})]],
+    ];
+    const nested = ["layout", "order", "hidden"];
+
+    for (const [label, input] of hostile) {
+      for (const name of DRAFT_FIELD_NAMES) {
+        const context = `${name} = ${label}`;
+        assert.ok(codes(check({ ...fields(), [name]: input })).length > 0, context);
+        assert.ok(codes(patch({ [name]: input })).length > 0, context);
+      }
+      for (const key of nested) {
+        assert.ok(codes(patch({ design_settings: { [key]: input } })).length > 0, `${key} ${label}`);
+      }
+    }
+    for (const input of [revoked({}), new Proxy({}, { ownKeys: trap, getPrototypeOf: trap })]) {
+      assert.deepEqual(codes(check(input)), [":wrong-type"]);
+      assert.deepEqual(codes(patch(input)), [":wrong-type"]);
+    }
+  });
+});
+
 test("domain model → draft fields → domain model round-trips", () => {
   const profile = {
     ...createEmptyAthleteProfile(),
