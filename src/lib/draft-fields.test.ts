@@ -393,6 +393,26 @@ describe("one bad edit does not lose the good ones", () => {
     assert.deepEqual(codes(result), ["design_settings.accent:malformed-accent"]);
   });
 
+  test("resending the current look does not tie other choices to it", () => {
+    const result = applied(
+      patch({ design_settings: { look: "cinematic", palette: "cherry", type: "nope" } })
+    );
+    const design = result.changes.design_settings as Record<string, unknown>;
+    assert.equal(design.palette, "cherry");
+    assert.deepEqual(codes(result), ["design_settings.type:unknown-type"]);
+  });
+
+  test("a full list with an extra property is refused without taking the patch down", () => {
+    const list = Object.assign(["film"], { forEach: "not a function" });
+    const result = applied(patch({ design_settings: { order: list, intro: false }, city: "Austin" }));
+    assert.equal(result.changes.city, "Austin");
+    assert.equal((result.changes.design_settings as Record<string, unknown>).intro, false);
+    assert.deepEqual(codes(result), ["design_settings.order:not-an-array"]);
+
+    const complete = serializeDesignSettings(createDefaultDesignSettings());
+    rejects("design_settings", { ...complete, order: list }, "design_settings.order:not-an-array");
+  });
+
   test("a literal dotted key is not mistaken for the nested control", () => {
     const result = applied(
       patch({ design_settings: { "layout.cover": "x", layout: { cover: "split", mirror: true } } })

@@ -285,12 +285,15 @@ function designShapeProblems(entries: Map<string, unknown>): DesignProblem[] {
   }
   for (const path of ["order", "hidden"]) {
     const list = entries.get(path);
-    // Every index, not a key count: an extra property can make the count match.
+    // Exactly the indices and nothing else. The count alone misses a hole filled
+    // out by an extra property; the indices alone miss a property added to a full
+    // list, which could shadow an array method the parser calls.
     if (
       Array.isArray(list) &&
-      !Array.from({ length: list.length }, (_, i) => i).every((i) =>
-        Object.prototype.hasOwnProperty.call(list, i)
-      )
+      (Object.keys(list).length !== list.length ||
+        !Array.from({ length: list.length }, (_, i) => i).every((i) =>
+          Object.prototype.hasOwnProperty.call(list, i)
+        ))
     ) {
       problems.push({ path, code: "not-an-array" });
     }
@@ -368,7 +371,8 @@ function applyDesignChange(
     const result = applyDesignSettingsPatch(current, remaining);
     if (result.ok) return { applied: result.value, problems };
 
-    const changingLook = remaining.look !== undefined;
+    // Sending the current look again changes nothing, so ties nothing to it.
+    const changingLook = remaining.look !== undefined && remaining.look !== current.look;
     const refused = result.violations.map((violation) => violation.path.split("[")[0]);
     let removed = false;
     for (const violation of result.violations) {
