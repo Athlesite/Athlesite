@@ -18,6 +18,7 @@ function snapshot(
     profile: { ...createEmptyAthleteProfile(), firstName: "Test", ...profile },
     designSettings: createDefaultDesignSettings(),
     heroPhotoPath: null,
+    heroPhotoSha256: null,
     profilePhotoPath: null,
     ...rest,
   };
@@ -84,6 +85,19 @@ describe("comparing draft and published", () => {
       "heroPhotoPath",
       "profilePhotoPath",
     ]);
+  });
+
+  test("new bytes at the same hero path are something to publish", () => {
+    const path = "owner/hero/a.jpg";
+    const published = snapshot({}, { heroPhotoPath: path, heroPhotoSha256: "aa" });
+    const same = snapshot({}, { heroPhotoPath: path, heroPhotoSha256: "aa" });
+    const replaced = snapshot({}, { heroPhotoPath: path, heroPhotoSha256: "bb" });
+    const unread = snapshot({}, { heroPhotoPath: path, heroPhotoSha256: null });
+
+    assert.equal(hasUnpublishedChanges(same, published), false);
+    assert.equal(hasUnpublishedChanges(replaced, published), true);
+    assert.equal(hasUnpublishedChanges(unread, published), true);
+    assert.equal(hasUnpublishedChanges(same, { ...published, heroPhotoSha256: null }), true);
   });
 
   test("a profile photo change alone is not something to publish", () => {

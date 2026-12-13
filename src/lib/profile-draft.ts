@@ -22,6 +22,12 @@ export type ProfileSnapshot = {
   profile: AthleteProfileData;
   designSettings: DesignSettings;
   heroPhotoPath: string | null;
+  /**
+   * SHA-256 of the hero's bytes: for a draft, of what preview loaded; for a
+   * published snapshot, of what was copied. Null when not known. The same path
+   * can hold new bytes, so a path alone cannot show that nothing changed.
+   */
+  heroPhotoSha256: string | null;
   /** Kept with the draft only. It is not public and is never published. */
   profilePhotoPath: string | null;
 };
@@ -72,14 +78,21 @@ export function changedSnapshotFields(a: ProfileSnapshot, b: ProfileSnapshot): S
  * Whether there is anything to publish. An unpublished profile (`published` is
  * null) always has, whatever the draft holds. The profile photo is ignored,
  * since publishing does not carry it.
+ *
+ * With a hero, "nothing to publish" needs both hashes known and equal. When in
+ * doubt this answers true: a needless publish is harmless, a hidden change is not.
  */
 export function hasUnpublishedChanges(
   draft: ProfileSnapshot,
   published: ProfileSnapshot | null
 ): boolean {
+  if (published === null) return true;
+  if (changedSnapshotFields(draft, published).some((field) => field !== "profilePhotoPath")) {
+    return true;
+  }
   return (
-    published === null ||
-    changedSnapshotFields(draft, published).some((field) => field !== "profilePhotoPath")
+    draft.heroPhotoPath !== null &&
+    (draft.heroPhotoSha256 === null || draft.heroPhotoSha256 !== published.heroPhotoSha256)
   );
 }
 
