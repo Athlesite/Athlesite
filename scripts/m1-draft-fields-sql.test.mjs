@@ -109,6 +109,11 @@ describe("shared cases", () => {
     test(`${index} ${c.field} ${brief(c.json)}`, async () => {
       const whole = withField(c.field, c.json);
       const partial = `{${JSON.stringify(c.field)}:${c.json}}`;
+      if (c.databaseOnly) {
+        assert.equal(await sql(whole), c.databaseOnly);
+        assert.equal(await sql(partial, { complete: false }), c.databaseOnly);
+        return;
+      }
       const result = app(whole);
 
       if (c.code) {

@@ -13,6 +13,8 @@
  *               this code. Every one is a difference listed in README.md.
  *   sqlCode     both refuse, but the database reports it differently. `error` means
  *               PostgreSQL refuses to read the JSON at all.
+ *   databaseOnly  the application's answer depends on the Node version, so only the
+ *               database's refusal, with this code, is checked.
  */
 
 export const OWNER = "3f2b8c1e-5d47-4a90-9e6b-0c1d2e3f4a5b";
@@ -125,6 +127,8 @@ const body = [
 const hero = [
   ...["hero_photo_position_x", "hero_photo_position_y"].flatMap((name) => [
     ...field(name, [["0"], ["1"], ["0.123456789012345"], ["5.551115123125783e-17"]]),
+    // More digits than JavaScript keeps. Sent directly, all of them are stored.
+    ...field(name, [["0.123456789012345678901"]]),
     ...refuse(name, ":out-of-range", ["-0.01", "1.01", "1e300"]),
     ...refuse(name, ":wrong-type", ["null", '"0.5"', "true"]),
     { field: name, json: "5e-300", stricter: `${name}:out-of-range` },
@@ -235,7 +239,6 @@ const highlights = [
       "https://exa<mple.com/",
       "https://[::1/",
       "https://1.2.3.256/",
-      "https://xn--a/",
       "http://youtube.com/notavideo",
       "http://youtube.com/watch",
       `http://youtube.com/watch?v=${ID}x`,
@@ -253,6 +256,8 @@ const highlights = [
     ],
     insecure
   ),
+  // A malformed international name. Node versions disagree about it.
+  ...links(["https://xn--a/"], { databaseOnly: insecure.code }),
   // The differences: real spellings that only the application's URL parser understands.
   ...links(
     [

@@ -28,7 +28,10 @@ Everything the database accepts, the application accepts. These are refused by t
 - spaces around a highlight URL;
 - a lower-case accent color;
 - `{}` for design settings. The application sends all settings written out;
-- a number with more digits than JavaScript keeps.
+- a height or weight that is only a whole number after JavaScript rounds it.
+
+Photo positions and zoom are different: sent directly to the database, a value in range keeps up to
+40 decimal places, where the application would round it to about 17 digits.
 
 **Accepted by the application, then refused on save.** The editor must show these as an error:
 - highlight URLs with a user name, an IP address, a non-ASCII or `xn--` host name, a host ending in
@@ -38,7 +41,8 @@ Everything the database accepts, the application accepts. These are refused by t
   parameter name, or a space;
 - a photo position with more than 40 decimal places.
 
-The cause is JavaScript's URL parser, which SQL cannot reproduce. Accepting addresses the parser
+The cause is JavaScript's URL parser, which SQL cannot reproduce and which changes between Node
+versions: `https://xn--a/` is refused by one and accepted by another. Accepting addresses the parser
 might reject was ruled out, so the database refuses what it cannot confirm. **Before drafts are
 connected to the editor, the application should apply the same narrower URL rule**, so an athlete
 sees the problem while typing.
