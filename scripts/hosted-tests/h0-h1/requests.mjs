@@ -101,6 +101,9 @@ export const REQUESTS = {
   publishBucket: (at) => ({
     method: "PUT", url: `/bucket/${at.bucket}`, ...json({ id: at.bucket, name: at.bucket, public: true }),
   }),
+  hideBucket: (at) => ({
+    method: "PUT", url: `/bucket/${at.bucket}`, ...json({ id: at.bucket, name: at.bucket, public: false }),
+  }),
   emptyBucket: (at) => ({ method: "POST", url: `/bucket/${at.bucket}/empty`, ...json({}) }),
   deleteBucket: (at) => ({ method: "DELETE", url: `/bucket/${at.bucket}`, ...json({}) }),
 };
@@ -139,6 +142,12 @@ export function readAnswer(kind, { status, json: body }) {
     return Array.isArray(body) ? some(body.filter((item) => item.signedURL)) : "unclear";
   }
   return "access";
+}
+
+/** Storage said that the token itself is not valid, not that a file is missing or closed. */
+export function tokenRejected({ status, json: body }) {
+  const inner = Number(body?.statusCode) || status;
+  return [400, 401, 403].includes(inner) && /signature|\bjw[a-z]?\b|key set|"alg"/i.test(String(body?.message ?? ""));
 }
 
 /** The Data API's answer. It names its own errors, so anything else is unclear. */

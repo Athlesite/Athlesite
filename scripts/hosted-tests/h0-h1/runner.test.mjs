@@ -14,7 +14,7 @@ import {
 } from "./config.mjs";
 import { startFakeSupabase } from "./fake-supabase.mjs";
 import { checkRotation, cleanUp, runGates, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
-import { createClient, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4 } from "./requests.mjs";
+import { createClient, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4, tokenRejected } from "./requests.mjs";
 import { loadSql, progressFile, publish } from "./run.mjs";
 import { mintToken, newSigningKey } from "./tokens.mjs";
 
@@ -109,8 +109,14 @@ describe("a correct project", () => {
     await withProject({}, async (context) => {
       await runGates(context);
       await context.db.exec(`
-        alter policy "h1 anyone signs a published photo by name" on storage.objects
-          rename to "h1 anyone reads a published photo by name";
+        drop policy "h1 anyone signs a published photo by name" on storage.objects;
+        create policy "h1 anyone reads a published photo by name"
+        on storage.objects for select to anon, authenticated
+        using (
+          bucket_id = 'h1-published'
+          and (storage.allow_any_operation(array['object.get_authenticated', 'object.sign']))
+          and h0h1.is_published(name)
+        );
         delete from storage.buckets where id = 'h1-empty';`);
       assert.deepEqual(await cleanUp(context), { clean: true });
       assert.equal((await runGates(context)).H1, "PASS");
@@ -339,6 +345,38 @@ test("a policy that allows downloads is caught under the documented name too", a
   const result = await run({ faults: { documentedNames: true }, change: { sql: { setup: sql.setup.replace(from, () => to) } } });
   assert.equal(failures(result)[0], "H1-4");
   assert.equal((await run({ faults: { documentedNames: true } })).H1, "PASS", "the reviewed policy does not depend on the name");
+});
+
+test("H0-14 is not fooled by a refusal that is not about the token", async () => {
+  let closed = false;
+  const http = (path, method, role) =>
+    closed && role === "authenticated" && path.includes("/object/authenticated/")
+      && { status: 400, json: { statusCode: "403", error: "Unauthorized", code: "AccessDenied", message: "closed for now" } };
+  await withProject({ faults: { http } }, async (context) => {
+    await runGates(context);
+    closed = true;
+    assert.equal((await checkRotation(context))["H0-14"], "fail");
+  });
+  const said = (message) => tokenRejected({ status: 400, json: { statusCode: "403", message } });
+  for (const message of [
+    "signature verification failed", '"alg" (Algorithm) Header Parameter value not allowed',
+    "no applicable key found in the JSON Web Key Set", "invalid JWT", "jwt expired",
+  ]) assert.equal(said(message), true, message);
+  for (const message of ["Object not found", "new row violates row-level security policy", "Access denied: Invalid role", ""]) {
+    assert.equal(said(message), false, message);
+  }
+});
+
+test("the delete control must be an empty, private bucket", async () => {
+  const http = async (path, method, _role, pg) => {
+    if (method !== "DELETE" || !path.endsWith("/bucket/h1-spare")) return null;
+    const { rows } = await pg.query("select public from storage.buckets where id = 'h1-spare'");
+    assert.deepEqual(rows, [{ public: false }]);
+    return null;
+  };
+  assert.equal((await run({ faults: { http } })).H0, "CONDITIONAL");
+  const ignored = (path, method) => method === "PUT" && path.endsWith("/bucket/h1-spare") && { status: 200, json: {} };
+  assert.deepEqual(failures(await run({ faults: { http: ignored } })), ["setup-4"]);
 });
 
 test("what a link made before unpublishing does is recorded, not judged", async () => {

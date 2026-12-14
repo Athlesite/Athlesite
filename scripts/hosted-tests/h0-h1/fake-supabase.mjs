@@ -3,7 +3,8 @@
  *
  * FOR TESTING THE RUNNER ONLY. The reviewed SQL and its policies really run, in an
  * in-memory PostgreSQL. The HTTP side is a guess at how Supabase behaves, so nothing
- * here is evidence about Supabase.
+ * here is evidence about Supabase. In particular its signed links never expire, nothing is
+ * cached, and deleted files do not come back.
  *
  * `faults` breaks it on purpose, to show that the gates notice.
  */
@@ -223,7 +224,7 @@ export async function startFakeSupabase({ signingKey, imageResizing = true, faul
         GET: "select id from storage.buckets",
         POST: m[2] ? `select id from storage.buckets where id = ${quote(m[1])}`
           : `insert into storage.buckets (id, public) values (${quote(json().id)}, true) returning id`,
-        PUT: `update storage.buckets set public = true ${where}`,
+        PUT: `update storage.buckets set public = ${json().public === true} ${where}`,
         DELETE: `delete from storage.buckets ${where}`,
       }[method];
       const found = await as(role, `storage.bucket.${method}`, statement);

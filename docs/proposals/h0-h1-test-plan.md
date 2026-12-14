@@ -102,7 +102,7 @@ abandoned. Expected results use these names.
 | 6 | Download, info, transform, sign, bulk sign, list and list v2, on every state | Refused, or an empty list |
 | 7 | Delete pending and live; delete retired and abandoned | Still there; then gone |
 | 8 | Create a signed upload URL; copy; move; replace; resumable upload; S3 upload | Refused |
-| 9 | Any of these in `h1-control`; create, publish or empty a bucket; **delete an empty bucket** | Refused, and the empty bucket is still there. Storage says "not empty" before it checks permission, so a bucket with files proves nothing. Setup shows the same request deleting an empty bucket for a user who may, and `02-verify.sql` shows that the publisher has no right on buckets at all |
+| 9 | Any of these in `h1-control`; create, publish or empty a bucket; **delete an empty bucket** | Refused, and the empty bucket is still there. Storage says "not empty" before it checks permission, so a bucket with files proves nothing. Setup shows the same request deleting a bucket just as empty and private for a user who may, and `02-verify.sql` shows that the publisher has no right on buckets at all |
 | 10 | Read `h0_canary` and `h0h1.copies`; GraphQL; the Auth admin API. `02-verify.sql` shows that it may execute no other function | Refused |
 | 11 | Use an expired token | Refused by Storage and the Data API |
 | 12 | Run `03-stop.sql`, then repeat 1 and 2 with an unexpired token | Refused within 60 seconds by both. Athletes unaffected |

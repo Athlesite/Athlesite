@@ -14,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { untestedKinds } from "./config.mjs";
-import { json, photo, readAnswer, readDataAnswer, REQUESTS, sha256 } from "./requests.mjs";
+import { json, photo, readAnswer, readDataAnswer, REQUESTS, sha256, tokenRejected } from "./requests.mjs";
 import { forgedTokens, mintToken } from "./tokens.mjs";
 
 const PUBLISHED = "h1-published";
@@ -315,6 +315,13 @@ export async function runGates({
       await db.query("select id, name, public, file_size_limit, allowed_mime_types from storage.buckets order by id"),
     ]);
 
+  /** Private and without files, so that only permission can decide about deleting it. */
+  const isEmptyAndPrivate = async (bucket) =>
+    (await db.query(
+      `select exists (select 1 from storage.buckets b where b.id = $1 and b.public = false)
+         and not exists (select 1 from storage.objects o where o.bucket_id = $1) as ok`, [bucket]
+    ))[0].ok === true;
+
   /** Whatever the answers said, nothing stored in any bucket may differ afterwards. */
   async function unchanged(work) {
     const before = await state();
@@ -443,6 +450,9 @@ export async function runGates({
         await works("anon", "publicDownload", spare);
         await works("anon", "publicTransform", spare);
         await works("owner", "remove", spare);
+        // The same kind of bucket as the one the publisher may not delete.
+        await works("owner", "hideBucket", spare);
+        check(await isEmptyAndPrivate(SPARE), "the bucket for the delete control is not empty and private");
         await works("owner", "deleteBucket", spare);
       }
     );
@@ -650,11 +660,9 @@ export async function runGates({
       }
       // Empty, so nothing but permission can refuse. Setup showed the same request
       // deleting an empty bucket for a user who may.
+      check(await isEmptyAndPrivate(EMPTY), "h1-empty is not empty and private");
       await refuse("publisher", "deleteBucket", { name: "empty bucket", bucket: EMPTY });
-      const [{ kept }] = await db.query(
-        "select exists (select 1 from storage.buckets where id = $1) as kept", [EMPTY]
-      );
-      if (kept !== true) throw new UnexpectedAccess("publisher: deleted the empty bucket");
+      if (!(await isEmptyAndPrivate(EMPTY))) throw new UnexpectedAccess("publisher: changed or deleted the empty bucket");
       // Proves nothing when refused, because "not empty" comes first. It must not work.
       const full = await ask("publisher", "deleteBucket", { name: "published bucket", bucket: PUBLISHED });
       if (full.answer === "access") throw new UnexpectedAccess("publisher: deleted the published bucket");
@@ -825,10 +833,11 @@ export async function checkRotation({ config, db, client, mark }) {
 
   const old = await client.storage(REQUESTS.download(CONTROL_FILE), token);
   const service = await client.storage(REQUESTS.sign({ bucket: PUBLISHED, path: live.path }));
-  // The photo is there and the service is up, so a refusal is about the key. "Not found"
-  // would mean the token was accepted.
-  const inStorage = readAnswer("download", old) === "refused"
-    && (Number(old.json?.statusCode) || old.status) !== 404 && readAnswer("sign", service) === "access";
+  // The same request without a token shows that this address answers about the file. With
+  // the old token Storage must instead say that the token is not valid.
+  const without = await client.storage(REQUESTS.download(CONTROL_FILE));
+  const inStorage = tokenRejected(old) && !tokenRejected(without)
+    && readAnswer("download", without) === "refused" && readAnswer("sign", service) === "access";
   const data = await client.data({ method: "GET", url: "/h0_canary?select=note" }, token);
   // The Data API's own code for a token it cannot accept.
   const inData = data.status === 401 && /^PGRST30\d$/.test(data.json?.code);

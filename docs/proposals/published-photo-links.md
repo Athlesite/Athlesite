@@ -26,29 +26,49 @@ Storage ignores the `storage.` prefix when it compares names.
 
 ## What a signed link does over its life
 
+**Measured** means seen in our own hosted test. **Documented** means Supabase says so and we have not measured it. **Source**
+means read in Supabase's code, which the hosted service does not always match.
+
 | Event | What happens | Basis |
 | --- | --- | --- |
-| **Opening a link** | Only the link's signature, expiry and file are checked. **Our rule is not asked again** | [Source](https://github.com/supabase/storage/blob/master/src/http/routes/object/getSignedObject.ts): the file is looked up with full rights |
-| **Expiry** | Storage refuses the link. The app asks for one hour, counted from each page view | Source, and the app |
-| **Expiry, if a cache holds a copy** | **The cache may go on serving it.** Expiring a link does not remove its cached copy | [Smart CDN guide](https://supabase.com/docs/guides/storage/cdn/smart-cdn) |
-| **Unpublishing** | No new link can be made at once (H1-9). **Links already made keep working** until they expire or the file is deleted | H1-9 for new links; reasoned from the source for old ones, recorded by the next run |
-| **Republishing with another photo** | The new photo has a new name. Links to the old one behave as after unpublishing | Publisher design: names are never reused |
-| **Replacing a file under the same name** | Not possible for anyone in this design. If it were, an old link would probably show the new file | Source, not confirmed |
-| **Deleting the file** | The link stops, and so do cached copies within about a minute. **This is the only way to end one link** | [Downloads guide](https://supabase.com/docs/guides/storage/serving/downloads), [Smart CDN guide](https://supabase.com/docs/guides/storage/cdn/smart-cdn). Not measured by us |
-| **Revoking the link-signing key** | Ends every link in the project, drafts and published. Cached copies may remain | [Signing key guide](https://supabase.com/docs/guides/storage/security/signing-keys) |
-| **A copy already downloaded** | Cannot be recalled, including one in a visitor's browser cache | |
+| **Opening a link** | Its signature, expiry and file are checked. **Our rule is not asked again** | [Source](https://github.com/supabase/storage/blob/master/src/http/routes/object/getSignedObject.ts) |
+| **Choosing how long it lasts** | **Whoever makes the link chooses.** The app asks for one hour, but our rule cannot enforce that. While a page is published, any visitor can make a link to its photo that lasts for years | [Source](https://github.com/supabase/storage/blob/master/src/http/routes/object/getSignedURL.ts): no practical maximum. The [reference](https://supabase.com/docs/reference/javascript/storage-from-createsignedurl) names none |
+| **Expiry** | Storage refuses the link. A cache may go on serving a copy it holds | Source; [documented](https://supabase.com/docs/guides/storage/cdn/smart-cdn) for Smart CDN |
+| **Unpublishing** | No new link can be made. **Links made before keep working** | Measured for new links. Source for old ones; the next run records it |
+| **Publishing another photo** | It gets a new name. Links to the old photo behave as after unpublishing | Publisher design |
+| **Deleting the file, at Storage itself** | All links to that file should fail. **There is no way to end just one** | [Documented](https://supabase.com/docs/guides/storage/serving/downloads), not measured |
+| **Deleting the file, in Supabase's Smart CDN** | Copies are said to go within about a minute. Smart CDN is for Pro and above. What other plans do is not stated | Documented, not measured |
+| **Deleting the file, in browsers and other caches** | Copies stay for as long as that cache likes. We cannot remove them | Documented |
+| **The file comes back after deletion** | A late or repeated upload can put it back under the same name until the upload drain has ended (specification, section 8). **An old link that has not expired then works again**, until the sweeper deletes the file again | Follows from the specification and the source, not measured |
+| **Revoking the link-signing key** | Documented to end all signed links. The source treats links without a key id separately, so which older links it covers is unverified. Cached copies may remain | [Documented](https://supabase.com/docs/guides/storage/security/signing-keys), not measured |
+| **A copy somebody saved** | Cannot be recalled | |
 
-**So unpublishing is not immediate revocation.** It removes the page and stops new links at once. Links already handed out end when
-the sweeper deletes the published copy, plus the cache delay. Until that is measured (gate H2) nobody should be told that a photo
-is gone the moment they unpublish.
+**So unpublishing is not revocation, and neither is waiting for links to expire.** Unpublishing removes the page and stops new links.
+Old links end only when the file is gone for good: the sweeper has deleted it, the upload drain has ended, and a check after that
+finds it absent (`sweep_mark`, specification section 8). Even then, copies in browsers and other caches may remain. Nobody should be told
+that a photo is gone before that point, and never that every copy is.
+
+This is a limit of signed links, not of the sign-only rule: a visitor to a published page can always save the photo.
+
+### What gate H2 must measure
+
+On production's plan, for a link already made and already opened once:
+
+1. after unpublishing, with the file still there;
+2. after deletion: at Storage, from a cache, and during a download in progress;
+3. **after deletion, then the same name uploaded again, then deletion again;**
+4. with a lifetime far longer than the app's, chosen by a visitor;
+5. after expiry, with and without a cached copy.
 
 ### What this asks of the publisher and the Studio
 
 - Give a photo to a page as a signed link made for that view. **Never store a signed link**; it expires.
 - Every publish writes a new random file name, as the specification already requires. Overwriting would change what old links
   show.
-- The sweeper runs right after unpublishing and publishing, not only on its schedule, because deletion is what ends old links.
-- Show the athlete "Your page is down. Links to the photo can work for a little longer." rather than promising removal.
+- The sweeper runs right after every publish and unpublish, not only on its schedule, because deletion is the only thing that ends
+  old links. If it is down, old links keep working, so its failures need an alert.
+- Show the athlete "Your page is down. People who already have a link to the photo may still see it for a while." Do not give a time
+  until H2 has measured one.
 - The publisher reads the draft with the athlete's own token and never reads the published bucket, so this change takes nothing
   from it.
 
@@ -63,6 +83,6 @@ service really sends, on production's plan, and must show that allowing it does 
 
 ## Still unknown
 
-- How long old links work after deletion, with and without a cached copy, on each plan (gate H2).
+- Everything in the H2 list above.
 - Whether production's project sends the same names.
 - Why the hosted name differs, and whether it will change. H1 is run again after any Storage change that affects it.
