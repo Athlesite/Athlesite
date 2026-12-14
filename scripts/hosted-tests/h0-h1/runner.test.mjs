@@ -15,7 +15,7 @@ import {
 import { startFakeSupabase } from "./fake-supabase.mjs";
 import { checkRotation, cleanUp, runGates, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
 import { createClient, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4 } from "./requests.mjs";
-import { loadSql } from "./run.mjs";
+import { loadSql, progressFile, publish } from "./run.mjs";
 import { mintToken, newSigningKey } from "./tokens.mjs";
 
 const KEY = newSigningKey();
@@ -586,6 +586,19 @@ describe("settings", () => {
     const { ssl } = databaseOptions({ databaseUrl: "x", databaseCa: "certificate" });
     assert.deepEqual(ssl, { ca: "certificate", rejectUnauthorized: true });
   });
+});
+
+test("the warning comes before saving, and progress is kept in its own file", () => {
+  const warnings = [];
+  const write = () => {
+    throw new Error("disk full");
+  };
+  const show = { write, log: () => {}, warn: (text) => warnings.push(text) };
+  assert.throws(() => publish({ publisherOff: false }, "run.json", show), /disk full/);
+  assert.match(warnings.join(), /MAY STILL BE ON/);
+  assert.throws(() => publish({ publisherOff: true }, "run.json", show), /disk full/);
+  assert.equal(warnings.length, 1);
+  assert.equal(progressFile("x/run-1.json"), "x/run-1-progress.json");
 });
 
 test("redirects are not followed, so a token cannot be sent elsewhere", async () => {

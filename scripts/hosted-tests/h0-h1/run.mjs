@@ -72,6 +72,22 @@ async function connect(config) {
 
 const MAY_BE_ON = "THE PUBLISHER MAY STILL BE ON. Run the stop command, or delete the project now.";
 
+/** Progress has its own file, so a failed run keeps its evidence. */
+export const progressFile = (file) => file.replace(/\.json$/, "-progress.json");
+
+/** Warns first, then saves, then shows the result. */
+export function publish(result, file, { write = save, log = console.log, warn = console.error } = {}) {
+  if (result.publisherOff === false) warn(MAY_BE_ON);
+  write(file, result);
+  for (const r of result.rows ?? []) {
+    log(`${r.result.padEnd(8)} ${r.gate}-${r.number} ${r.title}`);
+    for (const problem of r.problems) log(`           ${problem}`);
+  }
+  const { rows: _rows, ...summary } = result;
+  void _rows;
+  log(summary);
+}
+
 /** Ctrl+C or closing the window once the setup has started. */
 function stopOnInterrupt(config, sql, first) {
   let started = false;
@@ -120,23 +136,13 @@ async function main() {
         reconnect: () => connect(config),
         onAttempt: stopOnInterrupt(config, sql, db),
         saveMark: (mark) => save(markFile, { mark }),
-        onRow: (rows) => save(file.replace(/\.json$/, "-progress.json"), { rows }),
+        onRow: (rows) => save(progressFile(file), { rows }),
       });
     } else {
       const mark = existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")).mark : undefined;
       result = await { stop, cleanup: cleanUp, rotation: checkRotation }[command]({ ...context, mark });
     }
-    // Before anything that could fail.
-    if (result.publisherOff === false) console.error(MAY_BE_ON);
-    // Progress stays in its own file, so a failed run keeps its evidence.
-    save(file, result);
-    for (const r of result.rows ?? []) {
-      console.log(`${r.result.padEnd(8)} ${r.gate}-${r.number} ${r.title}`);
-      for (const problem of r.problems) console.log(`           ${problem}`);
-    }
-    const { rows: _rows, ...summary } = result;
-    void _rows;
-    console.log(summary);
+    publish(result, file);
     if (["H0", "H1"].some((gate) => result[gate] === "FAIL") || result["H0-14"] === "fail"
       || result.clean === false || result.publisherOff === false) process.exitCode = 1;
   } finally {

@@ -46,17 +46,29 @@ without signing athletes out.
   It must compare one fixed account id and never read anything a user can edit.
 - The server holds that account's password, which is long-lived.
 
-## Suggested order
+## How this gets answered
 
-1. **Ask Supabase support about A.** It costs nothing and may settle the question. Suggested text:
+**Founder decision, 2026-12-13: Supabase support will not be contacted.** A and B are investigated from official
+documentation and by trying them in the disposable project, after H0 and H1 have run. Each needs its own founder approval.
 
-   > Can a secret API key be created with `secret_jwt_template.role` set to a custom Postgres role that has been granted to
-   > `authenticator`, for use with both the Data API and Storage? Is that supported for production, on which plans, and how
-   > quickly does deleting such a key take effect?
+**Something working in the test project is not the same as Supabase supporting it.** Unless the documentation says it is
+supported, the feature can change or stop without notice, and on another plan it may behave differently.
 
-2. **If yes, test A** in the disposable project. If no, **test B** there.
-3. **D is the fallback for a small pilot.** It needs no new system, and forgetting it stops publishing but exposes nothing.
-4. **C only if publishing must run unattended and A and B both fail.** It adds a server to protect.
+| Step | What happens | Who | Result if it fails |
+| --- | --- | --- | --- |
+| A1 | Create a secret key with `secret_jwt_template.role = "h0_publisher"` through the Management API | Founder | A is out for this plan. Record the exact refusal |
+| A2 | Run the A rows below with that key | Claude | A is out |
+| B1 | Add the hook and one test account in the dashboard, from SQL reviewed first | Founder | B is out |
+| B2 | Run the B rows below | Claude | B is out |
+
+**A1 without a full-access token.** The API key guide shows no way to choose a role in the dashboard. Supabase access tokens
+can now be [limited to one project and to chosen permissions](https://supabase.com/docs/guides/platform/personal-access-tokens).
+The founder creates one **limited to the test project, with only API keys access**, with the shortest expiry offered, uses it
+once on their own machine, and revokes it. A full-access token reaches every project, production included, and is never used.
+The runner never sees either token. If a limited token cannot be created, stop: A is not tested.
+
+D stays the fallback for a small pilot: it needs no new system, and forgetting it stops publishing but exposes nothing. C only
+if publishing must run unattended and A and B both fail.
 
 ## Tests, if approved
 
@@ -71,8 +83,6 @@ Run H0 rows 1 to 12 with the real credential in place of the test token, and als
 | B | Remove the publisher account, then renew and use its token | No new token. The old one is refused after the stop |
 | D | Let the token expire during a publish | The publish is refused and the old page stays |
 
-Creating a key for A needs either the dashboard or an account access token. **The access token reaches every project,
-production included, so a founder does that step.** It is never given to the test runner.
 
 ## Decision needed later
 
