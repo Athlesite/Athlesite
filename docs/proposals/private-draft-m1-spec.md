@@ -25,7 +25,7 @@ All three are private, 5 MB, JPEG/PNG/WebP.
 | Bucket | Client policies after M1 |
 | --- | --- |
 | `athlete-media-drafts` (new) | **none in M1: no athlete access**. See "Draft Storage is closed until proven" |
-| `athlete-media-published` (new) | **no write policy**; `anon` and `authenticated` may read or sign one exactly named object when `is_publicly_referenced_media(name)`, and may not list |
+| `athlete-media-published` (new) | **no write policy**; `anon` and `authenticated` may make a signed link to one exactly named object when `is_publicly_referenced_media(name)`. No direct download, no file details, no listing |
 | `athlete-media` (legacy, quarantined) | owner select and delete only; drop its public read, insert and update policies |
 
 A new draft bucket means URLs and upload tokens issued before M1 cannot address anything the app
@@ -33,8 +33,11 @@ reads. The existing Phase 1b Storage policies name only the legacy bucket, so th
 needs its own restrictive policies.
 
 **Listing.** A plain select policy also permits listing, which would let anyone enumerate the
-published athletes' paths. The public policy must be limited to the read and sign operations
-(Storage's operation helper in the policy). This is gate H1; if it cannot be done, the founders
+published athletes' paths. The public policy must be limited to the sign operation
+(Storage's operation helper in the policy). Direct download is not allowed, because hosted Storage gives it the same
+operation name as reading a file's details, and not the name it documents (seen 2026-12-14). Opening a signed link does
+not ask the policy again, so a link made before unpublishing works until it expires or the file is deleted. Details, and
+what the publisher and the Studio must do about it: `published-photo-links.md` (PR #42). This is gate H1; if it cannot be done, the founders
 decide whether to accept enumeration before M1.
 
 **The publisher identity** (section 7) has, on the published bucket only:
@@ -59,7 +62,8 @@ draft Storage access remains disabled.**
 M1 creates the bucket private and with **no policy and no grant for any role**. Access is added by
 a separate, later migration (M1b), applied to production only after H1-D and the rollback rehearsal
 H1-R pass on the non-production project with exactly the policies M1b contains. The intended policies are: owner
-insert, update and delete in `{uid}/`; owner read by authenticated download only, never signing;
+insert, update and delete in `{uid}/`; owner read by authenticated download only, never signing (the policy must name the
+operation the hosted service really sends, which H1-D finds out first; the published-photo policy must not be reused);
 **restrictive** `participation_allows_retention()` on insert and update.
 
 H1-D must show, with those policies in place, that each of these is refused:
@@ -420,10 +424,10 @@ identities (invited, second invited, uninvited, revoked); no production data.
 | Gate | Question | Before |
 | --- | --- | --- |
 | H0 | Can a custom-role token be limited to section 2's publisher rights under the project's signing keys, and how is it expired and revoked? | choosing publisher hosting |
-| H1 | Clients cannot write or sign uploads in the published bucket; the public can read a named object but not list; the publisher can neither sign nor read live or uncommitted copies, nor issue signed uploads | building against it |
+| H1 | Clients cannot write or sign uploads in the published bucket; the public can make a signed link to a named published object, but not download it directly or list; the publisher can neither sign nor read live or uncommitted copies, nor issue signed uploads | building against it |
 | H1-D | The draft Storage refusals and owner operations listed in section 2 | any athlete access to draft Storage (M1b), and again after any permission change |
 | H1-R | The draft Storage rollback in section 2, run end to end from a deliberately exposed bucket with links already issued and cached | M1b in production |
-| H2 | When download URLs stop working after deletion, cold, cached and in flight | M1b in production |
+| H2 | When signed links stop working after unpublishing and after deletion, cold, cached and in flight, on production's plan | M1b in production |
 | H3 | Publisher maximum run time and upload completion bound | production |
 | H4 | Completion bounds for signed and resumable uploads; disabling unused upload modes | M1b in production, and the first deletion |
 | H5 | The concurrency and failure tests; confirmed-email and email-change behavior | production |

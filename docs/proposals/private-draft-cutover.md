@@ -65,6 +65,8 @@ working photo upload and display.** So M1b and every gate in front of it must pa
 
 9. Add `not_invited`, and correct the `revoked` text.
 10. Show draft photos by authenticated download, not by signed URL.
+11. Show published photos by a signed link made for each view, as today, and never store one. After unpublishing, say that the
+    page is down and that links to the photo can work a little longer.
 
 **Operations**
 1. The deletion tool runs `private.open_account_deletion` first and knows about drafts, or refuses to report completion.
