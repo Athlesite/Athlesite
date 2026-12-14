@@ -10,7 +10,7 @@ After the founder revokes the key, the same requests are sent again.
 
 | Result | Meaning |
 | --- | --- |
-| **pass** | **On the requests sent**, Storage and the Data API refused the revoked key byte for byte as they refused a key that was never registered, in the words used for a missing key; the key is not in the public key list; Storage answered every still-published key ID differently; and requests without a token behaved as before. See what this does not show, below |
+| **pass** | **On the requests sent**, Storage and the Data API refused the revoked key byte for byte as they refused a key that was never registered, in the words used for a missing key; the key is not in the public key list; Storage answered every other published EC P-256 key ID differently; and requests without a token behaved as before. See what this does not show, below |
 | **fail** | Either API still lets the old token through |
 | **inconclusive** | Anything else: no answer, server error, rate limit, bad request, expired token, unfamiliar wording, or a key still listed. **It proves nothing** and is not a pass |
 
@@ -28,8 +28,8 @@ of type CryptoKey…`. Data API: `PGRST301` with `No suitable key or wrong key t
 
 ### Why equal errors are not enough
 
-A service that had lost its keys would also answer a revoked key and an unregistered key alike. So **every published key ID, signed
-with the wrong key, must get `signature verification failed`** from Storage. Read with its public source, that fits Storage finding
+A service that had lost its keys would also answer a revoked key and an unregistered key alike. So **every other published EC P-256 key ID,
+signed with the wrong key, must get `signature verification failed`** from Storage. Published keys of other types are not probed. Read with its public source, that fits Storage finding
 those IDs and not finding the revoked one.
 
 The unregistered key is made on the spot and used only to sign these probes. Nothing is registered, and no hosted key changes. The
@@ -85,6 +85,6 @@ the **Auth signing keys** permission. So automation is possible without an accou
 
 ## Limits
 
-- It shows that revocation works for **one test key** in one Free project, shortly after the change. It does not measure how fast
-  revocation takes effect, and says nothing about the link-signing key or about tokens issued to real users.
+- A pass records that tokens signed by **one revoked test key** were refused on the requests sent, in one Free project, some time
+  after the change. It does not measure how fast revocation takes effect, and says nothing about the link-signing key or about tokens issued to real users.
 - It does not answer H0-15, how a production publisher's credential is renewed.

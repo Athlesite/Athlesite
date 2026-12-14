@@ -6,8 +6,9 @@
  *
  * Three answers, never two. PASS means only this: on these requests, both APIs refused the
  * revoked key exactly as they refused a key that was never registered, in the words they use
- * for a key they do not have, while requests without a token behaved as before. For Storage
- * the published key IDs were answered differently, which fits the revoked ID not being found.
+ * for a key they do not have, while requests without a token behaved as before. For Storage the
+ * other published EC P-256 key IDs were answered differently, which fits the revoked ID not
+ * being found.
  * It does not show why, nor that every server or cache behaves the same. FAIL means a request with the old token
  * still succeeds. An answer that a caller without any token would also get, such as "not
  * found" or "permission denied", does not show that. Everything else, such as no answer, a server error, a bad request or wording not
@@ -94,7 +95,7 @@ function seen(name, answer, response) {
     ...(Number.isFinite(inner) && { inner }),
     ...(/^[A-Za-z0-9_]{1,40}$/.test(code) && { code }),
     ...(message && { message }),
-    // Equal digests mean byte-for-byte equal answers. Error bodies hold no secret.
+    // A short fingerprint for the report. The check itself compares the full bytes.
     ...(response.status >= 400 && { body: createHash("sha256").update(response.bytes).digest("hex").slice(0, 16) }),
   };
 }
@@ -165,7 +166,7 @@ async function compare({ config, client }, list, revoked) {
       ["Storage answered the never-registered key differently", identical(revoked.storage, neverStorage)],
       ["the Data API answered the never-registered key differently", identical(revoked.data, neverData)],
       ["no published key besides the revoked one to compare with", known.length > 0],
-      ["Storage did not answer every published key ID with a wrong-signature refusal",
+      ["Storage did not answer every published EC P-256 key ID with a wrong-signature refusal",
         known.length > 0 && known.every(wrongSignature)],
       ["Storage answers a published key ID no differently from the revoked key",
         known.every((r) => r.json?.message !== revoked.storage.json?.message)],
