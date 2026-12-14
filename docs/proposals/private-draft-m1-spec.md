@@ -36,8 +36,9 @@ needs its own restrictive policies.
 published athletes' paths. The public policy must be limited to the sign operation
 (Storage's operation helper in the policy). Direct download is not allowed, because hosted Storage gives it the same
 operation name as reading a file's details, and not the name it documents (seen 2026-12-14). Opening a signed link does
-not ask the policy again, so a link made before unpublishing works until it expires or the file is deleted. Details, and
-what the publisher and the Studio must do about it: `published-photo-links.md` (PR #42). This is gate H1; if it cannot be done, the founders
+not ask the policy again, and whoever makes a link chooses how long it lasts, possibly years. So unpublishing stops new links
+only. Old ones end when the file is gone for good (section 8), and cached copies may outlast even that. Details, and what the
+publisher and the Studio must do about it: `published-photo-links.md` (PR #42). This is gate H1; if it cannot be done, the founders
 decide whether to accept enumeration before M1.
 
 **The publisher identity** (section 7) has, on the published bucket only:
@@ -324,7 +325,7 @@ fields first, then reloads the preview bytes and hash before offering publish.
 
 Record states: `pending` → `live` → `retired` → `purged`, or `pending` → `abandoned` → `purged`.
 
-A **sweeper** runs on a schedule and after unpublish. It is independent of the browser and the
+A **sweeper** runs on a schedule and right after every publish and unpublish, because only deletion ends signed links to an old photo. It is independent of the browser and the
 switch, **and keeps running when publishing or the publish route is disabled**. It also covers
 dashboard revocations, direct owner deletes and crashed publishes. `sweep_owners` returns, without
 locking, the owners with possible work. The sweeper calls `sweep_list` **once per owner, each in
@@ -334,7 +335,8 @@ owner's `retired` and `abandoned` paths. The sweeper deletes each object.
 
 `sweep_mark` records `purged` only when `purge_after` has passed **and a fresh check made after
 that time finds the object absent**. This applies to retired records too. Until then each run
-deletes again, so a late or retried upload is caught. Keys are never reused, so a referenced
+deletes again, so a late or retried upload is caught. Until then, too, an old signed link can work again if
+such an upload puts the file back, so a photo is not reported as removed before its record is `purged`. Keys are never reused, so a referenced
 object is never selected. Triggering a sweep needs no secret.
 
 ## 9. Revocation, withdrawal and account deletion
@@ -427,7 +429,7 @@ identities (invited, second invited, uninvited, revoked); no production data.
 | H1 | Clients cannot write or sign uploads in the published bucket; the public can make a signed link to a named published object, but not download it directly or list; the publisher can neither sign nor read live or uncommitted copies, nor issue signed uploads | building against it |
 | H1-D | The draft Storage refusals and owner operations listed in section 2 | any athlete access to draft Storage (M1b), and again after any permission change |
 | H1-R | The draft Storage rollback in section 2, run end to end from a deliberately exposed bucket with links already issued and cached | M1b in production |
-| H2 | When signed links stop working after unpublishing and after deletion, cold, cached and in flight, on production's plan | M1b in production |
+| H2 | When signed links stop working: after unpublishing, after expiry, after deletion, and after a deleted file is uploaded and deleted again; cold, cached and in flight; with a lifetime chosen by a visitor; on production's plan | M1b in production |
 | H3 | Publisher maximum run time and upload completion bound | production |
 | H4 | Completion bounds for signed and resumable uploads; disabling unused upload modes | M1b in production, and the first deletion |
 | H5 | The concurrency and failure tests; confirmed-email and email-change behavior | production |
