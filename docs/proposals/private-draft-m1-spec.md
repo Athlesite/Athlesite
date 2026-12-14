@@ -37,7 +37,8 @@ published athletes' paths. The public policy must be limited to the sign operati
 (Storage's operation helper in the policy). Direct download is not allowed, because hosted Storage gives it the same
 operation name as reading a file's details, and not the name it documents (seen 2026-12-14). Opening a signed link does
 not ask the policy again, and whoever makes a link chooses how long it lasts, possibly years. So unpublishing stops new links
-only. Old ones end when the file is gone for good (section 8), and cached copies may outlast even that. Details, and what the
+only. Old ones end at their own expiry, or sooner only when
+the file is gone for good (section 8), and cached copies may outlast either. Details, and what the
 publisher and the Studio must do about it: `published-photo-links.md` (PR #42). This is gate H1; if it cannot be done, the founders
 decide whether to accept enumeration before M1.
 
@@ -325,7 +326,7 @@ fields first, then reloads the preview bytes and hash before offering publish.
 
 Record states: `pending` → `live` → `retired` → `purged`, or `pending` → `abandoned` → `purged`.
 
-A **sweeper** runs on a schedule and right after every publish and unpublish, because only deletion ends signed links to an old photo. It is independent of the browser and the
+A **sweeper** runs on a schedule and right after every publish and unpublish, because only deletion ends all signed links to an old photo whatever their lifetime. It is independent of the browser and the
 switch, **and keeps running when publishing or the publish route is disabled**. It also covers
 dashboard revocations, direct owner deletes and crashed publishes. `sweep_owners` returns, without
 locking, the owners with possible work. The sweeper calls `sweep_list` **once per owner, each in
