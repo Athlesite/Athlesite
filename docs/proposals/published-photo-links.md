@@ -35,7 +35,7 @@ means read in Supabase's code, which the hosted service does not always match.
 | **Opening a link** | Its signature, expiry and file are checked. **Our rule is not asked again** | [Source](https://github.com/supabase/storage/blob/master/src/http/routes/object/getSignedObject.ts) |
 | **Choosing how long it lasts** | **Whoever makes the link chooses.** The app asks for one hour, but our rule cannot enforce that. While a page is published, any visitor can make a link to its photo that lasts for years | [Source](https://github.com/supabase/storage/blob/master/src/http/routes/object/getSignedURL.ts): no practical maximum. The [reference](https://supabase.com/docs/reference/javascript/storage-from-createsignedurl) names none |
 | **Expiry** | Storage refuses the link. A cache may go on serving a copy it holds | Source; [documented](https://supabase.com/docs/guides/storage/cdn/smart-cdn) for Smart CDN |
-| **Unpublishing** | No new link can be made. **Links made before keep working** | Measured for new links. Source for old ones; the next run records it |
+| **Unpublishing** | No new link can be made. **Links made before keep working** | Measured on 2026-12-14: one link made before unpublishing still opened |
 | **Publishing another photo** | It gets a new name. Links to the old photo behave as after unpublishing | Publisher design |
 | **Deleting the file, at Storage itself** | All links to that file should fail. **There is no way to end just one** | [Documented](https://supabase.com/docs/guides/storage/serving/downloads), not measured |
 | **Deleting the file, in Supabase's Smart CDN** | Copies are said to go within about a minute. Smart CDN is for Pro and above. What other plans do is not stated | Documented, not measured |
@@ -45,8 +45,8 @@ means read in Supabase's code, which the hosted service does not always match.
 | **A copy somebody saved** | Cannot be recalled | |
 
 **So unpublishing is not revocation, and neither is waiting for links to expire.** Unpublishing removes the page and stops new links.
-A link also ends at its own expiry, or if the signing key is revoked, but the first can be years away and the second ends every link in
-the project. The one way to end all links to a single photo, however long they were made to last, is for its file to be gone for good: the
+A link also ends at its own expiry, or if the signing key is revoked, but the first can be years away and the second is documented to
+end all links in the project, not one (which older links it covers is unverified). The one way to end all links to a single photo, however long they were made to last, is for its file to be gone for good: the
 sweeper has deleted it, the upload drain has ended, and a check after that finds it absent (`sweep_mark`, specification section 8). Even then, copies in browsers and other caches may remain. Nobody should be told
 that a photo is gone before that point, and never that every copy is.
 
@@ -85,6 +85,6 @@ service really sends, on production's plan, and must show that allowing it does 
 
 ## Still unknown
 
-- Everything in the H2 list above.
+- Everything in the H2 list above. Only the first step, and only once, has been seen.
 - Whether production's project sends the same names.
 - Why the hosted name differs, and whether it will change. H1 is run again after any Storage change that affects it.

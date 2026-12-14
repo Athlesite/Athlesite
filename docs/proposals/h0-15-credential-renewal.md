@@ -3,6 +3,8 @@
 Status: **comparison only. Nothing is chosen, created or deployed.** A founder decides after the tests below.
 Sources were read on 2026-12-13.
 
+**H0-15 is UNRESOLVED.** The disposable-project tests of 2026-12-14 covered none of these options.
+
 ## The problem
 
 The publisher needs a credential for one limited database role. Supabase's documented way is a token signed with the

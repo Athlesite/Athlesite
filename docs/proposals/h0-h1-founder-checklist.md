@@ -1,5 +1,8 @@
 # Founder checklist: the H0/H1 test project
 
+Status: **completed once, 2026-12-14.** Kept for reference; a new project needs new founder approval. Results:
+[`h0-h1-results.md`](h0-h1-results.md).
+
 About 15 minutes of work, plus a 20-minute wait. Cost: $0 on the Free plan. **Do not start until both founders have approved
 the plan.** Menu names are from Supabase's documentation on 2026-12-13 and may differ slightly.
 

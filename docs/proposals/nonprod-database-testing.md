@@ -7,6 +7,9 @@ Aligned with `main` @ `1bcbf70`, the private-draft specification in PR #40 and t
 merged). Gate names such as H0 and H1-D are defined in the specification, section 12. This file is the plan for running
 them. The detailed plan for the first two is [`h0-h1-test-plan.md`](h0-h1-test-plan.md).
 
+**Update, 2026-12-14:** a disposable project was created and gates H0 and H1 were run on it. Results:
+[`h0-h1-results.md`](h0-h1-results.md). Sections 3 and 6 below describe how it was set up. Later gates need their own approval.
+
 ## 1. Project inventory
 
 Migration histories, read live and read-only by a founder on 2026-12-13:
