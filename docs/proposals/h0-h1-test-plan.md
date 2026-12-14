@@ -1,7 +1,7 @@
 # H0 and H1: publisher permissions and the published-photo bucket
 
-Status: **plan only. Nothing has been run on a hosted project.** Running it needs founder approval and the
-empty test project in [`nonprod-database-testing.md`](nonprod-database-testing.md), section 3.
+Status: **run on a disposable project, 2026-12-14. H0 and H1 are CONDITIONAL.** Results and history: [`h0-h1-results.md`](h0-h1-results.md).
+The plan below is kept as the description of the tests. Another run needs new founder approval.
 
 | Gate | Question |
 | --- | --- |

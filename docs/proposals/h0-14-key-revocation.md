@@ -1,7 +1,7 @@
 # H0-14: a revoked signing key must be refused
 
-Status: **prepared locally. Running it needs separate founder authorization.** It runs only in the disposable project that
-already passed the H0/H1 run, before that project is deleted.
+Status: **run and closed, 2026-12-14. PASS within the limits below**, after one inconclusive run. See [`h0-h1-results.md`](h0-h1-results.md).
+The sequence is kept as the record of what was done.
 
 ## What counts
 
