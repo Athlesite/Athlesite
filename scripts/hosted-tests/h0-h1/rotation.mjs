@@ -5,8 +5,9 @@
  * local key is the one the project accepts. `checkRotation` runs after the revocation.
  *
  * Three answers, never two. PASS needs both APIs to refuse the key by their own words for an
- * unknown key, with the services shown to be working. FAIL means the old token still gets
- * through. Everything else, such as no answer, a server error, a bad request or wording not
+ * unknown key, with the services shown to be working. FAIL means a request with the old token
+ * still succeeds. An answer that a caller without any token would also get, such as "not
+ * found" or "permission denied", does not show that. Everything else, such as no answer, a server error, a bad request or wording not
  * seen before, is INCONCLUSIVE and proves nothing either way.
  */
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
@@ -40,7 +41,10 @@ export function classifyStorage({ status, json: body }) {
   if (/\bRoute \w+:/.test(message)) return "wrong-address";
   const within = Number.isFinite(inner) ? noVerdict(inner) : "unrecognised";
   if (within) return within;
-  if ([401, 403].includes(inner) && STORAGE_KEY_REFUSED.includes(message)) return "key-refused";
+  // Both statuses must fit: a 404 or 422 carrying these words is something else.
+  if ([400, 401, 403].includes(status) && [401, 403].includes(inner) && STORAGE_KEY_REFUSED.includes(message)) {
+    return "key-refused";
+  }
   if (inner === 404 && message === "Object not found") return "file-not-found";
   if (/"exp"|expired/i.test(message)) return "expired";
   if (inner === 401 || inner === 403) return "other-refusal";
@@ -169,8 +173,8 @@ export async function checkRotation({ config, db, client, mark, baseline }) {
   }
   const { is, list, requests } = await observe({ config, db, client });
   const through = [
-    ["Storage still accepts the old key", ["accepted", "file-not-found"].includes(is.storageWithKey)],
-    ["the Data API still accepts the old key", ["accepted", "permission-denied"].includes(is.dataWithKey)],
+    ["Storage still accepts the old key", is.storageWithKey === "accepted"],
+    ["the Data API still accepts the old key", is.dataWithKey === "accepted"],
   ].filter(([, open]) => open).map(([why]) => why);
   const unproven = unmet([
     [`Storage did not say the key is unknown (${is.storageWithKey})`, is.storageWithKey === "key-refused"],

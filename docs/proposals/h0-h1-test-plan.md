@@ -161,11 +161,11 @@ All commands are `node scripts/hosted-tests/h0-h1/run.mjs <command>`. Settings, 
 | 3. Check the settings without connecting | `check --project <ref>` | Claude |
 | 4. Preflight, setup, H1, H0 and the final stop | `run --project <ref>` | Claude, after a founder says go |
 | 5. Only to run again: remove everything | `cleanup --project <ref>` | Claude |
-| 6. Rotate to another key and revoke the first | dashboard | Founder |
-| 7. Confirm the old key is refused (H0-14) | [`h0-14-key-revocation.md`](h0-14-key-revocation.md): a baseline before step 6, `rotation` after it | Claude |
-| 8. Delete the project, then `.env.h0h1/` | dashboard | Founder, then Claude |
+| 6. H0-14, the revoked key is refused. A **baseline comes first**; change no key without it | [`h0-14-key-revocation.md`](h0-14-key-revocation.md) | Claude, then founder, then Claude |
+| 7. Delete the project, then the secret files in `.env.h0h1/`. **Keep the reports** | dashboard | Founder |
 
-- Cleanup needs the first key, so it comes before step 6 or not at all.
+- Cleanup needs the first key, so it comes before step 6 or not at all. H0-14 needs the finished run's photos, so do not
+  clean up before it.
 - It needs the `pg` database client, installed in the ignored folder, not in the app:
   `npm install --prefix .env.h0h1 --ignore-scripts --save-exact pg@8.16.3`. This is its first use and needs approval.
 - The first unexpected access ends the run. The publisher is switched off at the end of every run, over a new connection if

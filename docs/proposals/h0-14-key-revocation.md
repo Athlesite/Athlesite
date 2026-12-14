@@ -14,7 +14,10 @@ After the founder revokes the key, the same requests are sent again.
 | **fail** | Either API still lets the old token through |
 | **inconclusive** | Anything else: no answer, server error, rate limit, bad request, expired token, unfamiliar wording, or a key still listed. **It proves nothing** and is not a pass |
 
-A result is refused altogether if the local key, its ID or the run differ from the baseline, so a swapped key cannot pass.
+A result is refused altogether if the local key, its ID or the run differ from the baseline, so a key swapped by itself cannot
+pass. **The baseline is trusted, not authenticated:** someone who changes both the key and the baseline file on this computer
+could fake a result. So the founder looks at the `recorded` baseline report before changing any key, and nobody edits
+`.env.h0h1` between the two checks.
 The report shows each request's status, code and message, with anything long or address-like removed.
 
 The accepted words are exactly those seen on the hosted service: Storage, `signature verification failed` or
@@ -53,7 +56,7 @@ the **Auth signing keys** permission. So automation is possible without an accou
 
 | | By hand | With a limited token |
 | --- | --- | --- |
-| Founder actions | Three clicks and two checks | Create the token, save it to a file, revoke it afterwards |
+| Founder actions | Three key actions, each after checking the project | Create the token, save it to a file, revoke it afterwards |
 | New secret on the computer | None | A token that can change that project's keys |
 | Mistake that could reach a real project | Clicking in the wrong tab, guarded by the check above | Choosing the wrong project when creating the token |
 | Extra code to write and review | None | The key calls |

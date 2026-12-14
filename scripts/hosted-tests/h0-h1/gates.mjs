@@ -762,7 +762,7 @@ export function report({ rows, halted, untested, publisherOff }) {
     stillToDo: [
       ...(publisherOff === null
         ? ["this run changed nothing; if an earlier run was interrupted, run the stop command"] : []),
-      "H0-14: rotate and revoke the signing key, then run the rotation command",
+      "H0-14: before changing any key, take the baseline; follow docs/proposals/h0-14-key-revocation.md",
       "H0-15: a founder-approved way to renew the publisher's credential",
       ...untested.map((kind) => `not tested here, test before relying on it: ${kind}`),
     ],

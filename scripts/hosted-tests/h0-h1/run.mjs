@@ -77,6 +77,28 @@ const MAY_BE_ON = "THE PUBLISHER MAY STILL BE ON. Run the stop command, or delet
 /** Progress has its own file, so a failed run keeps its evidence. */
 export const progressFile = (file) => file.replace(/\.json$/, "-progress.json");
 
+/**
+ * Only the rotation check reads the baseline. A damaged file must never get in the way of
+ * switching the publisher off or of cleaning up.
+ */
+export function readBaseline(command, path) {
+  if (command !== "rotation" || !existsSync(path)) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    // The parser's own message quotes the file.
+    throw new Error("the baseline file is damaged; an H0-14 result would prove nothing");
+  }
+}
+
+/** Whether the command ends with an error code. Inconclusive is not success. */
+export const unsuccessful = (command, result) =>
+  ["H0", "H1"].some((gate) => result[gate] === "FAIL")
+  || (command === "rotation" && result["H0-14"] !== "pass")
+  || result["H0-14-baseline"] === "refused"
+  || result.clean === false
+  || result.publisherOff === false;
+
 /** Warns first, then saves, then shows the result. */
 export function publish(result, file, { write = save, log = console.log, warn = console.error } = {}) {
   if (result.publisherOff === false) warn(MAY_BE_ON);
@@ -144,15 +166,13 @@ async function main() {
       const mark = existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")).mark : undefined;
       const commands = { stop, cleanup: cleanUp, "rotation-baseline": rotationBaseline, rotation: checkRotation };
       const baselineFile = join(folder, "rotation-baseline.json");
-      const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, "utf8")) : undefined;
+      const baseline = readBaseline(command, baselineFile);
       result = await commands[command]({ ...context, mark, baseline });
       // Written only when the check succeeded, so a failed attempt keeps the good one.
       if (result.baseline) save(baselineFile, result.baseline);
     }
     publish(result, file);
-    // Inconclusive is not a success either.
-    if (["H0", "H1"].some((gate) => result[gate] === "FAIL") || (command === "rotation" && result["H0-14"] !== "pass")
-      || result["H0-14-baseline"] === "refused" || result.clean === false || result.publisherOff === false) process.exitCode = 1;
+    if (unsuccessful(command, result)) process.exitCode = 1;
   } finally {
     await db.close();
   }

@@ -4,11 +4,14 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startFakeSupabase } from "./fake-supabase.mjs";
 import { runGates } from "./gates.mjs";
 import { createClient } from "./requests.mjs";
 import { checkRotation, classifyData, classifyStorage, rotationBaseline } from "./rotation.mjs";
-import { loadSql } from "./run.mjs";
+import { loadSql, readBaseline, unsuccessful } from "./run.mjs";
 import { newSigningKey } from "./tokens.mjs";
 
 const KEY = newSigningKey();
@@ -43,6 +46,8 @@ describe("what an answer means", () => {
     ["bad-request", { status: 400, json: {} }],
     ["unrecognised", storage(400, "409", "Duplicate")],
     ["accepted", { status: 200 }],
+    ["other-refusal", storage(404, "403", "signature verification failed")],
+    ["other-refusal", storage(422, "403", "signature verification failed")],
   ];
   test("Storage", () => {
     for (const [expected, response] of storageCases) {
@@ -60,6 +65,9 @@ describe("what an answer means", () => {
     ["other-refusal", data(401, "PGRST301", "Wrong or unsupported encoding algorithm")],
     ["other-refusal", data(401, "PGRST302", "Anonymous access is disabled")],
     ["expired", data(401, "PGRST303", "JWT expired")],
+    ...["PGRST304", "PGRST309"].map((code) => ["other-refusal", data(401, code, "No suitable key or wrong key type")]),
+    ["other-refusal", data(403, "PGRST301", "No suitable key or wrong key type")],
+    ["bad-request", data(400, "PGRST301", "No suitable key or wrong key type")],
     ["other-refusal", { status: 401, json: { message: "Invalid API key" } }],
     ["permission-denied", data(401, "42501", "permission denied")],
     ["bad-request", data(404, "PGRST205", "no table")],
@@ -111,6 +119,32 @@ const record = async (context) => {
   assert.equal(result["H0-14-baseline"], "recorded", result.why.join("; "));
   return { ...context, baseline: result.baseline };
 };
+
+test("a damaged baseline never blocks stopping or cleaning up", () => {
+  const folder = mkdtempSync(join(tmpdir(), "h0h1-baseline-"));
+  try {
+    const file = join(folder, "rotation-baseline.json");
+    writeFileSync(file, '{"mark": hunter2');
+    for (const command of ["run", "stop", "cleanup", "rotation-baseline"]) {
+      assert.equal(readBaseline(command, file), undefined, command);
+    }
+    assert.throws(() => readBaseline("rotation", file), (error) => !error.message.includes("hunter2"));
+    assert.equal(readBaseline("rotation", join(folder, "absent.json")), undefined);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("only a pass ends the rotation command without an error code", () => {
+  for (const verdict of ["fail", "inconclusive", undefined]) {
+    assert.equal(unsuccessful("rotation", { "H0-14": verdict }), true, String(verdict));
+  }
+  assert.equal(unsuccessful("rotation", { "H0-14": "pass" }), false);
+  assert.equal(unsuccessful("rotation-baseline", { "H0-14-baseline": "refused" }), true);
+  assert.equal(unsuccessful("rotation-baseline", { "H0-14-baseline": "recorded" }), false);
+  assert.equal(unsuccessful("stop", { publisherOff: false }), true);
+  assert.equal(unsuccessful("run", { H0: "CONDITIONAL", H1: "CONDITIONAL", publisherOff: true }), false);
+});
 
 describe("the check against a project", () => {
   test("pass only after revocation, and fail while the key still works", async () => {
@@ -165,9 +199,24 @@ describe("the check against a project", () => {
         assert.ok(result.why.length > 0);
         delete broken[request];
       }
-      // Missing only the file means the token got through: that is a failure, not a doubt.
-      broken.storageWithKey = STORAGE_NOT_FOUND;
-      assert.equal((await checkRotation(ready))["H0-14"], "fail");
+      // A caller without a token gets these too, so they do not show that the old key works.
+      for (const [request, response] of [
+        ["storageWithKey", STORAGE_NOT_FOUND], ["dataWithKey", data(401, "42501", "permission denied")],
+      ]) {
+        broken[request] = response;
+        assert.equal((await checkRotation(ready))["H0-14"], "inconclusive", request);
+        delete broken[request];
+      }
+      // A request that succeeds with the old token does, on either API alone.
+      for (const [request, response, why] of [
+        ["storageWithKey", { status: 200 }, "Storage still accepts the old key"],
+        ["dataWithKey", { status: 200, json: [] }, "the Data API still accepts the old key"],
+      ]) {
+        broken[request] = response;
+        const result = await checkRotation(ready);
+        assert.deepEqual([result["H0-14"], result.why], ["fail", [why]]);
+        delete broken[request];
+      }
     });
   });
 
