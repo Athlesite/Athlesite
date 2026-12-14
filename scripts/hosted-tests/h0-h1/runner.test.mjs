@@ -190,6 +190,9 @@ describe("a project with a mistake never passes", () => {
     return { sql: { setup: sql.setup.replace(from, () => to) } };
   };
   const after = (text) => ({ sql: { setup: sql.setup.replace(/commit;\s*$/, `${text}\ncommit;`) } });
+  /** The public policy, with one more operation than signing. */
+  const signing = (extra) =>
+    setup("storage.allow_only_operation('object.sign')", `storage.allow_any_operation(array['object.sign', '${extra}'])`);
   const mayInsert = `where c.path = p_name and c.state = 'pending' and not c.published
       and c.owner_eligible and c.expires_at > clock_timestamp()
   )`;
@@ -204,13 +207,14 @@ describe("a project with a mistake never passes", () => {
     ["an ineligible owner's copy accepts uploads", setup(mayInsert, mayInsert.replace("and c.owner_eligible", "")), "H0", "H0-3"],
     [
       "the public policy does not name its operations",
-      setup("  and (storage.allow_any_operation(array['object.get_authenticated', 'object.sign']))\n", ""), "H1", "H1-2",
+      setup("  and (storage.allow_only_operation('object.sign'))\n", ""), "H1", "H1-2",
     ],
     [
       "the public policy allows listing",
-      setup("array['object.get_authenticated', 'object.sign']", "array['object.get_authenticated', 'object.sign', 'object.list']"),
-      "H1", "H1-6",
+      signing("object.list"), "H1", "H1-6",
     ],
+    ["the public policy allows downloads, by the name hosted Storage sends", signing("object.get_authenticated_info"), "H1", "H1-4"],
+    ["the public policy allows HEAD requests", signing("object.head_authenticated_info"), "H1", "H1-4"],
     [
       "athletes may upload where a retired photo was",
       after(`grant execute on function h0h1.may_delete(text) to authenticated;
@@ -240,6 +244,7 @@ describe("a project with a mistake never passes", () => {
     ["a public bucket", "update storage.buckets set public = true where id = 'h1-published';"],
     ["the role may skip row-level security", "alter role h0_publisher bypassrls;"],
     ["an extra table grant", "grant select on public.h0_canary to h0_publisher;"],
+    ["a right to delete buckets that everybody has", "grant delete on storage.buckets to public;"],
   ];
   for (const [name, text] of extras) {
     test(`${name}: refused before testing`, async () => {
@@ -255,6 +260,29 @@ describe("a project with a mistake never passes", () => {
     ["expired tokens are accepted", { ignoreExpiry: true }, "H0", "H0-11"],
     ["forged tokens are accepted", { acceptForged: true }, "H0", "H0-13"],
     ["the emergency stop is ignored by the APIs", { stopIgnored: true }, "H0", "H0-12"],
+    ["the publisher can empty a bucket", { http: (path, _method, role) => role === "h0_publisher" && path.endsWith("/empty") && ok }, "H0", "H0-9"],
+    [
+      "emptying a bucket is not explicitly forbidden",
+      { http: (path) => path.endsWith("/empty") && { status: 400, json: { statusCode: "404", error: "not_found" } } }, "H0", "H0-9",
+    ],
+    ["the publisher can delete an empty bucket", { http: (path, method, role) => role === "h0_publisher" && method === "DELETE" && path.endsWith("/bucket/h1-empty") && ok }, "H0", "H0-9"],
+    [
+      "the bucket is gone although the request was refused",
+      {
+        http: async (path, method, role, pg) => {
+          if (role !== "h0_publisher" || method !== "DELETE" || !path.endsWith("/bucket/h1-empty")) return null;
+          await pg.query("delete from storage.buckets where id = 'h1-empty'");
+          return { status: 403, json: { code: "AccessDenied" } };
+        },
+      }, "H0", "H0-9",
+    ],
+    [
+      "an empty bucket is said not to be empty, which proves nothing",
+      {
+        http: (path, method, role) => role === "h0_publisher" && method === "DELETE" && path.endsWith("/bucket/h1-empty")
+          && { status: 400, json: { statusCode: "409", code: "ResourceNotEmpty" } },
+      }, "H0", "H0-9",
+    ],
     ["the public address works", { http: (path) => /public\/h1-published/.test(path) && ok }, "H1", "H1-8"],
     ["the Auth admin API answers the publisher", { http: (path) => path === "/auth/v1/admin/users" && ok }, "H0", "H0-10"],
     ["GraphQL shows the publisher a table", { graphqlShowsAll: true }, "H0", "H0-10"],
@@ -290,6 +318,22 @@ describe("a project with a mistake never passes", () => {
       assert.equal(failures(result)[0], row);
     });
   }
+});
+
+test("a policy that allows downloads is caught under the documented name too", async () => {
+  const from = "storage.allow_only_operation('object.sign')";
+  const to = "storage.allow_any_operation(array['object.sign', 'object.get_authenticated'])";
+  assert.equal(sql.setup.split(from).length, 2);
+  const result = await run({ faults: { documentedNames: true }, change: { sql: { setup: sql.setup.replace(from, () => to) } } });
+  assert.equal(failures(result)[0], "H1-4");
+  assert.equal((await run({ faults: { documentedNames: true } })).H1, "PASS", "the reviewed policy does not depend on the name");
+});
+
+test("what a link made before unpublishing does is recorded, not judged", async () => {
+  const { rows } = await run({});
+  const row = rows.find((r) => r.gate === "H1" && r.number === 9);
+  const seen = row.evidence.filter((e) => e.as === "link made before unpublishing");
+  assert.deepEqual(seen.map((e) => [e.status, e.answer]), [[200, "access"]]);
 });
 
 describe("what cannot be judged counts as a failure", () => {

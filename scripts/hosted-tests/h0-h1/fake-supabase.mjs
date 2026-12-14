@@ -175,9 +175,9 @@ export async function startFakeSupabase({ signingKey, imageResizing = true, faul
       const [bucket] = (await pg.query(`select public from storage.buckets where id = ${quote(m[1])}`)).rows;
       return bucket?.public ? { status: 200, bytes: files.get(`${m[1]}/${m[2]}`) } : missing;
     }
-    if ((m = /^\/object\/authenticated\/([^/]+)\/(.+)$/.exec(path))) {
-      return read(m[1], m[2], "storage.object.get_authenticated");
-    }
+    // Hosted Storage was seen to send these names on 2026-12-14. It documents the other.
+    const downloading = faults.documentedNames ? "storage.object.get_authenticated" : "object.get_authenticated_info";
+    if ((m = /^\/object\/authenticated\/([^/]+)\/(.+)$/.exec(path))) return read(m[1], m[2], downloading);
     if (path === "/upload/resumable") {
       const meta = Object.fromEntries(headers["upload-metadata"].split(",").map((part) => {
         const [key, value] = part.split(" ");
@@ -187,13 +187,15 @@ export async function startFakeSupabase({ signingKey, imageResizing = true, faul
       return { status: 201 };
     }
     if ((m = /^\/s3\/([^/]+)\/(.+)$/.exec(path))) {
+      if (!headers["content-type"]) return { status: 415 };
       return put(m[1], m[2], "storage.s3.object.put", true, body);
     }
     if ((m = /^\/object\/([^/]+)$/.exec(path)) && method === "DELETE") {
       return { status: 200, json: await removeNames(m[1], json().prefixes, "storage.object.delete_many") };
     }
     if ((m = /^\/object\/([^/]+)\/(.+)$/.exec(path))) {
-      if (method === "HEAD") return read(m[1], m[2], "storage.object.get_authenticated");
+      if (method === "HEAD") return read(m[1], m[2], "object.head_authenticated_info");
+      if (method === "GET") return read(m[1], m[2], downloading);
       if (method === "POST") return put(m[1], m[2], "storage.object.upload", headers["x-upsert"] === "true", body);
       if (method === "DELETE") {
         return (await removeNames(m[1], [m[2]], "storage.object.delete")).length > 0 ? { status: 200, json: {} } : missing;
@@ -206,6 +208,16 @@ export async function startFakeSupabase({ signingKey, imageResizing = true, faul
       return { status: 200, json: {} };
     }
     if ((m = /^\/bucket(?:\/([^/]+))?(\/empty)?$/.exec(path))) {
+      if (m[2] && role !== "service_role") {
+        return { status: 403, json: { statusCode: "403", code: "AccessDenied", error: "Unauthorized", message: "Access denied: Invalid role" } };
+      }
+      if (method === "DELETE") {
+        // Checked before permission, as Supabase does.
+        const { rows } = await pg.query(`select 1 from storage.objects where bucket_id = ${quote(m[1])} limit 1`);
+        if (rows.length > 0) {
+          return { status: 400, json: { statusCode: "409", code: "ResourceNotEmpty", error: "InvalidRequest", message: "not empty" } };
+        }
+      }
       const where = `where id = ${quote(m[1])} returning id`;
       const statement = {
         GET: "select id from storage.buckets",

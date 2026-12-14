@@ -106,11 +106,14 @@ grant execute on function h0h1.is_published(text) to anon, authenticated;
 -- ── Buckets ───────────────────────────────────────────────────────────────────
 
 -- h1-control proves that a refused request was refused by a policy and not by a
--- mistake in the test: the same request must succeed there.
+-- mistake in the test: the same request must succeed there. h1-empty stays empty:
+-- Storage answers "not empty" before it looks at permission, so only an empty bucket can
+-- show that the publisher may not delete one.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
   ('h1-published', 'h1-published', false, 5242880, array['image/jpeg', 'image/png', 'image/webp']),
-  ('h1-control', 'h1-control', false, 5242880, array['image/jpeg', 'image/png', 'image/webp']);
+  ('h1-control', 'h1-control', false, 5242880, array['image/jpeg', 'image/png', 'image/webp']),
+  ('h1-empty', 'h1-empty', false, 5242880, array['image/jpeg', 'image/png', 'image/webp']);
 
 -- ── Policies ──────────────────────────────────────────────────────────────────
 
@@ -142,12 +145,14 @@ using (
   and h0h1.may_delete(name)
 );
 
--- One exactly named published photo: download it or sign it. Never list.
-create policy "h1 anyone reads a published photo by name"
+-- One exactly named published photo: make a signed link to it, and nothing else. Not
+-- downloading: hosted Storage gives a download the same operation name as reading a
+-- file's details, and not the name it documents.
+create policy "h1 anyone signs a published photo by name"
 on storage.objects for select to anon, authenticated
 using (
   bucket_id = 'h1-published'
-  and (storage.allow_any_operation(array['object.get_authenticated', 'object.sign']))
+  and (storage.allow_only_operation('object.sign'))
   and h0h1.is_published(name)
 );
 

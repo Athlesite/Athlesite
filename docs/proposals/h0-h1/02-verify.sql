@@ -24,4 +24,11 @@ select 'policy', polname::text,
 from pg_policy where polrelid in ('storage.objects'::regclass, 'storage.buckets'::regclass)
 union all
 select 'bucket', id, format('public=%s', public) from storage.buckets
+union all
+-- Also counts what everybody has been given, which the grants above do not list.
+select 'bucket rights', 'h0_publisher', format('select=%s insert=%s update=%s delete=%s',
+  has_table_privilege('h0_publisher', 'storage.buckets', 'select'),
+  has_table_privilege('h0_publisher', 'storage.buckets', 'insert'),
+  has_table_privilege('h0_publisher', 'storage.buckets', 'update'),
+  has_table_privilege('h0_publisher', 'storage.buckets', 'delete'))
 order by 1, 2, 3;

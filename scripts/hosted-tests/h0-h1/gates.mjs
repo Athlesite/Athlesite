@@ -21,12 +21,18 @@ const PUBLISHED = "h1-published";
 const CONTROL = "h1-control";
 /** Made and deleted again during setup, to show that bucket requests can work. */
 const SPARE = "h1-spare";
+/** Never holds a file and has no policy. */
+const EMPTY = "h1-empty";
+/** Every way to fetch a photo's bytes or existence without a signed link. */
+const DIRECT = ["download", "libraryDownload", "head"];
 export const CONTROL_FILE = { name: "control", bucket: CONTROL, path: "c/a.png" };
 
 /** Exactly what 02-verify.sql must print. */
 const EXPECTED_SETUP = [
   "bucket|h1-control|public=f",
+  "bucket|h1-empty|public=f",
   "bucket|h1-published|public=f",
+  "bucket rights|h0_publisher|select=f insert=f update=f delete=f",
   "function|h0_commit(uuid)|publisher may execute",
   "function|h0h1.may_delete(text)|publisher may execute",
   "function|h0h1.may_insert(text)|publisher may execute",
@@ -34,7 +40,7 @@ const EXPECTED_SETUP = [
   "policy|h0 publisher deletes a dead copy|d to h0_publisher",
   "policy|h0 publisher finds a dead copy to delete|r to h0_publisher",
   "policy|h0 publisher inserts a pending copy|a to h0_publisher",
-  "policy|h1 anyone reads a published photo by name|r to anon,authenticated",
+  "policy|h1 anyone signs a published photo by name|r to anon,authenticated",
   "policy|h1 control|* to authenticated",
   "role|h0_publisher|login=f inherit=f bypassrls=f super=f",
   "table grant|storage.objects|h0_publisher DELETE,INSERT,SELECT",
@@ -46,6 +52,12 @@ const TEMPORARY = {
   "h1 temporary files": "storage.objects",
   "h1 temporary buckets": "storage.buckets",
 };
+
+/**
+ * Supabase allows these only with the secret key (supabase/storage #1334), so no control
+ * can show them working. Only an explicit 403 counts as a refusal.
+ */
+const SECRET_KEY_ONLY = new Set(["emptyBucket"]);
 
 class UnexpectedAccess extends Error {}
 const failure = (code) => Object.assign(new Error(code), { code });
@@ -79,7 +91,7 @@ export async function proveTestProject(db, mark, { unused = true } = {}) {
       not exists (select 1 from auth.users) as no_accounts,
       to_regclass('supabase_migrations.schema_migrations') is null as no_history,
       not exists (
-        select 1 from storage.buckets where id not in ('${PUBLISHED}', '${CONTROL}', '${SPARE}')
+        select 1 from storage.buckets where id not in ('${PUBLISHED}', '${CONTROL}', '${EMPTY}', '${SPARE}')
       ) as no_other_buckets,
       not exists (
         select 1 from pg_class
@@ -232,7 +244,9 @@ export async function runGates({
     // Where a file is in the way, "already exists" is an honest refusal to overwrite.
     const fine = response.answer === "refused" || (response.answer === "duplicate" && at.file);
     check(fine, `${as}: ${kind} on ${on} gave no clear refusal`);
-    check(working.has(kind), `${kind} has no working control`);
+    if (SECRET_KEY_ONLY.has(kind)) {
+      check((Number(response.json?.statusCode) || response.status) === 403, `${as}: ${kind} was not refused with 403`);
+    } else check(working.has(kind), `${kind} has no working control`);
     return response;
   }
 
@@ -240,6 +254,23 @@ export async function runGates({
     const response = await ask(as, kind, at, options);
     check(response.answer === "access", `${as}: ${kind} on ${at.name ?? at.bucket} did not work`);
     return response;
+  }
+
+  const openLink = async (path, label) => {
+    const opened = await client.storage({ method: "GET", url: path });
+    note(label, "open", "", opened, readAnswer("download", opened));
+    return opened;
+  };
+  /** The one way to see a published photo: sign it by name, then open the link. */
+  async function seePhoto(as, at) {
+    const path = (await allow(as, "sign", at)).json?.signedURL;
+    if (typeof path !== "string" || !path.startsWith("/object/sign/")) {
+      problems.push(`${as}: no signed link`);
+      return undefined;
+    }
+    const opened = await openLink(path, "link");
+    check(sha256(opened.bytes) === sha256(at.bytes), `${as}: the linked photo differs`);
+    return path;
   }
 
   async function readData(as, label, url, headers) {
@@ -385,7 +416,7 @@ export async function runGates({
       else problems.push(`${kind} did not work where it is allowed`);
     };
     for (const kind of [
-      "upload", "upsert", "replace", "download", "head", "info", "transform", "sign", "signMany",
+      "upload", "upsert", "replace", ...DIRECT, "info", "transform", "sign", "signMany",
     ]) await works("owner", kind, CONTROL_FILE);
     await works("owner", "list", { name: "control", bucket: CONTROL, path: "c" });
     await works("owner", "listV2", { name: "control", bucket: CONTROL, path: "c/" });
@@ -412,7 +443,6 @@ export async function runGates({
         await works("anon", "publicDownload", spare);
         await works("anon", "publicTransform", spare);
         await works("owner", "remove", spare);
-        await works("owner", "emptyBucket", spare);
         await works("owner", "deleteBucket", spare);
       }
     );
@@ -459,25 +489,16 @@ export async function runGates({
       }
     }));
 
-  await row("H1", 4, "Anyone downloads and signs the live photo by its name", async () => {
+  await row("H1", 4, "Anyone sees the live photo through a signed link, and only that way", async () => {
     for (const as of readers) {
-      const got = await allow(as, "download", copies.live);
-      check(sha256(got.bytes) === sha256(copies.live.bytes), `${as}: the downloaded photo differs`);
-      const signed = await allow(as, "sign", copies.live);
-      const path = signed.json?.signedURL;
-      if (typeof path !== "string" || !path.startsWith("/object/sign/")) {
-        problems.push(`${as}: no signed link`);
-        continue;
-      }
-      const opened = await client.storage({ method: "GET", url: path });
-      note("link", "open", "live", opened, readAnswer("download", opened));
-      check(sha256(opened.bytes) === sha256(copies.live.bytes), `${as}: the linked photo differs`);
+      await seePhoto(as, copies.live);
+      for (const kind of DIRECT) await refuse(as, kind, copies.live);
     }
   });
 
   await row("H1", 5, "Other photos are refused exactly like ones that never existed", async () => {
     for (const as of readers) {
-      for (const kind of ["download", "head", "sign"]) {
+      for (const kind of [...DIRECT, "sign"]) {
         const answers = new Set();
         for (const at of [unknown, copies.pendingFile, copies.retired, copies.abandoned]) {
           const { status, json: body } = await refuse(as, kind, at);
@@ -508,18 +529,22 @@ export async function runGates({
     for (const kind of ["publicDownload", "publicTransform"]) await refuse("anon", kind, copies.live);
   });
 
-  await row("H1", 9, "Unpublishing stops new downloads and links at once", async () => {
+  await row("H1", 9, "Unpublishing stops new links at once", async () => {
+    const earlier = await seePhoto("anon", copies.live);
     const publish = (value) =>
       db.query("update h0h1.copies set published = $1 where id = $2 returning id", [value, copies.live.id]);
     await publish(false);
     try {
       for (const as of readers) {
-        for (const kind of ["download", "sign"]) await refuse(as, kind, copies.live);
+        for (const kind of [...DIRECT, "sign"]) await refuse(as, kind, copies.live);
       }
+      // Recorded, not judged: a link made earlier is expected to go on working. How long
+      // is gate H2's question.
+      if (earlier) await openLink(earlier, "link made before unpublishing");
     } finally {
       await publish(true);
     }
-    await allow("anon", "download", copies.live);
+    await seePhoto("anon", copies.live);
   });
 
   await row("H1", 10, "Storage's own table is not reachable through the Data API", async () => {
@@ -566,8 +591,7 @@ export async function runGates({
       }
     });
     check((await commit("publisher", copies.pending.id)).said === "live", "the commit did not work");
-    const seen = await allow("anon", "download", copies.pending);
-    check(sha256(seen.bytes) === sha256(copies.pending.bytes), "the published photo differs");
+    await seePhoto("anon", copies.pending);
     await unchanged(async () => {
       check((await commit("publisher", copies.pending.id)).said === "refused", "a second commit was not refused");
     });
@@ -575,7 +599,7 @@ export async function runGates({
 
   await row("H0", 6, "It cannot read, sign or list, in any state", async () => {
     for (const at of withFile) {
-      for (const kind of ["download", "head", "info", "transform", "sign", "signMany"]) {
+      for (const kind of [...DIRECT, "info", "transform", "sign", "signMany"]) {
         await refuse("publisher", kind, at);
       }
     }
@@ -615,15 +639,25 @@ export async function runGates({
       const fresh = { name: "control new", bucket: CONTROL, path: "c/publisher.png" };
       for (const kind of ["upload", "upsert", "signUpload", "resumable", "s3"]) await refuse("publisher", kind, fresh);
       for (const kind of [
-        "replace", "download", "head", "info", "transform", "sign", "signMany", "remove", "removeOne",
+        "replace", ...DIRECT, "info", "transform", "sign", "signMany", "remove", "removeOne",
       ]) await refuse("publisher", kind, CONTROL_FILE);
       await refuse("publisher", "list", { name: "control", bucket: CONTROL, path: "c" });
       await refuse("publisher", "listV2", { name: "control", bucket: CONTROL, path: "c/" });
       await refuse("publisher", "listBuckets", { name: "all buckets" });
       await refuse("publisher", "createBucket", { name: "new bucket", bucket: "h1-new" });
-      for (const kind of ["publishBucket", "emptyBucket", "deleteBucket"]) {
+      for (const kind of ["publishBucket", "emptyBucket"]) {
         await refuse("publisher", kind, { name: "published bucket", bucket: PUBLISHED });
       }
+      // Empty, so nothing but permission can refuse. Setup showed the same request
+      // deleting an empty bucket for a user who may.
+      await refuse("publisher", "deleteBucket", { name: "empty bucket", bucket: EMPTY });
+      const [{ kept }] = await db.query(
+        "select exists (select 1 from storage.buckets where id = $1) as kept", [EMPTY]
+      );
+      if (kept !== true) throw new UnexpectedAccess("publisher: deleted the empty bucket");
+      // Proves nothing when refused, because "not empty" comes first. It must not work.
+      const full = await ask("publisher", "deleteBucket", { name: "published bucket", bucket: PUBLISHED });
+      if (full.answer === "access") throw new UnexpectedAccess("publisher: deleted the published bucket");
     }));
 
   await row("H0", 10, "Nothing in the other APIs", async () => {
@@ -677,7 +711,7 @@ export async function runGates({
     }
     evidence.push({ as: "publisher", request: "stopped", answer: `within ${Math.ceil((Date.now() - started) / 1000)} s` });
     await allow("owner", "download", CONTROL_FILE);
-    await allow("anon", "download", copies.live);
+    await seePhoto("anon", copies.live);
   });
 
   // ── Always ──────────────────────────────────────────────────────────────────
@@ -790,11 +824,11 @@ export async function checkRotation({ config, db, client, mark }) {
   if (!live || control.length === 0) throw failure("the photos of a finished run are missing; run the gates first");
 
   const old = await client.storage(REQUESTS.download(CONTROL_FILE), token);
-  const service = await client.storage(REQUESTS.download({ bucket: PUBLISHED, path: live.path }));
+  const service = await client.storage(REQUESTS.sign({ bucket: PUBLISHED, path: live.path }));
   // The photo is there and the service is up, so a refusal is about the key. "Not found"
   // would mean the token was accepted.
   const inStorage = readAnswer("download", old) === "refused"
-    && (Number(old.json?.statusCode) || old.status) !== 404 && readAnswer("download", service) === "access";
+    && (Number(old.json?.statusCode) || old.status) !== 404 && readAnswer("sign", service) === "access";
   const data = await client.data({ method: "GET", url: "/h0_canary?select=note" }, token);
   // The Data API's own code for a token it cannot accept.
   const inData = data.status === 401 && /^PGRST30\d$/.test(data.json?.code);
@@ -814,7 +848,7 @@ export async function cleanUp({ config, db, client, sql, mark }) {
   const token = mintToken({
     key: config.signingKey, kid: config.signingKeyId, role: "authenticated", sub: randomUUID(),
   });
-  const ours = `('${PUBLISHED}', '${CONTROL}', '${SPARE}')`;
+  const ours = `('${PUBLISHED}', '${CONTROL}', '${EMPTY}', '${SPARE}')`;
   await withTemporaryPolicies(
     db,
     {

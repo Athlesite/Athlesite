@@ -56,6 +56,8 @@ export const REQUESTS = {
     method: "PUT", url: `/object/${at.bucket}/${at.path}`, headers: PNG, body: photo("replaced"),
   }),
   download: (at) => ({ method: "GET", url: `/object/authenticated/${at.bucket}/${at.path}` }),
+  // The address the app's own library uses to download.
+  libraryDownload: (at) => ({ method: "GET", url: `/object/${at.bucket}/${at.path}` }),
   head: (at) => ({ method: "HEAD", url: `/object/${at.bucket}/${at.path}` }),
   info: (at) => ({ method: "GET", url: `/object/info/${at.bucket}/${at.path}` }),
   transform: (at) => ({
@@ -87,7 +89,7 @@ export const REQUESTS = {
         `bucketName ${base64(at.bucket)},objectName ${base64(at.path)},contentType ${base64("image/png")}`,
     },
   }),
-  s3: (at) => ({ method: "PUT", url: `/s3/${at.bucket}/${at.path}`, body: photo("s3"), s3: true }),
+  s3: (at) => ({ method: "PUT", url: `/s3/${at.bucket}/${at.path}`, headers: PNG, body: photo("s3"), s3: true }),
 
   publicDownload: (at) => ({ method: "GET", url: `/object/public/${at.bucket}/${at.path}` }),
   publicTransform: (at) => ({ method: "GET", url: `/render/image/public/${at.bucket}/${at.path}?width=10` }),

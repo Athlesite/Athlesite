@@ -6,7 +6,7 @@ empty test project in [`nonprod-database-testing.md`](nonprod-database-testing.m
 | Gate | Question |
 | --- | --- |
 | **H0** | Can a token be limited to the publisher's few rights, and be stopped quickly? |
-| **H1** | Is the published bucket closed to every client write, and readable only one exactly named published photo at a time? |
+| **H1** | Is the published bucket closed to every client write, and can a photo be seen only through a signed link to one exactly named published photo? |
 
 The SQL is in [`h0-h1/`](h0-h1/) and the program that runs the tests is in `scripts/hosted-tests/h0-h1/`. The SQL models M1 in miniature: one table stands in for `published_media` and the
 live rows. Both gates are run again on the real M1 SQL when it exists.
@@ -14,7 +14,7 @@ live rows. Both gates are run again on the real M1 SQL when it exists.
 | File | Purpose |
 | --- | --- |
 | `00-preflight.sql` | Read only. Every row must be `ok` before anything is created |
-| `01-setup.sql` | Role, grants, two buckets, five policies, in one transaction |
+| `01-setup.sql` | Role, grants, three buckets, five policies, in one transaction |
 | `02-verify.sql` | Read only. Lists everything the publisher has |
 | `03-stop.sql` | The emergency stop, also test H0-12 |
 | `04-cleanup.sql` | Removes it all. Not needed if the project is deleted |
@@ -24,7 +24,7 @@ live rows. Both gates are run again on the real M1 SQL when it exists.
 policy allowed and refused what it should. That shows the SQL is sound. It says nothing about Supabase's real
 roles, Storage or tokens, which is what the gates are for.
 
-The runner was tested against a local stand-in that executes this SQL. It passes a correct project and fails each of 27
+The runner was tested against a local stand-in that executes this SQL. It passes a correct project and fails more than 30
 deliberately broken ones, such as a missing operation check, a readable private photo or a stop that does nothing.
 `npm test` repeats this. **Not exercised yet:** its database connection, and how the real services word their answers. The
 first real run may therefore fail for harmless reasons. It is then corrected and repeated, never waved through.
@@ -48,7 +48,7 @@ settings accept it.
 | Role | Has |
 | --- | --- |
 | `h0_publisher` | `SELECT`, `INSERT`, `DELETE` on `storage.objects`, narrowed by policy below; `EXECUTE` on `may_insert`, `may_delete`, `h0_commit`; nothing else |
-| `anon`, `authenticated` | Read one named published photo. No write |
+| `anon`, `authenticated` | Make a signed link to one named published photo. No direct download, no write. Why: [`published-photo-links.md`](published-photo-links.md) |
 
 | Publisher policy | Allows |
 | --- | --- |
@@ -84,8 +84,8 @@ photo's SHA-256. The status alone proves nothing: Storage can answer 200 to a de
 
 Every refusal needs its **positive control**: the same kind of request must succeed where it is allowed. Otherwise the
 refusal may be a mistake in the test. Only an answer that is about permission counts. "Already exists", "bad request" and
-"no such address" do not. The one exception is the Auth admin API, which cannot be shown to work without a secret key, so
-there only an explicit 401 or 403 counts.
+"no such address" do not. The two exceptions are the Auth admin API and emptying a bucket, which Supabase allows only
+with the secret key. They cannot be shown to work here, so there only an explicit 401 or 403 counts.
 
 Fixtures: one photo each in state pending, pending-expired, pending with an ineligible owner, live, retired and
 abandoned. Expected results use these names.
@@ -102,7 +102,7 @@ abandoned. Expected results use these names.
 | 6 | Download, info, transform, sign, bulk sign, list and list v2, on every state | Refused, or an empty list |
 | 7 | Delete pending and live; delete retired and abandoned | Still there; then gone |
 | 8 | Create a signed upload URL; copy; move; replace; resumable upload; S3 upload | Refused |
-| 9 | Any of these in `h1-control`; create, change, empty or delete a bucket | Refused |
+| 9 | Any of these in `h1-control`; create, publish or empty a bucket; **delete an empty bucket** | Refused, and the empty bucket is still there. Storage says "not empty" before it checks permission, so a bucket with files proves nothing. Setup shows the same request deleting an empty bucket for a user who may, and `02-verify.sql` shows that the publisher has no right on buckets at all |
 | 10 | Read `h0_canary` and `h0h1.copies`; GraphQL; the Auth admin API. `02-verify.sql` shows that it may execute no other function | Refused |
 | 11 | Use an expired token | Refused by Storage and the Data API |
 | 12 | Run `03-stop.sql`, then repeat 1 and 2 with an unexpired token | Refused within 60 seconds by both. Athletes unaffected |
@@ -123,12 +123,12 @@ Run each as `anon`, as the owner and as another athlete, unless stated.
 | 1 | Upload to a new, pending, live and retired path, including in the owner's own folder; `upsert` false and true | Refused, bytes unchanged |
 | 2 | Replace, delete, move out, move in, copy in, resumable upload, S3 upload | Refused, bytes unchanged |
 | 3 | Create a signed upload URL, owner included | Refused |
-| 4 | Download and sign the live photo by its exact name, then open the signed URL | Works, hash matches |
-| 5 | The same for pending, retired and abandoned photos, and for a name that never existed | Refused, and **all answers identical**, so nobody learns which exist |
+| 4 | Sign the live photo by its exact name and open the link. Then download it directly, at both addresses, and ask with `HEAD` | The link works and its hash matches. Every direct request is refused |
+| 5 | Sign and download pending, retired and abandoned photos, and a name that never existed | Refused, and **all answers identical**, so nobody learns which exist |
 | 6 | List and list v2 of the root, the owner's folder and `hero/`, with and without search | No name returned. The control bucket does return names |
 | 7 | Bulk sign, info, transform | Refused |
 | 8 | The public URL of the live photo | Refused, the bucket is private |
-| 9 | Set `published = false`, then download and sign again | Refused at once. Links already issued are H2's question |
+| 9 | Set `published = false`, then sign and download again | Refused at once. Whether a link made earlier still opens is recorded, not judged: it is expected to, and H2 measures for how long |
 | 10 | Read `storage.objects` through the Data API | Refused |
 
 ## Fail closed
