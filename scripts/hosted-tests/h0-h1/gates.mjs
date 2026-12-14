@@ -729,7 +729,7 @@ export function report({ rows, halted, untested, publisherOff }) {
 }
 
 /** Runs the gates, and switches off over a new connection if the first one is lost. */
-export async function runSafely({ reconnect, ...context }) {
+export async function runSafely({ reconnect, reconnectWait, ...context }) {
   let attempted = false;
   const onAttempt = () => {
     attempted = true;
@@ -752,12 +752,15 @@ export async function runSafely({ reconnect, ...context }) {
   try {
     const db = await reconnect();
     try {
-      await switchOff(db, context.sql);
+      // The lost connection may still be committing the setup.
+      result.publisherOff = await switchOffAfterInterrupt(db, context.sql, { wait: reconnectWait });
     } finally {
       await db.close?.();
     }
-    result.publisherOff = true;
   } catch {
+    // Still false.
+  }
+  if (!result.publisherOff) {
     result.stillToDo.unshift("THE PUBLISHER MAY STILL BE ON: delete the project now");
   }
   return result;

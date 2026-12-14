@@ -377,6 +377,38 @@ describe("when something goes wrong, the publisher does not stay on unnoticed", 
     });
   });
 
+  test("a connection lost while the setup is still committing", async () => {
+    const losing = (context, project, lateSetup) => ({
+      ...context,
+      reconnect: project.reconnect,
+      db: {
+        ...context.db,
+        exec: async (text) => {
+          if (!text.includes("create role h0_publisher")) return context.db.exec(text);
+          project.loseConnection();
+          lateSetup(text);
+          throw Object.assign(new Error(), { code: "08006" });
+        },
+      },
+    });
+    // It commits a little later: it must be waited for, and switched off.
+    await withProject({}, async (context, project) => {
+      const late = async (text) => {
+        const db = await project.reconnect();
+        setTimeout(() => db.exec(text), 300);
+      };
+      const result = await runSafely({ ...losing(context, project, late), reconnectWait: 5_000 });
+      assert.equal(result.publisherOff, true);
+      assert.equal(await isOn(project), false);
+    });
+    // It is never seen: the report must not claim that the publisher is off.
+    await withProject({}, async (context, project) => {
+      const result = await runSafely({ ...losing(context, project, () => {}), reconnectWait: 100 });
+      assert.equal(result.publisherOff, false);
+      assert.match(result.stillToDo[0], /MAY STILL BE ON/);
+    });
+  });
+
   test("a report that cannot be saved does not matter", async () => {
     await withProject({}, async (context, project) => {
       const onRow = () => {

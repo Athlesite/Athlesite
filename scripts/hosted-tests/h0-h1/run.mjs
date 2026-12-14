@@ -120,12 +120,15 @@ async function main() {
         reconnect: () => connect(config),
         onAttempt: stopOnInterrupt(config, sql, db),
         saveMark: (mark) => save(markFile, { mark }),
-        onRow: (rows) => save(file, { unfinished: true, rows }),
+        onRow: (rows) => save(file.replace(/\.json$/, "-progress.json"), { rows }),
       });
     } else {
       const mark = existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")).mark : undefined;
       result = await { stop, cleanup: cleanUp, rotation: checkRotation }[command]({ ...context, mark });
     }
+    // Before anything that could fail.
+    if (result.publisherOff === false) console.error(MAY_BE_ON);
+    // Progress stays in its own file, so a failed run keeps its evidence.
     save(file, result);
     for (const r of result.rows ?? []) {
       console.log(`${r.result.padEnd(8)} ${r.gate}-${r.number} ${r.title}`);
@@ -134,7 +137,6 @@ async function main() {
     const { rows: _rows, ...summary } = result;
     void _rows;
     console.log(summary);
-    if (result.publisherOff === false) console.error(MAY_BE_ON);
     if (["H0", "H1"].some((gate) => result[gate] === "FAIL") || result["H0-14"] === "fail"
       || result.clean === false || result.publisherOff === false) process.exitCode = 1;
   } finally {
