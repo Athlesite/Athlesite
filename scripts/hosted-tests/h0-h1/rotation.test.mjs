@@ -20,6 +20,8 @@ const storage = (status, statusCode, message, code) => ({ status, json: { status
 const data = (status, code, message) => ({ status, json: { code, message } });
 
 const STORAGE_REFUSAL = storage(400, "403", "signature verification failed", "AccessDenied");
+const UNKNOWN_KEY_ID = "Key for the ES256 algorithm must be one of type CryptoKey, KeyObject, or JSON Web Key. Received an instance of Uint8Array";
+const STORAGE_UNKNOWN = storage(400, "403", UNKNOWN_KEY_ID, "AccessDenied");
 const STORAGE_NOT_FOUND = storage(400, "404", "Object not found", "NoSuchKey");
 const DATA_REFUSAL = data(401, "PGRST301", "No suitable key or wrong key type");
 
@@ -46,6 +48,10 @@ describe("what an answer means", () => {
     ["bad-request", { status: 400, json: {} }],
     ["unrecognised", storage(400, "409", "Duplicate")],
     ["accepted", { status: 200 }],
+    ["unknown-key-id", STORAGE_UNKNOWN],
+    ["service-error", storage(503, "403", UNKNOWN_KEY_ID)],
+    ["other-refusal", storage(404, "403", UNKNOWN_KEY_ID)],
+    ["other-refusal", storage(400, "403", "Key for the HS256 algorithm must be one of type CryptoKey")],
     ["other-refusal", storage(404, "403", "signature verification failed")],
     ["other-refusal", storage(422, "403", "signature verification failed")],
   ];
@@ -82,6 +88,14 @@ describe("what an answer means", () => {
   });
 });
 
+/** Which of the check's callers a request comes from. */
+function probe(token) {
+  if (!token) return "WithoutToken";
+  if (token.startsWith("sb_publishable_")) return "WithAnonKey";
+  const { kid } = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8"));
+  return kid === KEY.kid ? "WithKey" : kid === "other" ? "PublishedKeyWrongSignature" : "NeverRegistered";
+}
+
 /**
  * A project after a finished run. `answer` replaces the response to one of the check's
  * requests, so that each can be broken on its own.
@@ -99,9 +113,10 @@ async function afterRun(work) {
     const wrap = (api) => async (request, token) => {
       const name = request.url.includes("jwks") ? "keyList"
         : request.url.startsWith("/object/sign/") ? "signingWithoutToken"
-        : `${api}${token ? "WithKey" : "WithoutToken"}`;
+        : `${api}${probe(token)}`;
       const forced = broken[name];
-      return forced ? { bytes: Buffer.alloc(0), ...forced } : real[api](request, token);
+      if (!forced) return real[api](request, token);
+      return { bytes: Buffer.from(JSON.stringify(forced.json ?? {})), ...forced };
     };
     const client = { storage: wrap("storage"), data: wrap("data"), project: wrap("project") };
     let mark;
@@ -158,6 +173,11 @@ describe("the check against a project", () => {
       const after = await checkRotation(ready);
       assert.deepEqual([after["H0-14"], after.why], ["pass", []]);
       assert.equal(after.keyList.state, "absent");
+      const of = (name) => after.requests.find((r) => r.name === name);
+      assert.equal(of("storageWithKey").body, of("storageNeverRegistered").body);
+      assert.equal(of("dataWithKey").body, of("dataNeverRegistered").body);
+      assert.notEqual(of("storageWithKey").body, of("storagePublishedKeyWrongSignature1").body);
+      assert.equal(after.limits.length, 1);
       assert.doesNotMatch(JSON.stringify([before, after]), /eyJ|sb_publishable|127\.0\.0\.1|token=/);
     });
   });
@@ -220,6 +240,48 @@ describe("the check against a project", () => {
     });
   });
 
+  test("equal errors alone prove nothing", async () => {
+    await afterRun(async (context, project, broken) => {
+      const ready = await record(context);
+      project.revokeKey();
+      const STORAGE_ALL = ["storageWithKey", "storageNeverRegistered", "storagePublishedKeyWrongSignature"];
+      const all = (names, response) => Object.fromEntries(names.map((name) => [name, response]));
+      const inconclusive = {
+        "Storage loaded no key at all": all(STORAGE_ALL, STORAGE_UNKNOWN),
+        "every signature is said to be wrong": all(STORAGE_ALL, STORAGE_REFUSAL),
+        "the same other refusal for all": all(STORAGE_ALL, storage(400, "403", "closed for now")),
+        "Storage is down for all": all(STORAGE_ALL, { status: 503 }),
+        "tokens are called malformed": all(STORAGE_ALL, storage(400, "400", "Invalid Compact JWS")),
+        "an unregistered key is answered differently": { storageNeverRegistered: STORAGE_REFUSAL },
+        "the same words in different bytes": {
+          storageNeverRegistered: storage(400, "403", UNKNOWN_KEY_ID, "SomethingElse"),
+        },
+        "a published key ID is unknown to Storage": { storagePublishedKeyWrongSignature: STORAGE_UNKNOWN },
+        "the anon key is refused by Storage": { storageWithAnonKey: STORAGE_REFUSAL },
+        "the anon key is refused by the Data API": { dataWithAnonKey: DATA_REFUSAL },
+        "the Data API answers an unregistered key differently": {
+          dataNeverRegistered: data(401, "PGRST301", "something else"),
+        },
+        "no other key is published": { keyList: { status: 200, json: { keys: [{ kid: "rsa", kty: "RSA" }] } } },
+      };
+      for (const [name, faults] of Object.entries(inconclusive)) {
+        Object.assign(broken, faults);
+        const result = await checkRotation(ready);
+        assert.equal(result["H0-14"], "inconclusive", name);
+        for (const key of Object.keys(faults)) delete broken[key];
+      }
+      for (const request of ["storageNeverRegistered", "storagePublishedKeyWrongSignature", "dataNeverRegistered"]) {
+        broken[request] = { status: 200, json: [] };
+        const result = await checkRotation(ready);
+        assert.deepEqual([result["H0-14"], result.why], ["fail", ["a key that was never registered is accepted"]], request);
+        delete broken[request];
+      }
+      const without = { ...ready, config: { ...ready.config, legacyAnonKey: "" } };
+      assert.equal((await checkRotation(without))["H0-14"], "inconclusive", "no anon key");
+      assert.equal((await checkRotation(ready))["H0-14"], "pass");
+    });
+  });
+
   test("the baseline is recorded only when the key is shown to work", async () => {
     await afterRun(async (context, project, broken) => {
       const cases = [
@@ -270,7 +332,9 @@ describe("the check against a project", () => {
       assert.deepEqual(shown, {
         name: "storageWithKey", answer: "other-refusal", status: 400, inner: 403, code: "AccessDenied",
         message: "key unknown <long> see <address>",
+        body: shown.body,
       });
+      assert.match(shown.body, /^[0-9a-f]{16}$/);
     });
   });
 });

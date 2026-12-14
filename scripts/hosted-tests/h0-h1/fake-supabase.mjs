@@ -271,7 +271,16 @@ export async function startFakeSupabase({ signingKey, imageResizing = true, faul
           const inStorage = path.startsWith("/storage/v1");
           if (fault) answer = fault;
           else if (role === null) {
-            answer = inStorage ? storageError(403, "Unauthorized", "signature verification failed")
+            // A key is looked up by its ID. The project's other key is "other".
+            let kid;
+            try {
+              kid = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")).kid;
+            } catch {
+              // Not a token at all.
+            }
+            const known = kid === undefined || kid === "other" || (kid === signingKey.kid && !revokedKey);
+            answer = inStorage ? storageError(403, "Unauthorized", known ? "signature verification failed"
+              : "Key for the ES256 algorithm must be one of type CryptoKey, KeyObject, or JSON Web Key. Received an instance of Uint8Array")
               : { status: 401, json: { code: "PGRST301", message: "No suitable key or wrong key type" } };
           }
           else if (path.startsWith("/storage/v1")) answer = await storage(role, request.method, path.slice(11), body, headers);
