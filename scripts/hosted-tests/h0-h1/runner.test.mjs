@@ -14,7 +14,7 @@ import {
 } from "./config.mjs";
 import { startFakeSupabase } from "./fake-supabase.mjs";
 import { checkRotation, cleanUp, runGates, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
-import { createClient, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4, tokenRejected } from "./requests.mjs";
+import { createClient, fileNotFound, keyRefused, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4 } from "./requests.mjs";
 import { loadSql, progressFile, publish } from "./run.mjs";
 import { mintToken, newSigningKey } from "./tokens.mjs";
 
@@ -348,23 +348,39 @@ test("a policy that allows downloads is caught under the documented name too", a
 });
 
 test("H0-14 is not fooled by a refusal that is not about the token", async () => {
-  let closed = false;
+  const answer = (status, statusCode, message) => ({ status, json: { statusCode, error: "Unauthorized", message } });
+  const refusal = answer(400, "403", "signature verification failed");
+  const notFound = answer(400, "404", "Object not found");
+  // The key really is revoked each time, so the Data API refuses it. Only Storage's two
+  // answers change: to the old token, and to the same request without one.
+  const cases = [
+    ["both as expected", refusal, notFound, "pass"],
+    ["an unrelated refusal", answer(400, "403", "closed for now"), notFound, "fail"],
+    ["keys could not be fetched", answer(503, "403", "JWT key set temporarily unavailable"), notFound, "fail"],
+    ["the right words with a server error", answer(503, "403", "signature verification failed"), notFound, "fail"],
+    ["the right words with a server error inside", answer(400, "500", "signature verification failed"), notFound, "fail"],
+    ["only expired", answer(400, "403", '"exp" claim timestamp check failed'), notFound, "fail"],
+    ["the file is missing, so the token was accepted", notFound, notFound, "fail"],
+    ["everyone is refused", refusal, answer(400, "403", "closed for now"), "fail"],
+    ["the address is down without a token", refusal, answer(503, "503", "unavailable"), "fail"],
+  ];
+  let now = null;
   const http = (path, method, role) =>
-    closed && role === "authenticated" && path.includes("/object/authenticated/")
-      && { status: 400, json: { statusCode: "403", error: "Unauthorized", code: "AccessDenied", message: "closed for now" } };
-  await withProject({ faults: { http } }, async (context) => {
+    now && path.includes("/object/authenticated/") ? (role === null ? now[0] : now[1]) : null;
+  await withProject({ faults: { http } }, async (context, project) => {
     await runGates(context);
-    closed = true;
-    assert.equal((await checkRotation(context))["H0-14"], "fail");
+    project.revokeKey();
+    for (const [name, old, without, expected] of cases) {
+      now = [old, without];
+      const result = await checkRotation(context);
+      assert.equal(result["H0-14"], expected, name);
+      assert.equal(result.storage.sameRequestWithoutToken, without.status, name);
+      assert.equal(result.storage.signingWithoutToken, 200, name);
+    }
   });
-  const said = (message) => tokenRejected({ status: 400, json: { statusCode: "403", message } });
-  for (const message of [
-    "signature verification failed", '"alg" (Algorithm) Header Parameter value not allowed',
-    "no applicable key found in the JSON Web Key Set", "invalid JWT", "jwt expired",
-  ]) assert.equal(said(message), true, message);
-  for (const message of ["Object not found", "new row violates row-level security policy", "Access denied: Invalid role", ""]) {
-    assert.equal(said(message), false, message);
-  }
+  assert.equal(keyRefused(answer(400, "403", "no applicable key found in the JSON Web Key Set")), true);
+  assert.equal(keyRefused({ status: 403, json: undefined }), false);
+  assert.equal(fileNotFound({ status: 400, json: undefined }), false);
 });
 
 test("the delete control must be an empty, private bucket", async () => {

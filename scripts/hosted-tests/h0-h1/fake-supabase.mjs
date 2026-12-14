@@ -264,7 +264,7 @@ export async function startFakeSupabase({ signingKey, imageResizing = true, faul
           const inStorage = path.startsWith("/storage/v1");
           if (fault) answer = fault;
           else if (role === null) {
-            answer = inStorage ? storageError(403, "Unauthorized", "invalid JWT")
+            answer = inStorage ? storageError(403, "Unauthorized", "signature verification failed")
               : { status: 401, json: { code: "PGRST301", message: "JWT invalid" } };
           }
           else if (path.startsWith("/storage/v1")) answer = await storage(role, request.method, path.slice(11), body, headers);

@@ -21,7 +21,8 @@ A Storage policy can name the operation it allows. Supabase's hosted service doe
 | Sign | `storage.object.sign` | `storage.object.sign` |
 
 Why they differ is not known, and neither is whether other projects behave the same. So a rule that allows downloads either
-fails, or also allows reading file details, and could change meaning when Supabase changes. Signing is named the same everywhere.
+fails, or also allows reading file details, and could change meaning when Supabase changes. Signing has the same name in the
+documentation, in the source and in the project we tested.
 Storage ignores the `storage.` prefix when it compares names.
 
 ## What a signed link does over its life
@@ -44,8 +45,9 @@ means read in Supabase's code, which the hosted service does not always match.
 | **A copy somebody saved** | Cannot be recalled | |
 
 **So unpublishing is not revocation, and neither is waiting for links to expire.** Unpublishing removes the page and stops new links.
-Old links end only when the file is gone for good: the sweeper has deleted it, the upload drain has ended, and a check after that
-finds it absent (`sweep_mark`, specification section 8). Even then, copies in browsers and other caches may remain. Nobody should be told
+A link also ends at its own expiry, or if the signing key is revoked, but the first can be years away and the second ends every link in
+the project. The one way to end all links to a single photo, however long they were made to last, is for its file to be gone for good: the
+sweeper has deleted it, the upload drain has ended, and a check after that finds it absent (`sweep_mark`, specification section 8). Even then, copies in browsers and other caches may remain. Nobody should be told
 that a photo is gone before that point, and never that every copy is.
 
 This is a limit of signed links, not of the sign-only rule: a visitor to a published page can always save the photo.
@@ -66,7 +68,7 @@ On production's plan, for a link already made and already opened once:
 - Every publish writes a new random file name, as the specification already requires. Overwriting would change what old links
   show.
 - The sweeper runs right after every publish and unpublish, not only on its schedule, because deletion is the only thing that ends
-  old links. If it is down, old links keep working, so its failures need an alert.
+  the links to one old photo whatever their lifetime. If it is down, old links keep working, so its failures need an alert.
 - Show the athlete "Your page is down. People who already have a link to the photo may still see it for a while." Do not give a time
   until H2 has measured one.
 - The publisher reads the draft with the athlete's own token and never reads the published bucket, so this change takes nothing

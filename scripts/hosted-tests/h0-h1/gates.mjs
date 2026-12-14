@@ -14,7 +14,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { untestedKinds } from "./config.mjs";
-import { json, photo, readAnswer, readDataAnswer, REQUESTS, sha256, tokenRejected } from "./requests.mjs";
+import {
+  fileNotFound, json, keyRefused, photo, readAnswer, readDataAnswer, REQUESTS, sha256,
+} from "./requests.mjs";
 import { forgedTokens, mintToken } from "./tokens.mjs";
 
 const PUBLISHED = "h1-published";
@@ -833,17 +835,20 @@ export async function checkRotation({ config, db, client, mark }) {
 
   const old = await client.storage(REQUESTS.download(CONTROL_FILE), token);
   const service = await client.storage(REQUESTS.sign({ bucket: PUBLISHED, path: live.path }));
-  // The same request without a token shows that this address answers about the file. With
-  // the old token Storage must instead say that the token is not valid.
+  // The same request without a token shows that this address is up and answers about the
+  // file. With the old token Storage must instead say that no key matches it.
   const without = await client.storage(REQUESTS.download(CONTROL_FILE));
-  const inStorage = tokenRejected(old) && !tokenRejected(without)
-    && readAnswer("download", without) === "refused" && readAnswer("sign", service) === "access";
+  const inStorage = keyRefused(old) && fileNotFound(without) && readAnswer("sign", service) === "access";
   const data = await client.data({ method: "GET", url: "/h0_canary?select=note" }, token);
   // The Data API's own code for a token it cannot accept.
   const inData = data.status === 401 && /^PGRST30\d$/.test(data.json?.code);
   return {
     "H0-14": inStorage && inData ? "pass" : "fail",
-    storage: { oldKey: old.status, withoutToken: service.status }, dataApi: { oldKey: data.status },
+    storage: {
+      oldKey: old.status, oldKeyRefusedByName: keyRefused(old),
+      sameRequestWithoutToken: without.status, signingWithoutToken: service.status,
+    },
+    dataApi: { oldKey: data.status },
   };
 }
 
