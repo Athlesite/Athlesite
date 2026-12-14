@@ -4,7 +4,10 @@
  * FOR TESTING THE RUNNER ONLY. The reviewed SQL and its policies really run, in an
  * in-memory PostgreSQL. The HTTP side is a guess at how Supabase behaves, so nothing
  * here is evidence about Supabase. In particular its signed links never expire, nothing is
- * cached, and deleted files do not come back.
+ * cached, and deleted files do not come back. It does not look keys up or verify signatures
+ * against the other published key: it only picks error messages from the key ID in the token,
+ * and treats the "older anon key" as no token. Tests using it check how answers are judged,
+ * not how Supabase chooses or verifies keys.
  *
  * `faults` breaks it on purpose, to show that the gates notice.
  */

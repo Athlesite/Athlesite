@@ -177,7 +177,8 @@ describe("the check against a project", () => {
       assert.equal(of("storageWithKey").body, of("storageNeverRegistered").body);
       assert.equal(of("dataWithKey").body, of("dataNeverRegistered").body);
       assert.notEqual(of("storageWithKey").body, of("storagePublishedKeyWrongSignature1").body);
-      assert.equal(after.limits.length, 1);
+      assert.equal(after.limits.length, 5);
+      assert.equal(after.auxiliary.note, "older anon key: recorded, not judged");
       assert.doesNotMatch(JSON.stringify([before, after]), /eyJ|sb_publishable|127\.0\.0\.1|token=/);
     });
   });
@@ -257,8 +258,6 @@ describe("the check against a project", () => {
           storageNeverRegistered: storage(400, "403", UNKNOWN_KEY_ID, "SomethingElse"),
         },
         "a published key ID is unknown to Storage": { storagePublishedKeyWrongSignature: STORAGE_UNKNOWN },
-        "the anon key is refused by Storage": { storageWithAnonKey: STORAGE_REFUSAL },
-        "the anon key is refused by the Data API": { dataWithAnonKey: DATA_REFUSAL },
         "the Data API answers an unregistered key differently": {
           dataNeverRegistered: data(401, "PGRST301", "something else"),
         },
@@ -276,9 +275,13 @@ describe("the check against a project", () => {
         assert.deepEqual([result["H0-14"], result.why], ["fail", ["a key that was never registered is accepted"]], request);
         delete broken[request];
       }
-      const without = { ...ready, config: { ...ready.config, legacyAnonKey: "" } };
-      assert.equal((await checkRotation(without))["H0-14"], "inconclusive", "no anon key");
-      assert.equal((await checkRotation(ready))["H0-14"], "pass");
+      // The older anon key is recorded, not judged: its answers cannot show verification.
+      broken.storageWithAnonKey = STORAGE_REFUSAL;
+      const noted = await checkRotation(ready);
+      assert.deepEqual([noted["H0-14"], noted.auxiliary.storage], ["pass", "key-refused"]);
+      delete broken.storageWithAnonKey;
+      const without = await checkRotation({ ...ready, config: { ...ready.config, legacyAnonKey: "" } });
+      assert.deepEqual([without["H0-14"], without.auxiliary.storage], ["pass", "not supplied"]);
     });
   });
 

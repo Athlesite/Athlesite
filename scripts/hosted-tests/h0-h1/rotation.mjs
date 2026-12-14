@@ -4,10 +4,11 @@
  * Two read-only steps. `rotationBaseline` runs BEFORE any key change and records that the
  * local key is the one the project accepts. `checkRotation` runs after the revocation.
  *
- * Three answers, never two. PASS needs both APIs to answer the revoked key exactly as they
- * answer a key that was never registered, in their own words for a key they do not have, with
- * the services shown to be working. For Storage it also needs every published key ID to be
- * answered differently, which shows it has the current key list loaded. FAIL means a request with the old token
+ * Three answers, never two. PASS means only this: on these requests, both APIs refused the
+ * revoked key exactly as they refused a key that was never registered, in the words they use
+ * for a key they do not have, while requests without a token behaved as before. For Storage
+ * the published key IDs were answered differently, which fits the revoked ID not being found.
+ * It does not show why, nor that every server or cache behaves the same. FAIL means a request with the old token
  * still succeeds. An answer that a caller without any token would also get, such as "not
  * found" or "permission denied", does not show that. Everything else, such as no answer, a server error, a bad request or wording not
  * seen before, is INCONCLUSIVE and proves nothing either way.
@@ -28,7 +29,7 @@ const DATA_KEY_REFUSED = "No suitable key or wrong key type";
  * the older shared secret, which its token library rejects with these words.
  */
 const STORAGE_UNKNOWN_KEY_ID = "Key for the ES256 algorithm must be one of type CryptoKey, KeyObject, or JSON Web Key";
-/** Storage found a key for the ID and checked the signature against it. */
+/** Storage's words when the signature does not check out against the key it picked. */
 const STORAGE_WRONG_SIGNATURE = "signature verification failed";
 
 /** Says nothing about tokens or permissions. Undefined if the status might. */
@@ -136,8 +137,8 @@ async function compare({ config, client }, list, revoked) {
   const neverData = await client.data(canary, forged(stranger.kid));
   const known = [];
   for (const kid of list.otherKeyIds) known.push(await client.storage(download(), forged(kid)));
-  // The older anon key is verified with another secret, so it shows that tokens are still
-  // being verified at all.
+  // Recorded only. Its expected answers are the same as with no token, so they cannot show
+  // that a token was verified.
   const oldStyleStorage = config.legacyAnonKey ? await client.storage(download(), config.legacyAnonKey) : undefined;
   const oldStyleData = config.legacyAnonKey ? await client.data(canary, config.legacyAnonKey) : undefined;
 
@@ -155,19 +156,19 @@ async function compare({ config, client }, list, revoked) {
   return {
     requests,
     forgedAccepted,
+    auxiliary: {
+      note: "older anon key: recorded, not judged",
+      storage: oldStyleStorage ? classifyStorage(oldStyleStorage) : "not supplied",
+      dataApi: oldStyleData ? classifyData(oldStyleData) : "not supplied",
+    },
     checks: [
       ["Storage answered the never-registered key differently", identical(revoked.storage, neverStorage)],
       ["the Data API answered the never-registered key differently", identical(revoked.data, neverData)],
       ["no published key besides the revoked one to compare with", known.length > 0],
-      ["Storage did not check the signature for every published key ID, so it may not have the current key list",
+      ["Storage did not answer every published key ID with a wrong-signature refusal",
         known.length > 0 && known.every(wrongSignature)],
       ["Storage answers a published key ID no differently from the revoked key",
         known.every((r) => r.json?.message !== revoked.storage.json?.message)],
-      ["no older anon key to show that tokens are still verified", Boolean(config.legacyAnonKey)],
-      ["Storage did not accept the older anon key",
-        !oldStyleStorage || classifyStorage(oldStyleStorage) === "file-not-found"],
-      ["the Data API did not accept the older anon key",
-        !oldStyleData || classifyData(oldStyleData) === "permission-denied"],
     ],
   };
 }
@@ -267,8 +268,13 @@ export async function checkRotation({ config, db, client, mark, baseline }) {
     "H0-14": verdict,
     why: verdict === "fail" ? through : unproven,
     baselineRecordedAt: baseline.at, keyList: shownList, requests: [...requests, ...comparison.requests],
-    // What a pass still cannot show.
+    auxiliary: comparison.auxiliary,
+    // What a pass still cannot show. Repeating the run would not remove these.
     limits: [
+      "it covers the requests sent, not every server, cache or route, now or later",
+      "it shows refusal, not that revocation is the cause",
+      "the published-ID probes do not show that Storage holds the right key material",
+      "that Storage picks keys by ID is read from its public source, not proven",
       "the Data API words a wrong signature and an unknown key alike, so that it has the current keys is not shown",
     ],
   };

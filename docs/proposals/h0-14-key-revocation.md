@@ -10,7 +10,7 @@ After the founder revokes the key, the same requests are sent again.
 
 | Result | Meaning |
 | --- | --- |
-| **pass** | Storage **and** the Data API each say no key matches the token, **byte for byte as they answer a key that was never registered**; the key has left the project's key list; Storage answers every still-published key ID differently; and both still answer requests without a token and with the older anon key as before |
+| **pass** | **On the requests sent**, Storage and the Data API refused the revoked key byte for byte as they refused a key that was never registered, in the words used for a missing key; the key is not in the public key list; Storage answered every still-published key ID differently; and requests without a token behaved as before. See what this does not show, below |
 | **fail** | Either API still lets the old token through |
 | **inconclusive** | Anything else: no answer, server error, rate limit, bad request, expired token, unfamiliar wording, or a key still listed. **It proves nothing** and is not a pass |
 
@@ -28,18 +28,23 @@ of type CryptoKey…`. Data API: `PGRST301` with `No suitable key or wrong key t
 
 ### Why equal errors are not enough
 
-A service that had lost its keys would also answer a revoked key and an unregistered key alike. So two more things are required:
-- **Every published key ID, signed with the wrong key, gets `signature verification failed`.** Storage can only say that after
-  finding a key for the ID, so its current key list is loaded, and the revoked ID is not in it.
-- **The older anon key is still accepted**, so tokens are still being verified.
+A service that had lost its keys would also answer a revoked key and an unregistered key alike. So **every published key ID, signed
+with the wrong key, must get `signature verification failed`** from Storage. Read with its public source, that fits Storage finding
+those IDs and not finding the revoked one.
 
-The unregistered key is made on the spot and used only to sign these probes. Nothing is registered, and no hosted key changes.
+The unregistered key is made on the spot and used only to sign these probes. Nothing is registered, and no hosted key changes. The
+older anon key is also sent and recorded, but **not judged**: its expected answer is the same as with no token.
 
-### What a pass still cannot show
+### What a pass does not show
 
-- The Data API words a wrong signature and an unknown key alike. That it has the **current** keys cannot be shown without a token
-  signed by one, and only Supabase holds those. A pass shows that it does not accept the revoked key, not why.
-- How Storage chooses a key is read from its public source, which the hosted service need not match.
+No read-only test from outside can show these, and repeating the run would not change that.
+- **It covers the requests sent**, not every server, cache or route, now or later.
+- **It shows refusal, not the cause.** A fault that produced the same answers would look the same.
+- **The published-ID probes do not show that Storage holds the right key material**, only that it answers those IDs differently.
+- How Storage chooses a key comes from its public source, which the hosted service need not match.
+- The Data API words a wrong signature and an unknown key alike, so that it has the current keys is not shown.
+
+The local tests use a stand-in that only chooses error messages. They check how answers are judged, not how Supabase handles keys.
 
 ## Checking the project, every time
 
