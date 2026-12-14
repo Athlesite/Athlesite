@@ -105,6 +105,18 @@ describe("a correct project", () => {
     });
   });
 
+  test("cleanup also removes what the first version of the setup made", async () => {
+    await withProject({}, async (context) => {
+      await runGates(context);
+      await context.db.exec(`
+        alter policy "h1 anyone signs a published photo by name" on storage.objects
+          rename to "h1 anyone reads a published photo by name";
+        delete from storage.buckets where id = 'h1-empty';`);
+      assert.deepEqual(await cleanUp(context), { clean: true });
+      assert.equal((await runGates(context)).H1, "PASS");
+    });
+  });
+
   test("what the project cannot answer is untested, and H1 is then only conditional", async () => {
     const result = await run({ imageResizing: false, change: { legacyAnonKey: "" }, faults: { graphqlOff: true } });
     assert.deepEqual(failures(result), []);

@@ -17,7 +17,10 @@ $$;
 drop policy "h0 publisher inserts a pending copy" on storage.objects;
 drop policy "h0 publisher finds a dead copy to delete" on storage.objects;
 drop policy "h0 publisher deletes a dead copy" on storage.objects;
-drop policy "h1 anyone signs a published photo by name" on storage.objects;
+-- The second name is from the first version of the setup. The last query below fails if
+-- any policy of either version is left.
+drop policy if exists "h1 anyone signs a published photo by name" on storage.objects;
+drop policy if exists "h1 anyone reads a published photo by name" on storage.objects;
 drop policy "h1 control" on storage.objects;
 drop function public.h0_commit(uuid);
 drop table public.h0_canary;
