@@ -144,24 +144,6 @@ export function readAnswer(kind, { status, json: body }) {
   return "access";
 }
 
-/**
- * Storage said that no key of the project matches the token's signature. Only these exact
- * messages count, and only with a status that fits. A failure to fetch keys, an expired
- * token or any other wording is not proof that a key was revoked.
- */
-const KEY_REFUSED = [
-  "signature verification failed",
-  "no applicable key found in the JSON Web Key Set",
-];
-export function keyRefused({ status, json: body }) {
-  const inner = body?.statusCode === undefined ? status : Number(body.statusCode);
-  return [400, 401, 403].includes(status) && [401, 403].includes(inner) && KEY_REFUSED.includes(body?.message);
-}
-
-/** Storage's ordinary answer for a file that is missing or closed to the caller. */
-export const fileNotFound = ({ status, json: body }) =>
-  [400, 404].includes(status) && Number(body?.statusCode) === 404 && body?.message === "Object not found";
-
 /** The Data API's answer. It names its own errors, so anything else is unclear. */
 export function readDataAnswer({ status, json: body }) {
   if (noVerdict(status)) return "unclear";

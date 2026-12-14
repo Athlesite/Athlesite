@@ -13,8 +13,9 @@ import {
   configProblems, databaseOptions, environmentProblems, loadConfig, TEMPLATE, untestedKinds,
 } from "./config.mjs";
 import { startFakeSupabase } from "./fake-supabase.mjs";
-import { checkRotation, cleanUp, runGates, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
-import { createClient, fileNotFound, keyRefused, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4 } from "./requests.mjs";
+import { cleanUp, runGates, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
+import { checkRotation, rotationBaseline } from "./rotation.mjs";
+import { createClient, readAnswer, readDataAnswer, REQUESTS, sha256, signatureV4 } from "./requests.mjs";
 import { loadSql, progressFile, publish } from "./run.mjs";
 import { mintToken, newSigningKey } from "./tokens.mjs";
 
@@ -87,14 +88,16 @@ describe("a correct project", () => {
       assert.equal(on, false);
       assert.deepEqual(await stop(context), { publisherOff: true });
 
-      assert.equal((await checkRotation(context))["H0-14"], "fail", "the old key still works");
+      const { baseline } = await rotationBaseline(context);
+      const ready = { ...context, baseline };
+      assert.equal((await checkRotation(ready))["H0-14"], "fail", "the old key still works");
       const { db } = context;
       const photo = "bucket_id = 'h1-control' and name = 'c/a.png'";
       await db.exec(`update storage.objects set name = 'c/hidden.png' where ${photo}`);
-      await assert.rejects(checkRotation(context), /run the gates first/);
+      await assert.rejects(checkRotation(ready), /run the gates first/);
       await db.exec("update storage.objects set name = 'c/a.png' where name = 'c/hidden.png'");
       project.revokeKey();
-      assert.equal((await checkRotation(context))["H0-14"], "pass");
+      assert.equal((await checkRotation(ready))["H0-14"], "pass");
       await assert.rejects(cleanUp(context), /delete the project instead/);
     });
     await withProject({}, async (context) => {
@@ -160,7 +163,7 @@ describe("a project that is not the test project is never changed", () => {
       assert.match(result.stillToDo[0], /run the stop command/);
 
       for (const mark of [undefined, "", "'; drop table x; --", "0".repeat(36)]) {
-        for (const command of [stop, cleanUp, checkRotation]) {
+        for (const command of [stop, cleanUp, rotationBaseline, checkRotation]) {
           await assert.rejects(command({ ...context, mark }), /no run has been made|nothing was changed/);
         }
       }
@@ -175,7 +178,7 @@ describe("a project that is not the test project is never changed", () => {
         await runGates(context);
         await context.db.exec(sign);
         const { db, broken } = watch(context.db);
-        for (const command of [cleanUp, checkRotation]) {
+        for (const command of [cleanUp, rotationBaseline, checkRotation]) {
           await assert.rejects(command({ ...context, db }), /nothing was changed/, sign);
         }
         assert.deepEqual(broken, []);
@@ -345,42 +348,6 @@ test("a policy that allows downloads is caught under the documented name too", a
   const result = await run({ faults: { documentedNames: true }, change: { sql: { setup: sql.setup.replace(from, () => to) } } });
   assert.equal(failures(result)[0], "H1-4");
   assert.equal((await run({ faults: { documentedNames: true } })).H1, "PASS", "the reviewed policy does not depend on the name");
-});
-
-test("H0-14 is not fooled by a refusal that is not about the token", async () => {
-  const answer = (status, statusCode, message) => ({ status, json: { statusCode, error: "Unauthorized", message } });
-  const refusal = answer(400, "403", "signature verification failed");
-  const notFound = answer(400, "404", "Object not found");
-  // The key really is revoked each time, so the Data API refuses it. Only Storage's two
-  // answers change: to the old token, and to the same request without one.
-  const cases = [
-    ["both as expected", refusal, notFound, "pass"],
-    ["an unrelated refusal", answer(400, "403", "closed for now"), notFound, "fail"],
-    ["keys could not be fetched", answer(503, "403", "JWT key set temporarily unavailable"), notFound, "fail"],
-    ["the right words with a server error", answer(503, "403", "signature verification failed"), notFound, "fail"],
-    ["the right words with a server error inside", answer(400, "500", "signature verification failed"), notFound, "fail"],
-    ["only expired", answer(400, "403", '"exp" claim timestamp check failed'), notFound, "fail"],
-    ["the file is missing, so the token was accepted", notFound, notFound, "fail"],
-    ["everyone is refused", refusal, answer(400, "403", "closed for now"), "fail"],
-    ["the address is down without a token", refusal, answer(503, "503", "unavailable"), "fail"],
-  ];
-  let now = null;
-  const http = (path, method, role) =>
-    now && path.includes("/object/authenticated/") ? (role === null ? now[0] : now[1]) : null;
-  await withProject({ faults: { http } }, async (context, project) => {
-    await runGates(context);
-    project.revokeKey();
-    for (const [name, old, without, expected] of cases) {
-      now = [old, without];
-      const result = await checkRotation(context);
-      assert.equal(result["H0-14"], expected, name);
-      assert.equal(result.storage.sameRequestWithoutToken, without.status, name);
-      assert.equal(result.storage.signingWithoutToken, 200, name);
-    }
-  });
-  assert.equal(keyRefused(answer(400, "403", "no applicable key found in the JSON Web Key Set")), true);
-  assert.equal(keyRefused({ status: 403, json: undefined }), false);
-  assert.equal(fileNotFound({ status: 400, json: undefined }), false);
 });
 
 test("the delete control must be an empty, private bucket", async () => {

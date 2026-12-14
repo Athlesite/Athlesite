@@ -14,9 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { untestedKinds } from "./config.mjs";
-import {
-  fileNotFound, json, keyRefused, photo, readAnswer, readDataAnswer, REQUESTS, sha256,
-} from "./requests.mjs";
+import { json, photo, readAnswer, readDataAnswer, REQUESTS, sha256 } from "./requests.mjs";
 import { forgedTokens, mintToken } from "./tokens.mjs";
 
 const PUBLISHED = "h1-published";
@@ -816,40 +814,6 @@ export async function stop({ db, sql, mark }) {
   await proveTestProject(db, mark, { unused: false });
   await switchOff(db, sql);
   return { publisherOff: true };
-}
-
-/** H0-14. Run after a founder has revoked the old key; the settings still hold it. */
-export async function checkRotation({ config, db, client, mark }) {
-  await proveTestProject(db, mark);
-  const token = mintToken({
-    key: config.signingKey, kid: config.signingKeyId, role: "authenticated", sub: randomUUID(),
-  });
-  const [live] = await db.query(
-    `select c.path from h0h1.copies c join storage.objects o on o.name = c.path and o.bucket_id = '${PUBLISHED}'
-     where c.published and c.state = 'live' order by c.path limit 1`
-  );
-  const control = await db.query(
-    "select 1 as found from storage.objects where bucket_id = $1 and name = $2", [CONTROL, CONTROL_FILE.path]
-  );
-  if (!live || control.length === 0) throw failure("the photos of a finished run are missing; run the gates first");
-
-  const old = await client.storage(REQUESTS.download(CONTROL_FILE), token);
-  const service = await client.storage(REQUESTS.sign({ bucket: PUBLISHED, path: live.path }));
-  // The same request without a token shows that this address is up and answers about the
-  // file. With the old token Storage must instead say that no key matches it.
-  const without = await client.storage(REQUESTS.download(CONTROL_FILE));
-  const inStorage = keyRefused(old) && fileNotFound(without) && readAnswer("sign", service) === "access";
-  const data = await client.data({ method: "GET", url: "/h0_canary?select=note" }, token);
-  // The Data API's own code for a token it cannot accept.
-  const inData = data.status === 401 && /^PGRST30\d$/.test(data.json?.code);
-  return {
-    "H0-14": inStorage && inData ? "pass" : "fail",
-    storage: {
-      oldKey: old.status, oldKeyRefusedByName: keyRefused(old),
-      sameRequestWithoutToken: without.status, signingWithoutToken: service.status,
-    },
-    dataApi: { oldKey: data.status },
-  };
 }
 
 /**

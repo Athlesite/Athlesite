@@ -260,12 +260,19 @@ export async function startFakeSupabase({ signingKey, imageResizing = true, faul
           const role = roleOf(token);
           const body = Buffer.concat(chunks);
           const path = decodeURIComponent(url.pathname);
+          if (path === "/auth/v1/.well-known/jwks.json") {
+            // The project's own other key, and ours until it is revoked.
+            const keys = [{ kid: "other", kty, crv }, ...(revokedKey ? [] : [{ kid: signingKey.kid, kty, crv, x, y }])];
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ keys }));
+            return;
+          }
           const fault = await faults.http?.(path, request.method, role, pg);
           const inStorage = path.startsWith("/storage/v1");
           if (fault) answer = fault;
           else if (role === null) {
             answer = inStorage ? storageError(403, "Unauthorized", "signature verification failed")
-              : { status: 401, json: { code: "PGRST301", message: "JWT invalid" } };
+              : { status: 401, json: { code: "PGRST301", message: "No suitable key or wrong key type" } };
           }
           else if (path.startsWith("/storage/v1")) answer = await storage(role, request.method, path.slice(11), body, headers);
           else if (path.startsWith("/rest/v1")) answer = await data(role, request.method, path.slice(8), body, headers);

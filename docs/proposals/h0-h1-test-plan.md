@@ -162,7 +162,7 @@ All commands are `node scripts/hosted-tests/h0-h1/run.mjs <command>`. Settings, 
 | 4. Preflight, setup, H1, H0 and the final stop | `run --project <ref>` | Claude, after a founder says go |
 | 5. Only to run again: remove everything | `cleanup --project <ref>` | Claude |
 | 6. Rotate to another key and revoke the first | dashboard | Founder |
-| 7. Confirm the old key is refused (H0-14) | `rotation --project <ref>` | Claude |
+| 7. Confirm the old key is refused (H0-14) | [`h0-14-key-revocation.md`](h0-14-key-revocation.md): a baseline before step 6, `rotation` after it | Claude |
 | 8. Delete the project, then `.env.h0h1/` | dashboard | Founder, then Claude |
 
 - Cleanup needs the first key, so it comes before step 6 or not at all.

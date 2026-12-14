@@ -9,7 +9,8 @@
  *   node scripts/hosted-tests/h0-h1/run.mjs run      --project <ref>
  *   node scripts/hosted-tests/h0-h1/run.mjs stop     --project <ref>   after a crash
  *   node scripts/hosted-tests/h0-h1/run.mjs cleanup  --project <ref>   to run again
- *   node scripts/hosted-tests/h0-h1/run.mjs rotation --project <ref>   last, after revoking the key
+ *   node scripts/hosted-tests/h0-h1/run.mjs rotation-baseline --project <ref>   H0-14, before any key change
+ *   node scripts/hosted-tests/h0-h1/run.mjs rotation --project <ref>            H0-14, after revoking the key
  *
  * Settings, the test signing key and results stay in .env.h0h1/, which git ignores.
  */
@@ -18,8 +19,9 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { databaseOptions, FOLDER, loadConfig, TEMPLATE } from "./config.mjs";
-import { checkRotation, cleanUp, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
+import { cleanUp, runSafely, stop, switchOffAfterInterrupt } from "./gates.mjs";
 import { createClient } from "./requests.mjs";
+import { checkRotation, rotationBaseline } from "./rotation.mjs";
 import { newSigningKey } from "./tokens.mjs";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -116,8 +118,8 @@ async function main() {
   });
   const [command] = positionals;
   if (command === "init") return init();
-  if (!["check", "run", "stop", "cleanup", "rotation"].includes(command) || !values.project) {
-    throw new Error("usage: run.mjs init | check | run | stop | cleanup | rotation, with --project <ref>");
+  if (!["check", "run", "stop", "cleanup", "rotation-baseline", "rotation"].includes(command) || !values.project) {
+    throw new Error("usage: run.mjs init | check | run | stop | cleanup | rotation-baseline | rotation, with --project <ref>");
   }
 
   const config = loadConfig(folder, values.project);
@@ -140,11 +142,17 @@ async function main() {
       });
     } else {
       const mark = existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")).mark : undefined;
-      result = await { stop, cleanup: cleanUp, rotation: checkRotation }[command]({ ...context, mark });
+      const commands = { stop, cleanup: cleanUp, "rotation-baseline": rotationBaseline, rotation: checkRotation };
+      const baselineFile = join(folder, "rotation-baseline.json");
+      const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, "utf8")) : undefined;
+      result = await commands[command]({ ...context, mark, baseline });
+      // Written only when the check succeeded, so a failed attempt keeps the good one.
+      if (result.baseline) save(baselineFile, result.baseline);
     }
     publish(result, file);
-    if (["H0", "H1"].some((gate) => result[gate] === "FAIL") || result["H0-14"] === "fail"
-      || result.clean === false || result.publisherOff === false) process.exitCode = 1;
+    // Inconclusive is not a success either.
+    if (["H0", "H1"].some((gate) => result[gate] === "FAIL") || (command === "rotation" && result["H0-14"] !== "pass")
+      || result["H0-14-baseline"] === "refused" || result.clean === false || result.publisherOff === false) process.exitCode = 1;
   } finally {
     await db.close();
   }
