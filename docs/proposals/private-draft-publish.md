@@ -1,6 +1,8 @@
 # Proposal: private drafts and explicit Publish Changes
 
-Status: **proposed. Nothing is deployed.** The detail is in the
+Status: **proposed. Nothing is deployed.** Hosted gates H0 and H1 were run on a disposable project on 2026-12-14 and are
+**CONDITIONAL**; renewal of the publisher's credential (H0-15) is **unresolved**, so no production credential is approved. Record:
+`docs/proposals/h0-h1-results.md` in PR #42. The detail is in the
 [M1 specification](private-draft-m1-spec.md). Aligned with `main` @ `846d062`. Migration histories
 were read live by a founder on 2026-12-13.
 

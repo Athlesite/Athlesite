@@ -5,6 +5,18 @@ section 6 exist as development SQL outside the migrations folder (section 13).
 Rationale and founder decisions are in [`private-draft-publish.md`](private-draft-publish.md).
 Where the two differ, this file governs.
 
+**Hosted testing, 2026-12-14** (disposable Free project; full record in `docs/proposals/h0-h1-results.md`, PR #42):
+
+| Gate | Result |
+| --- | --- |
+| H0 | **CONDITIONAL.** Image resizing, GraphQL and renewal of the publisher's credential (H0-15) are open |
+| H1 | **CONDITIONAL.** Image resizing untested |
+| H0-14, revoked signing key refused | **PASS for the requests sent**, after one inconclusive run. Not a guarantee for every server or cache |
+| H0-15 | **UNRESOLVED** |
+| H1-D, H1-R, H2 to H6 | **Not run.** Draft photo security is untested |
+
+Earlier runs failed and led to the signed-links-only rule. None of this approves production.
+
 ## 1. Invariants
 
 | Id | Must always hold |
@@ -37,8 +49,9 @@ published athletes' paths. The public policy must be limited to the sign operati
 (Storage's operation helper in the policy). Direct download is not allowed, because hosted Storage gives it the same
 operation name as reading a file's details, and not the name it documents (seen 2026-12-14). Opening a signed link does
 not ask the policy again, and whoever makes a link chooses how long it lasts, possibly years. So unpublishing stops new links
-only. Old ones end at their own expiry, or sooner only when
-the file is gone for good (section 8), and cached copies may outlast either. Details, and what the
+only. Old ones end at their own expiry. To end all links to one photo sooner,
+its file must be gone for good (section 8); revoking the link-signing key is documented to end every link in the project. Cached copies may
+outlast any of these. Details, and what the
 publisher and the Studio must do about it: `published-photo-links.md` (PR #42). This is gate H1; if it cannot be done, the founders
 decide whether to accept enumeration before M1.
 
