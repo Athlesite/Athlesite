@@ -65,8 +65,9 @@ refreshed these docs. Merged branches have since been deleted.
   - **Next:** gates H0 (can the publisher's credential be limited?) and H1 (is the published
     photo bucket closed to athletes?) on an empty, disposable Supabase project. Neither has
     run and no project exists.
-  - **Open:** H0-15, how the publisher's credential is renewed. It waits for Supabase's answer
-    on API keys limited to a custom role. Do not assume that is supported.
+  - **Open:** H0-15, how the publisher's credential is renewed. Founders decided on 2026-12-13 not to
+    contact Supabase support: options A and B are tried from the documentation and in the disposable
+    project. Working there does not mean supported.
   - **Do not apply M1 on its own.** It needs publishing, the new editor and the later gates,
     released together (`private-draft-cutover.md` in PR #40).
   - **Migrations, read live 2026-12-13:** production 11 (unchanged), Ops 2, Runtime
