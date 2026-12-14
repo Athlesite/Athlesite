@@ -1,10 +1,10 @@
 # NOW — Athlesite current state
 
-Checkpoint updated: 2026-12-13 · repository base `main` @
+Checkpoint updated: 2026-12-14 · repository base `main` @
 `cf2ad48111583101ff01632b635de2df662a8dab` (PR #47, M1 slice 2, merged). **This update covers
-the M1 private-draft work only** (first entry under "In flight") and the migration counts,
-which a founder read live on 2026-12-13. Everything else was last reconciled on 2026-10-14
-at `a2752f2`.
+the M1 private-draft work and its hosted gate results only** (first entry under "In flight") and
+the migration counts, which a founder read live on 2026-12-13. Everything else was last
+reconciled on 2026-10-14 at `a2752f2`.
 
 Refreshed for the **Phase 1b live checkpoint reconciliation**, using the founder's
 production handoff. **Phase 1a — LIVE + HEALTHY. Phase 1b — LIVE + STRUCTURALLY VERIFIED.**
@@ -57,17 +57,32 @@ refreshed these docs. Merged branches have since been deleted.
   - **On `main`:** field rules (PR #45), PostgreSQL 17 tests in CI (PR #46), invitations,
     eligibility, the draft table and the create and save functions (PR #47).
   - **Open drafts:** PR #40, the governing specification, cutover requirements and the design
-    for ending unclaimed invitations; PR #42, the H0/H1 test plan and runner.
+    for ending unclaimed invitations; PR #42, the H0/H1 test plan, runner and results.
   - **Founder decisions, 2026-12-13:** 18+ invited pilot; athletes lose direct writes to
     `athlete_profiles` when M1 is applied; text-only drafts are fine in development, but
     photo upload and display must work before the first athlete-facing pilot; opening an
     account deletion must also end an unclaimed invitation (later slice).
-  - **Next:** gates H0 (can the publisher's credential be limited?) and H1 (is the published
-    photo bucket closed to athletes?) on an empty, disposable Supabase project. Neither has
-    run and no project exists.
-  - **Open:** H0-15, how the publisher's credential is renewed. Founders decided on 2026-12-13 not to
-    contact Supabase support: options A and B are tried from the documentation and in the disposable
-    project. Working there does not mean supported.
+  - **Hosted gates, run 2026-12-14 on a disposable Free project** (full record:
+    `docs/proposals/h0-h1-results.md` in PR #42). Earlier runs failed and are kept in the record.
+
+    | Gate | Result |
+    | --- | --- |
+    | H0, limits of the publisher role | **CONDITIONAL**: image resizing, GraphQL and H0-15 open |
+    | H1, published photo bucket | **CONDITIONAL**: image resizing untested |
+    | H0-14, revoked signing key refused | **PASS for the requests sent**, after one inconclusive run |
+    | H0-15, renewing the publisher's credential | **UNRESOLVED**: no production credential may be created |
+
+    This is not production authorization.
+  - **Founder decision, 2026-12-14:** published photos are served by signed link only, never by
+    direct download. Hosted Storage did not send the download operation name it documents.
+  - **Known risks:** whoever makes a signed link chooses its lifetime, and unpublishing does not
+    cancel links already made. Old links end at expiry, or when the file is gone for good; cached
+    copies may outlast both. **Draft photo security is untested.**
+  - **Not run or not built:** H1-D, H1-R, H2 to H6, the publisher, the new editor and photo
+    handling. H0-15 options are in PR #42; founders decided not to contact Supabase support.
+  - **Next:** founders close out the disposable project and resume Runtime Acceptance, which was
+    paused to free a free-plan slot. Check it lists 23 migrations. Then decide on the publisher
+    and editor, built locally; nothing is deployed or applied without approval.
   - **Do not apply M1 on its own.** It needs publishing, the new editor and the later gates,
     released together (`private-draft-cutover.md` in PR #40).
   - **Migrations, read live 2026-12-13:** production 11 (unchanged), Ops 2, Runtime
