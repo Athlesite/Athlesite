@@ -15,7 +15,9 @@
  *   - `edit`, `flush` and `retry` belong to the draft they came with. Called after it is
  *     gone, they do nothing, so a late input handler cannot write into the next draft;
  *   - with no draft, what is typed is kept for that account and `create` sends it once
- *     (draft-create.ts). An unknown outcome is read back, never sent again unasked.
+ *     (draft-create.ts). An unknown outcome is read back, never sent again unasked;
+ *   - typed input is dropped only when the stored draft holds it, or when `open` or
+ *     leaving drops it. A draft found that does not is shown as "draft-exists".
  *
  * Requests already started are not cancelled by `stop` or a switch; their answers are
  * ignored, and each has a time limit.
@@ -26,12 +28,18 @@ import {
   fetchDraft,
   getDraftParticipation,
   openDraftSession,
-  sameFields,
   said,
   type DraftBackend,
   type DraftParticipationStatus,
 } from "@/lib/draft-client";
-import { startCreation, tabCreations, type Creation, type Creations } from "@/lib/draft-create";
+import {
+  draftFound,
+  holds,
+  startCreation,
+  tabCreations,
+  type CreationOutcome,
+  type Creations,
+} from "@/lib/draft-create";
 import { DRAFT_FIELD_NAMES, type DraftFields, type DraftViolation } from "@/lib/draft-fields";
 import { createClient } from "@/lib/supabase/client";
 
@@ -158,8 +166,7 @@ type Loaded = {
 
 /** What there is to show while no draft is loaded. */
 type Empty =
-  | { status: "loading" | "unavailable" | "creating" | "draft-exists" }
-  | { status: "create-unconfirmed"; creation: Creation }
+  | { status: "loading" | "unavailable" | "creating" | "draft-exists" | "create-unconfirmed" }
   | { status: "no-draft"; problem: CreateProblem | null };
 
 /**
@@ -178,12 +185,26 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
    */
   let verifications = 0;
   let loadTimer: ReturnType<typeof setTimeout> | undefined;
+  let wake: (() => void) | undefined;
+  /** Drops a load not yet started, and lets whoever awaits it go on. */
+  const cancelWait = () => {
+    clearTimeout(loadTimer);
+    wake?.();
+  };
   let stopped = false;
 
   const creations = deps.creations ?? tabCreations;
   /** What each account typed where there was no draft yet. In memory only. */
   const typed = new Map<string, Partial<DraftFields>>();
+  /** Accounts whose create has not been answered by a draft being read. */
+  const sent = new Set<string>();
   let participation: DraftParticipationStatus | null = null;
+  /** Changes with what is shown while no draft is loaded, so old actions go stale. */
+  let step = 0;
+  const show = (next: Empty) => {
+    empty = next;
+    step += 1;
+  };
   /** A sign-out or switch found while creating, before any report of it. */
   let formBlock: "signed-out" | "account-changed" | null = null;
 
@@ -202,26 +223,27 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     return blocked !== "signed-out" && blocked !== "account-changed";
   };
 
-  async function recheck() {
-    const draft = loaded;
-    // Only for something hidden: nothing is to be recovered from what is open.
-    if (draft ? !mine(draft) || open(draft) : !formBlock) return;
+  /** `draft`, `turn` and `at` are what was hidden when the action was given out. */
+  async function recheck(draft: Loaded | null, turn: number, at: number) {
+    const stillHidden = () =>
+      draft ? mine(draft) && !open(draft) : !stopped && !loaded && !!formBlock && turn === loads && at === step;
+    if (!stillHidden()) return;
     const owner = draft ? draft.owner : userId;
-    const turn = (verifications += 1);
+    const check = (verifications += 1);
     const who = await deps.backend.signIn().catch(() => null);
-    if (turn !== verifications || stopped || !owner || who?.userId !== owner) return;
+    if (check !== verifications || !stillHidden() || !owner || who?.userId !== owner) return;
     if (!draft) return startLoad();
-    if (!mine(draft)) return;
     draft.autosave.authChanged(draft.owner);
     emit();
   }
 
-  /** Whether an action given out in load `turn` may still act. */
-  const formOpen = (owner: string, turn: number) =>
-    !stopped && turn === loads && userId === owner && !loaded && !formBlock;
+  /** Whether an action given out for this load and state may still act. */
+  const formOpen = (owner: string, turn: number, at: number) =>
+    !stopped && turn === loads && at === step && userId === owner && !loaded && !formBlock;
 
   function emptyView(owner: string): DraftView {
     const turn = loads;
+    const at = step;
     const entered = typed.get(owner) ?? {};
     switch (empty.status) {
       case "no-draft":
@@ -231,29 +253,26 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
           canCreate: participation === null || participation === "adult_approved",
           entered,
           problem: empty.problem,
-          edit: (changes) => keep(owner, turn, changes),
-          create: () => create(owner, turn),
+          edit: (changes) => keep(owner, turn, at, changes),
+          create: () => create(owner, turn, at),
         };
       case "creating":
         return { status: "creating", entered };
-      case "create-unconfirmed": {
-        const { creation } = empty;
+      case "create-unconfirmed":
         return {
           status: "create-unconfirmed",
           entered,
           check: async () => {
-            if (!formOpen(owner, turn) || empty.status !== "create-unconfirmed") return;
-            await readBack(creation, owner, turn);
+            if (formOpen(owner, turn, at)) await startLoad();
           },
         };
-      }
       case "draft-exists":
         return {
           status: "draft-exists",
           entered,
           open: () => {
-            if (!formOpen(owner, turn) || empty.status !== "draft-exists") return;
-            typed.delete(owner);
+            if (!formOpen(owner, turn, at)) return;
+            forget(owner);
             startLoad();
           },
         };
@@ -262,8 +281,15 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     }
   }
 
-  function keep(owner: string, turn: number, changes: Partial<DraftFields>) {
-    if (!formOpen(owner, turn) || empty.status !== "no-draft") return;
+  /** A draft is there, so nothing typed for making one is needed any more. */
+  function forget(owner: string) {
+    typed.delete(owner);
+    sent.delete(owner);
+    draftFound(creations, owner);
+  }
+
+  function keep(owner: string, turn: number, at: number, changes: Partial<DraftFields>) {
+    if (!formOpen(owner, turn, at)) return;
     const kept: Record<string, unknown> = { ...typed.get(owner) };
     for (const [name, value] of Object.entries(Object(changes))) {
       // Photos are not part of creating, and only listed fields are a draft's.
@@ -275,75 +301,44 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     emit();
   }
 
-  async function create(owner: string, turn: number) {
-    // The status changes before the first wait, so a second click finds it changed.
-    if (!formOpen(owner, turn) || empty.status !== "no-draft") return;
-    const current = () => !stopped && turn === loads;
-    const creation = startCreation(creations, deps.backend, owner, typed.get(owner) ?? {}, () =>
-      formOpen(owner, turn)
-    );
-    empty = { status: "creating" };
-    emit();
-    const outcome = await creation.done;
-    if (!current()) return;
+  function problemOf(outcome: CreationOutcome): CreateProblem | null {
     switch (outcome.status) {
-      case "created":
-        typed.delete(owner);
-        return startLoad();
-      // "Exists" may be our own earlier request having landed, so both are read back.
-      case "exists":
-      case "unknown":
-        return readBack(creation, owner, turn);
-      case "signed-out":
-      case "account-changed":
-        formBlock = outcome.status;
-        empty = { status: "no-draft", problem: null };
-        break;
-      case "not-eligible":
-        participation = outcome.participation;
-        empty = { status: "no-draft", problem: { kind: "not-eligible" } };
-        break;
       case "invalid":
-        empty = { status: "no-draft", problem: { kind: "invalid", violations: outcome.violations } };
-        break;
+        return { kind: "invalid", violations: outcome.violations };
+      case "not-eligible":
+        return { kind: "not-eligible" };
+      case "username-taken":
+      case "not-available":
+        return { kind: outcome.status };
       case "unavailable":
-        empty = { status: "no-draft", problem: { kind: "offline" } };
-        break;
+        return { kind: "offline" };
       default:
-        empty = { status: "no-draft", problem: { kind: outcome.status } };
+        return null;
     }
-    emit();
   }
 
-  /** Reads, and never writes, to learn what became of a create. */
-  async function readBack(creation: Creation, owner: string, turn: number) {
-    const current = () => !stopped && turn === loads;
-    empty = { status: "creating" };
+  async function create(owner: string, turn: number, at: number) {
+    // What is shown changes before the first wait, so a second click is already stale.
+    if (!formOpen(owner, turn, at)) return;
+    sent.add(owner);
+    const running = startCreation(
+      creations,
+      deps.backend,
+      owner,
+      typed.get(owner) ?? {},
+      () => !stopped && turn === loads && userId === owner
+    );
+    show({ status: "creating" });
     emit();
-    let other = false;
-    const result = await fetchDraft({
-      async signIn() {
-        const who = await deps.backend.signIn();
-        other = !!who && who.userId !== owner;
-        return other ? null : who;
-      },
-    });
-    if (!current()) return;
-    if (result.status === "found") {
-      creations.delete(owner);
-      if (sameFields(result.draft.fields, creation.fields)) {
-        typed.delete(owner);
-        return startLoad();
-      }
-      empty = { status: "draft-exists" };
-    } else if (result.status === "none") {
-      empty = { status: "no-draft", problem: { kind: "not-confirmed" } };
-    } else if (result.status === "signed-out") {
-      formBlock = other ? "account-changed" : "signed-out";
-      empty = { status: "create-unconfirmed", creation };
-    } else {
-      empty = { status: "create-unconfirmed", creation };
+    const outcome = await running;
+    if (stopped || turn !== loads) return;
+    // A draft may be there now. Reading it decides, like any other load.
+    if (outcome.status === "created" || outcome.status === "exists" || outcome.status === "unknown") {
+      return startLoad();
     }
+    if (outcome.status === "signed-out" || outcome.status === "account-changed") formBlock = outcome.status;
+    if (outcome.status === "not-eligible") participation = outcome.participation;
+    show({ status: "no-draft", problem: problemOf(outcome) });
     emit();
   }
 
@@ -354,11 +349,12 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   }
 
   function view(): DraftView {
-    const hidden = (status: "signed-out" | "account-changed") => ({
-      status,
-      keepingChanges: hasUnsavedWork(),
-      recheck,
-    });
+    const hidden = (status: "signed-out" | "account-changed") => {
+      const draft = loaded;
+      const turn = loads;
+      const at = step;
+      return { status, keepingChanges: hasUnsavedWork(), recheck: () => recheck(draft, turn, at) };
+    };
     if (userId === null) return hidden("signed-out");
     if (!loaded) {
       if (formBlock) return hidden(formBlock);
@@ -400,46 +396,67 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     const owner = userId;
     const turn = (loads += 1);
     drop();
-    empty = { status: "loading" };
+    show({ status: "loading" });
     formBlock = null;
     participation = null;
+    verifications += 1;
     emit();
     if (!owner) return;
     const current = () => !stopped && turn === loads;
     try {
       // Never inside the sign-in callback, which must not call back into the library.
-      clearTimeout(loadTimer);
-      await new Promise((resolve) => (loadTimer = setTimeout(resolve, 0)));
+      cancelWait();
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        loadTimer = setTimeout(resolve, 0);
+      });
       if (!current()) return;
       await read(owner, turn, current);
     } catch {
       if (!current()) return;
-      empty = { status: "unavailable" };
+      show(failed(owner));
     }
     if (current()) emit();
   }
 
+  /** A read that failed after a create leaves its outcome to be checked. */
+  const failed = (owner: string): Empty => ({ status: sent.has(owner) ? "create-unconfirmed" : "unavailable" });
+
   async function read(owner: string, turn: number, current: () => boolean) {
-    // A create still out, from before a remount or a switch, is waited for, not repeated.
+    // A create from before a remount or a switch: its input is taken on, and if it is
+    // still out it is waited for, not repeated.
     const earlier = creations.get(owner);
-    if (earlier && !earlier.outcome) {
-      empty = { status: "creating" };
-      emit();
-      await earlier.done;
-      if (!current()) return;
+    let answer: CreationOutcome | null = null;
+    if (earlier) {
+      sent.add(owner);
+      if (!typed.has(owner)) typed.set(owner, earlier.entered);
+      if (earlier.running) {
+        show({ status: "creating" });
+        emit();
+        answer = await earlier.running;
+        if (!current()) return;
+      }
     }
     // One sign-in for everything read here, so that every answer is about one account.
     const who = await deps.backend.signIn();
     if (!current()) return;
+    show(failed(owner));
+    /** Hides a form holding input once a read finds the sign-in is not this account's. */
+    const block = (found: "signed-out" | "account-changed") => {
+      if (typed.has(owner)) formBlock = found;
+    };
     // Including an answer for an account the browser has not yet reported.
-    empty = { status: "unavailable" };
-    if (who?.userId !== owner) return;
+    if (who?.userId !== owner) return block(who ? "account-changed" : "signed-out");
     const pinned: DraftBackend = { signIn: async () => who };
 
     const result = await fetchDraft(pinned);
     if (!current()) return;
+    if (result.status === "signed-out") return block("signed-out");
     if (result.status === "found") {
-      creations.delete(owner);
+      sent.delete(owner);
+      draftFound(creations, owner);
+      const input = typed.get(owner);
+      if (input && !holds(result.draft.fields, input, owner)) return show({ status: "draft-exists" });
       typed.delete(owner);
       const session = openDraftSession(deps.backend, owner, result.draft);
       let identityBlock: string | null = null;
@@ -461,13 +478,15 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       const found = await getDraftParticipation(pinned);
       if (!current()) return;
       participation = found;
-      const unknown = creations.get(owner);
-      if (unknown && !typed.has(owner)) typed.set(owner, unknown.entered);
-      empty = { status: "no-draft", problem: unknown ? { kind: "not-confirmed" } : null };
+      const problem = answer && problemOf(answer);
+      show({
+        status: "no-draft",
+        problem: problem ?? (creations.get(owner)?.unconfirmed ? { kind: "not-confirmed" } : null),
+      });
     }
   }
 
-  const startLoad = () => void load();
+  const startLoad = () => load();
 
   const unsubscribe = deps.auth.subscribe((next) => {
     if (stopped) return;
@@ -496,7 +515,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     flush: async () => (loaded ? flush(loaded) : !hasUnsavedWork()),
     stop() {
       stopped = true;
-      clearTimeout(loadTimer);
+      cancelWait();
       unsubscribe();
       drop();
       typed.clear();

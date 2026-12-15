@@ -307,3 +307,168 @@ describe("accounts", () => {
     assert.ok(t.views.every((view) => !shows(view, "typed before creating")));
   });
 });
+
+/** The findings of the independent review, one sequence each. */
+describe("review findings", () => {
+  const form = (view: DraftView) => {
+    assert.equal(view.status, "no-draft");
+    return view as NoDraft;
+  };
+
+  test("leaving or switching after the sign-in was read, just before the request, sends nothing", async () => {
+    for (let hops = 0; hops < 12; hops += 1) {
+      for (const leave of ["stop", "switch"]) {
+        const t = await open();
+        // Counted as the request is made, not when the database gets to it.
+        let requests = 0;
+        const signIn = t.world.backend.signIn;
+        t.world.backend.signIn = async () => {
+          const who = await signIn();
+          return who && {
+            ...who,
+            rpc: (name, args) => {
+              if (name === "create_profile_draft") requests += 1;
+              return who.rpc(name, args);
+            },
+          };
+        };
+        t.fill();
+        const creating = t.form().create();
+        for (let i = 0; i < hops; i += 1) await Promise.resolve();
+        const before = requests;
+        if (leave === "stop") t.editor.stop();
+        else t.world.signInAs(ATHLETE_B);
+        await creating;
+        await settled();
+        assert.equal(requests, before, `${leave} after ${hops}`);
+      }
+    }
+  });
+
+  test("a late first create does not take newer text with it on the next load", async () => {
+    const t = await open();
+    t.fill();
+    t.world.createFault = "delay";
+    await t.form().create();
+    t.form().edit({ bio: "second" });
+    t.world.signInAs(null);
+    t.world.arrive?.();
+    t.world.signInAs(ATHLETE_A);
+    await settled();
+    assert.equal(t.status(), "draft-exists");
+    assert.equal(entered(t.editor.view())?.bio, "second");
+  });
+
+  test("an editor that joins another's create keeps its own different text", async () => {
+    for (const lose of [false, true]) {
+      const world = newcomer();
+      const first = await open(world);
+      const second = await open(world);
+      first.form().edit({ slug: "new-athlete", bio: "from the first" });
+      second.form().edit({ slug: "new-athlete", bio: "from the second" });
+      if (lose) world.createFault = "lose-answer";
+      const hold = gate();
+      world.holdWrites = hold.wait;
+      const one = first.form().create();
+      const two = second.form().create();
+      hold.open();
+      await Promise.all([one, two]);
+      await settled();
+      assert.equal(world.creates.length, 1);
+      assert.equal(first.status(), "ready");
+      assert.equal(second.status(), "draft-exists");
+      assert.equal(entered(second.editor.view())?.bio, "from the second");
+    }
+  });
+
+  test("a remount during a create has its text at once, and keeps it through a refusal", async () => {
+    const first = await open();
+    first.fill();
+    const hold = gate();
+    first.world.holdWrites = hold.wait;
+    first.world.createFault = "23505";
+    const creating = first.form().create();
+    await tick();
+    first.editor.stop();
+    const second = await open(first.world);
+    assert.equal(second.status(), "creating");
+    assert.equal(entered(second.editor.view())?.bio, "typed before creating");
+    hold.open();
+    await creating;
+    await settled();
+    assert.equal(second.form().problem?.kind, "username-taken");
+    assert.equal(second.form().entered.bio, "typed before creating");
+  });
+
+  test("a retry that writes nothing leaves the earlier create unconfirmed", async () => {
+    const first = await open();
+    first.fill();
+    first.world.createFault = "delay";
+    await first.form().create();
+    first.world.createFault = "23505";
+    await first.form().create();
+    first.editor.stop();
+    const second = await open(first.world);
+    assert.equal(second.form().problem?.kind, "not-confirmed");
+    assert.equal(second.form().entered.bio, "typed before creating");
+  });
+
+  test("actions kept from an earlier state do nothing", async () => {
+    const t = await open();
+    t.fill();
+    const before = t.form();
+    t.world.createFault = "delay";
+    await before.create();
+    await before.create();
+    before.edit({ bio: "from an old screen" });
+    assert.equal(t.world.creates.length, 0);
+    assert.equal(t.form().entered.bio, "typed before creating");
+  });
+
+  test("an old form recheck cannot reload over a draft opened since", async () => {
+    const t = await open();
+    t.fill();
+    t.world.who = null;
+    await t.form().create();
+    const view = t.editor.view();
+    assert.equal(view.status, "signed-out");
+    const signIn = t.world.backend.signIn;
+    const slow = gate();
+    t.world.who = ATHLETE_A;
+    t.world.backend.signIn = async () => {
+      const captured = await signIn();
+      await slow.wait;
+      return captured;
+    };
+    const older = view.status === "signed-out" ? view.recheck() : Promise.resolve();
+    t.world.backend.signIn = signIn;
+    t.editor.reload();
+    await settled();
+    await form(t.editor.view()).create();
+    const draft = t.editor.view();
+    assert.equal(draft.status, "ready");
+    if (draft.status === "ready") draft.edit({ bio: "unsaved in the new draft" });
+    slow.open();
+    await older;
+    await settled();
+    assert.equal(t.bio(), "unsaved in the new draft");
+  });
+
+  test("a slow read does not forget a create that is still out", async () => {
+    const world = newcomer();
+    const first = await open(world);
+    first.fill();
+    world.createFault = "delay";
+    await first.form().create();
+    const other = await open(world);
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    const again = first.form().create();
+    world.rows.set(ATHLETE_A, { ...world.rows.get(ATHLETE_B)!, draft_id: "elsewhere" });
+    other.editor.reload();
+    await settled();
+    assert.equal(world.creations.get(ATHLETE_A)?.running != null, true);
+    hold.open();
+    await again;
+  });
+});

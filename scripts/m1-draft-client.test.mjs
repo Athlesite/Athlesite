@@ -91,10 +91,9 @@ test("create, fetch and save agree with the database", async () => {
 test("a new draft from a username alone is accepted and reads back as sent", async () => {
   const { uid } = await db.athlete();
   const { port } = backendFor(uid);
-  const creation = startCreation(new Map(), port, uid, { slug: slugFor(uid) }, () => true);
-  assert.equal((await creation.done).status, "created");
-  assert.deepEqual((await fetchDraft(port)).draft.fields, creation.fields);
-  assert.deepEqual(creation.fields, newDraftFields({ slug: slugFor(uid) }));
+  const sent = startCreation(new Map(), port, uid, { slug: slugFor(uid) }, () => true);
+  assert.equal((await sent).status, "created");
+  assert.deepEqual((await fetchDraft(port)).draft.fields, newDraftFields({ slug: slugFor(uid) }));
 });
 
 test("two sessions: the older one is refused and writes nothing", async () => {
