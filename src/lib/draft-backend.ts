@@ -9,13 +9,28 @@
  * Each sign-in is read once and its own access token is put on every request made
  * through it. Without that, the library uses whatever session the browser holds when the
  * request leaves, which another tab may have changed since the owner was checked.
+ *
+ * Every wait has a limit, so a request that never answers ends as unknown (a write) or
+ * unavailable (a read or a sign-in check) and cannot leave the editor saving for ever.
  */
 
 import { createClient } from "@/lib/supabase/client";
 import type { BackendResponse, DraftBackend } from "@/lib/draft-client";
 
 type AuthFailure = { name?: string; status?: number } | null;
-type Request = { setHeader(name: string, value: string): PromiseLike<BackendResponse> };
+type Request = PromiseLike<BackendResponse> & {
+  setHeader(name: string, value: string): Request;
+  abortSignal(signal: AbortSignal): Request;
+};
+
+export const REQUEST_LIMIT_MS = 30_000;
+
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no answer in time")), ms);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
 
 /** The parts of the Supabase client used here, so a test can stand in for it. */
 export type SupabaseLike = {
@@ -33,21 +48,31 @@ export type SupabaseLike = {
 const isSignedOut = (error: NonNullable<AuthFailure>) =>
   error.status === 401 || error.status === 403 || error.name === "AuthSessionMissingError";
 
-export function supabaseDraftBackend(client: SupabaseLike = createClient() as unknown as SupabaseLike): DraftBackend {
+export function supabaseDraftBackend(
+  client: SupabaseLike = createClient() as unknown as SupabaseLike,
+  limitMs = REQUEST_LIMIT_MS
+): DraftBackend {
   return {
     async signIn() {
-      const { data: held, error: sessionError } = await client.auth.getSession();
+      const { data: held, error: sessionError } = await within(client.auth.getSession(), limitMs);
       if (sessionError && !isSignedOut(sessionError)) throw new Error("the session cannot be read");
       const token = held.session?.access_token;
       if (!token) return null;
 
-      const { data, error } = await client.auth.getUser(token);
+      const { data, error } = await within(client.auth.getUser(token), limitMs);
       if (error && !isSignedOut(error)) throw new Error("the sign-in cannot be checked");
       if (error || !data.user) return null;
       const userId = data.user.id;
 
       const send = async (request: Request) => {
-        const { data: body, error: failure, status } = await request.setHeader("Authorization", `Bearer ${token}`);
+        // The signal stops the request. The second limit covers any wait the library makes
+        // before it listens to the signal.
+        const { data: body, error: failure, status } = await within(
+          Promise.resolve(
+            request.setHeader("Authorization", `Bearer ${token}`).abortSignal(AbortSignal.timeout(limitMs))
+          ),
+          limitMs
+        );
         return { data: body, error: failure, status };
       };
       return {
