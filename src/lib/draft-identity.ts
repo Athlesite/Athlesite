@@ -13,14 +13,22 @@
  *   - Every sign-in check made through `backend`, and every sign-in report, is an
  *     observation. Checks are numbered when they are ISSUED; when a check actually looks at
  *     the browser is not known, only that it is after it was issued and before it answers.
- *   - A report, or a check issued after the account in force last changed, is put in force,
- *     whichever account it names: it looked later than whatever caused that change.
- *   - A check issued BEFORE the last change may have looked before it, or after: that cannot
- *     be told. It is never allowed to RESTORE: an answer naming the reported account is
- *     ignored. An answer naming any other account, or nobody, is put in force (fail closed),
- *     and one fresh check is made at once to settle it, since it may be old news. So a stale
- *     check can never reopen a hidden draft, while a superseded check that finds another
- *     account hides it at once.
+ * Rules (see docs/proposals/editor-identity.md):
+ * - An answer naming anyone but the reported account, or nobody, is put in force at once
+ *   (fail closed), even if it is already in force: from then on no check issued before that
+ *   answer came in can restore.
+ * - An answer naming the reported account restores it only if the check was issued after
+ *   every answer that said otherwise had come in.
+ * - An "away" answer from a check issued before the reported account was last confirmed may
+ *   be old news: one fresh check settles it. A settling check made too old by a newer away
+ *   answer is replaced, so recovery is never stranded.
+ * - A change of the reported account is put in force. A REPEATED report of the same account
+ *   is no proof against a check that found another (the library may not have seen the switch
+ *   yet): it asks for one fresh check, which restores the account if it finds it.
+ * - A check that cannot be made (offline, no answer) is no observation. It neither hides
+ *   nor confirms.
+ *   So a stale check can never reopen a hidden draft, while any check, superseded or not,
+ *   that finds another account hides it at once.
  *   - A check that cannot be made (offline, no answer) is no observation: it neither hides
  *     nor confirms anything. What is hidden stays hidden until a newer check answers.
  *   - The observation is applied before the caller sees the answer, so nothing acting on
@@ -50,43 +58,65 @@ export function createIdentityObserver(
   /** Called when the account in force changes, before the caller of the check goes on. */
   onChange: (next: string | null, before: string | null | undefined) => void
 ): IdentityObserver {
+  /** Checks issued so far. A check's number is this count when it was issued. */
   let issued = 0;
   let current: string | null | undefined;
-  /** The number of the last check issued when `current` last changed. */
-  let changedAt = 0;
   /** The account the auth library last reported. */
   let reportedWho: string | null | undefined;
-  /** A fresh check made to settle an older answer is out. */
-  let settling = false;
+  /** The count when the latest answer naming anyone but the reported account came in. */
+  let awayAt = 0;
+  /** The count when the reported account was last put (back) in force. */
+  let trustedAt = 0;
+  /** The number of the fresh check out to settle an answer that may be old news. */
+  let settlingNumber: number | null = null;
 
   function put(next: string | null) {
     const before = current;
     current = next;
-    changedAt = issued;
-    onChange(next, before);
+    if (next === reportedWho) trustedAt = issued;
+    if (before !== next) onChange(next, before);
   }
 
   function checked(number: number, found: string | null) {
-    if (found === current) return;
-    if (number > changedAt) return put(found);
-    // Older than the last change. Never a way back to the reported account.
-    if (found === reportedWho) return;
-    put(found);
-    if (!settling) {
-      settling = true;
-      void verify().finally(() => (settling = false));
+    if (found === reportedWho) {
+      // Back to the reported account only on a check issued after every answer that said
+      // otherwise had come in. Anything older could have looked before them.
+      if (number <= awayAt) return;
+      if (found !== current) put(found);
+      else trustedAt = issued;
+      return;
     }
+    // Anyone else, or nobody: in force at once (fail closed), even if already in force, so a
+    // check issued before this answer can no longer restore.
+    awayAt = issued;
+    put(found);
+    // Issued before the reported account was last confirmed, it may be old news: one fresh
+    // check settles it. A settling check already out that is now too old is replaced.
+    if (number <= trustedAt && (settlingNumber === null || settlingNumber <= awayAt)) settle();
+  }
+
+  async function check(number: number) {
+    // A check that throws is no observation.
+    const found = await inner.signIn();
+    checked(number, found ? found.userId : null);
+    return found;
   }
 
   const backend: DraftBackend = {
-    async signIn() {
-      const number = (issued += 1);
-      // A check that throws is no observation.
-      const found = await inner.signIn();
-      checked(number, found ? found.userId : null);
-      return found;
-    },
+    signIn: () => check((issued += 1)),
   };
+
+  function settle() {
+    const number = (issued += 1);
+    settlingNumber = number;
+    void check(number)
+      .catch(() => {
+        // Not knowing changes nothing; what is hidden stays hidden.
+      })
+      .finally(() => {
+        if (settlingNumber === number) settlingNumber = null;
+      });
+  }
 
   async function verify() {
     try {
@@ -100,8 +130,15 @@ export function createIdentityObserver(
     backend,
     reported(userId) {
       issued += 1;
+      // A report of the same account again is no proof against a check that found another
+      // (the library may not have seen the switch yet). It asks for one fresh check, which
+      // restores the account if it finds it.
+      if (userId === reportedWho && current !== undefined) {
+        if (current !== userId && (settlingNumber === null || settlingNumber <= awayAt)) settle();
+        return;
+      }
       reportedWho = userId;
-      if (userId !== current) put(userId);
+      put(userId);
     },
     who: () => current,
     verify,

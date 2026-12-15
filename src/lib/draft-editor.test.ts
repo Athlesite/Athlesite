@@ -193,6 +193,8 @@ describe("sign-out and account switching", () => {
     assert.equal(t.editor.view().status, "account-changed");
     assert.equal(t.world.writes.length, 0);
     t.world.signInAs(ATHLETE_A);
+    // The report asks for one fresh check, which finds A and restores the draft.
+    await tick();
     assert.equal(t.ready().values.bio, "private edit");
   });
 
@@ -338,6 +340,7 @@ describe("evidence that arrives before the sign-in report", () => {
       assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true }, how);
       t.world.backend.signIn = signIn;
       t.world.signInAs(ATHLETE_A);
+      await tick();
       assert.equal(t.ready().values.bio, "private edit");
       assert.deepEqual(t.ready().save.unconfirmed, ["bio"]);
       t.editor.stop();

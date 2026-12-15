@@ -278,6 +278,11 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   /** The account in force changed. Applied wherever this editor is now, whatever found it. */
   function identityChanged(next: string | null) {
     if (stopped) return;
+    // A create still on its way is withdrawn the moment anyone but the reported account is seen.
+    if (next !== userId) {
+      turnEnds.abort();
+      turnEnds = new AbortController();
+    }
     if (loaded) {
       const { blocked } = loaded.autosave.snapshot();
       const away = blocked === "signed-out" || blocked === "account-changed";
@@ -393,7 +398,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       backend,
       owner,
       typed.get(owner) ?? {},
-      () => !stopped && turn === loads && userId === owner,
+      () => !stopped && turn === loads && userId === owner && identity.who() === owner,
       turnEnds.signal
     );
     const attempt = creations.get(owner);

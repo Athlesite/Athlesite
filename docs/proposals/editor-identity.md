@@ -24,10 +24,17 @@ evidence about the browser, not about the operation that made it.
    caller sees the answer.
 2. **Ordering.** Checks are numbered when issued. When a check actually looks at the browser
    is not known: only that it is after it was issued and before it answers.
-   - A report, or a check issued after the account in force last changed, is put in force.
-   - A check issued before the last change may be old news. It can never RESTORE: an answer
-     naming the reported account is ignored. An answer naming another account, or nobody,
-     is put in force at once (fail closed) and one fresh check is made to settle it.
+   - An answer naming anyone but the reported account, or nobody, is put in force at once
+     (fail closed), even if it is already in force: from then on no check issued before that
+     answer came in can restore.
+   - An answer naming the reported account restores it only if the check was issued after
+     every answer that said otherwise had come in.
+   - An "away" answer from a check issued before the reported account was last confirmed may
+     be old news: one fresh check settles it. A settling check made too old by a newer away
+     answer is replaced, so recovery is never stranded.
+   - A change of the reported account is put in force. A REPEATED report of the same account
+     is no proof against a check that found another (the library may not have seen the switch
+     yet): it asks for one fresh check, which restores the account if it finds it.
    - A check that cannot be made (offline, no answer) is no observation. It neither hides
      nor confirms.
 3. **One gate.** Nothing private is shown and no input is taken unless the latest
@@ -39,7 +46,10 @@ evidence about the browser, not about the operation that made it.
    autosave controller (`authChanged`), so nothing more is sent. A newer check that finds
    the owner again, while the browser reports the owner, resumes it. A kept form block is
    lifted only by such a newer check, and the form is then read afresh.
-5. **Missed reports.** `editor.verify()` makes one check. The React hook calls it when the
+5. **Creates.** The moment anyone but the reported account is observed, a create still on its
+   way is withdrawn (its abort signal fires, and its last check before sending also asks the
+   observer).
+6. **Missed reports.** `editor.verify()` makes one check. The React hook calls it when the
    tab is shown again and on a back-forward-cache restore. No timer, no polling.
 
 The per-layer checks are unchanged and still decide what is SENT (token pinning, owner

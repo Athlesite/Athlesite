@@ -75,12 +75,14 @@ describe("the identity observer", () => {
     const changes: (string | null | undefined)[] = [];
     const id = createIdentityObserver(backendAs([ATHLETE_A, ATHLETE_B], [first.wait]), (next) => changes.push(next));
     id.reported(ATHLETE_A);
+    // Issued while A is in force; held before it answers.
     const older = id.backend.signIn();
+    // A newer check finds B: the account in force changes after the older one was issued.
     await id.backend.signIn();
     assert.equal(id.who(), ATHLETE_B);
     first.open();
     await older;
-    assert.equal(id.who(), ATHLETE_B, "an older check answering late cannot restore A");
+    assert.equal(id.who(), ATHLETE_B, "an older check answering A late cannot restore A");
     assert.deepEqual(changes, [ATHLETE_A, ATHLETE_B]);
   });
 
@@ -110,6 +112,43 @@ describe("the identity observer", () => {
     assert.equal(id.who(), ATHLETE_B, "an older answer naming another account hides at once");
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(id.who(), C, "the fresh check, newer, finds the reported account again");
+  });
+
+  test("an answer naming another account stops any check issued before it from restoring, even when nothing changes", async () => {
+    // Codex round 8: B in force, then a held B answer comes in after an A check was issued.
+    const holds = [gate(), gate()];
+    const id = createIdentityObserver(backendAs([ATHLETE_B, ATHLETE_B, ATHLETE_A, ATHLETE_B], [holds[0].wait, undefined as never, holds[1].wait]), () => {});
+    id.reported(ATHLETE_A);
+    const first = id.backend.signIn();
+    await id.backend.signIn();
+    assert.equal(id.who(), ATHLETE_B);
+    const capturedA = id.backend.signIn();
+    holds[0].open();
+    await first;
+    holds[1].open();
+    await capturedA;
+    assert.equal(id.who(), ATHLETE_B, "the A answer was issued before a B answer came in");
+  });
+
+  test("a settling check made too old by a newer answer is replaced, so recovery is never stranded", async () => {
+    const holds = [gate(), gate(), gate()];
+    const answers = [ATHLETE_B, null, ATHLETE_A, ATHLETE_A, ATHLETE_A];
+    const id = createIdentityObserver(backendAs(answers, [holds[0].wait, holds[1].wait, undefined as never, holds[2].wait]), () => {});
+    id.reported(ATHLETE_A);
+    const c1 = id.backend.signIn();
+    const c2 = id.backend.signIn();
+    await id.backend.signIn();
+    holds[0].open();
+    await c1;
+    assert.equal(id.who(), ATHLETE_B);
+    holds[1].open();
+    await c2;
+    assert.equal(id.who(), null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(id.who(), ATHLETE_A, "a second, newer settling check restored A");
+    holds[2].open();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(id.who(), ATHLETE_A);
   });
 
   test("a report is an observation too, newer than any check already out", async () => {
@@ -312,6 +351,54 @@ describe("uncertain identity and recovery", () => {
     await settled();
     assert.equal(t.ready().fields.bio, PRIVATE);
     assert.ok(c.calls() <= 3, "no polling: only the loads' own checks");
+    t.editor.stop();
+  });
+
+  test("round 8: a check that captured A cannot reopen A's draft after a later answer found B", async () => {
+    const t = await open();
+    const c = checks(t.world);
+    const h1 = c.holdBefore();
+    const p1 = t.editor.verify();
+    await tick();
+    t.world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed");
+    t.world.who = ATHLETE_A;
+    const h3 = c.holdAfter();
+    const p3 = t.editor.verify();
+    await tick();
+    t.world.who = ATHLETE_B;
+    h1.open();
+    await p1;
+    const after = t.watch();
+    h3.open();
+    await p3;
+    await settled();
+    for (const view of after()) assert.ok(!shows(view, PRIVATE), "never reopened");
+    assert.equal(t.editor.view().status, "account-changed");
+    t.editor.stop();
+  });
+
+  test("round 8: a create whose check captured A does not leave once B has been seen", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const t = await open(world);
+    const form = t.editor.view();
+    assert.equal(form.status, "no-draft");
+    if (form.status !== "no-draft") return;
+    form.edit({ slug: "a-slug", bio: "typed by A" });
+    const c = checks(world);
+    const held = c.holdAfter();
+    const creating = (t.editor.view() as typeof form).create();
+    await tick();
+    world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed");
+    held.open();
+    await creating;
+    await settled();
+    assert.equal(world.creates.length, 0, "nothing was created");
+    assert.equal(world.rows.has(ATHLETE_A), false);
     t.editor.stop();
   });
 });
