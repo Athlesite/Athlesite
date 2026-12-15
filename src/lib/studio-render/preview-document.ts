@@ -45,7 +45,7 @@ const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const INTRO_SCRIPT = new RegExp(
   "^" +
     reEsc('(function(){var m=') + '"(?:session|always|never)"' +
-    reEsc(',k=') + '"athlesite-intro-(?:[^"\\\\\\n\\r]|\\\\.)*"' +
+    reEsc(',k=') + '"athlesite-intro-(?:[^"\\\\\\u0000-\\u001f]|\\\\[\\\\"/bfnrt]|\\\\u[0-9a-fA-F]{4})*"' +
     reEsc(",d=document.documentElement;\nif(matchMedia('(prefers-reduced-motion: reduce)').matches||location.hash||/[?&]static=1/.test(location.search))return;\ntry{if(m==='session'){if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}}catch(e){}\nd.classList.add('intro-running')})()") +
     "$",
 );
@@ -106,6 +106,7 @@ export function toPreviewDocument(html: string, options: PreviewDocumentOptions)
   const fonts = options.fonts ?? "fallback";
   if (!isValidOrigin(origin)) throw new Error("preview origin is not a plain http(s) origin");
 
+  if (!html.startsWith(PROLOGUE)) throw new Error("page does not start with the expected prologue");
   let doc = html;
   if (fonts === "fallback") for (const re of FONT_LINKS) doc = doc.replace(re, "");
 

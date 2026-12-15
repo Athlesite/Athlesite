@@ -261,6 +261,30 @@ describe("hostile profile through the whole pipeline", () => {
     assert.equal(changes.length, 2);
   });
 
+  it("a pair that straddles the length limit, and a wide deep tree, cannot make rendering throw or run long", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.firstName = "a".repeat(LIMITS.string - 1) + String.fromCodePoint(0x1f600) + "tail";
+    const wide = (d: number): unknown => (d === 0 ? 1 : Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["k" + i, wide(d - 1)])));
+    p.data.junk = wide(5);
+    p.design.layoutish = wide(4);
+    const started = Date.now();
+    const { value, changes } = constrainProfile(p);
+    assert.doesNotThrow(() => toPreviewDocument(renderStudioPage(normalizeStudioProfile(value), { base: BASE, intro: "never" }), { origin: ORIGIN }));
+    assert.ok(Date.now() - started < 3000, "bounded work");
+    assert.ok(changes.some((x) => /too large/.test(x.reason)));
+  });
+
+  it("design choices are plain values, only inside the design subtree", () => {
+    const p = JSON.parse('{"data":{"slug":"x","designer":"constructor"},"design":{"look":{"toString":"x"},"palette":["a"],"type":"constructor","layout":{"cover":"toString"}},"designer":"constructor"}');
+    const { value } = constrainProfile(p);
+    assert.equal(value.design.look, undefined);
+    assert.equal(value.design.palette, undefined);
+    assert.equal(value.design.type, "");
+    assert.equal(value.design.layout.cover, "");
+    assert.equal(value.designer, "constructor", "a key that only starts with design is left alone");
+    assert.doesNotThrow(() => page(p));
+  });
+
   it("a lone surrogate or an oversized profile cannot make rendering throw or run long", () => {
     const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
     p.data.firstName = "A" + String.fromCharCode(0xd800) + "B";

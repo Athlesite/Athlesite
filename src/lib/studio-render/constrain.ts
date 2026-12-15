@@ -58,6 +58,10 @@ function rangeSource(): string {
   return REMOVED.map(([a, b]) => (a === b ? hex(a) : hex(a) + "-" + hex(b))).join("");
 }
 const REMOVED_RE = new RegExp("[" + rangeSource() + "]", "gu");
+/** The design subtree only: "$.design" and "$.design.x", never a key that merely starts with it. */
+const IN_DESIGN = (path: string) => path === "$.design" || path.startsWith("$.design.");
+/** Design choices the renderer looks up by name. They are plain values, never objects or lists. */
+const DESIGN_CHOICES = new Set(["look", "palette", "type", "accent", "intro", "motion", "photo"]);
 const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** Images may only be a relative path inside the page's own photo folder. */
@@ -86,7 +90,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
   let budget = LIMITS.nodes;
   function walk(value: unknown, path: string, key: string, depth: number): unknown {
     if (--budget < 0) {
-      if (budget === -1) note(path, "input was too large; the rest was removed");
+      if (budget === -1) changes.push({ path, reason: "input was too large; the rest was removed" }); // never dropped by the report cap
       return undefined;
     }
     if (value === null || value === undefined) return value === undefined ? undefined : null;
@@ -98,7 +102,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
     }
     if (typeof value === "string") {
       let out = cleanText(value);
-      if (LINK_KEY.test(key) && out !== value.trim() && out !== value) {
+      if (LINK_KEY.test(key) && value.length <= LIMITS.string * 2 && out !== value.trim() && out !== value) {
         // A link with hidden characters inside is refused whole, never silently repaired: the
         // repaired address could be a different place than the one the athlete pasted.
         note(path, "link had hidden characters inside it; removed");
@@ -106,7 +110,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
       }
       if (out !== value) note(path, "removed hidden or direction-changing characters");
       if (out.length > LIMITS.string) {
-        out = out.slice(0, LIMITS.string);
+        out = out.slice(0, LIMITS.string).toWellFormed(); // the cut may split a surrogate pair
         note(path, "text was too long and was cut");
       }
       if (out !== "" && LINK_KEY.test(key) && !isAcceptableHighlightUrl(out)) {
@@ -114,7 +118,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
         return "";
       }
       // A design choice is a name from a fixed list, never an inherited object property.
-      if (path.startsWith("$.design") && out in Object.prototype) {
+      if (IN_DESIGN(path) && out in Object.prototype) {
         note(path, "not a valid design choice; removed");
         return "";
       }
@@ -123,6 +127,10 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
         return "";
       }
       return out;
+    }
+    if (DESIGN_CHOICES.has(key) && path === "$.design." + key && typeof value === "object") {
+      note(path, "a design choice must be a plain value; removed");
+      return undefined;
     }
     if (depth >= LIMITS.depth) {
       note(path, "nested too deeply; removed");
@@ -142,6 +150,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
       const out: Record<string, unknown> = {};
       let count = 0;
       for (const k of Object.keys(value as object)) {
+        if (budget < 0) break;
         if (BLOCKED_KEYS.has(k)) {
           note(path + "." + k, "key not allowed; removed");
           continue;

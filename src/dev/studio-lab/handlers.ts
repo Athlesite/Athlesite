@@ -45,8 +45,8 @@ function notFoundResponse(): Response {
  */
 function realFileInside(root: string, path: string): string | null {
   try {
-    const realRoot = realpathSync(/*turbopackIgnore: true*/ root);
-    const real = realpathSync(/*turbopackIgnore: true*/ path);
+    const realRoot = realpathSync.native(/*turbopackIgnore: true*/ root);
+    const real = realpathSync.native(/*turbopackIgnore: true*/ path);
     if (!real.startsWith(realRoot + sep)) return null;
     return statSync(real).isFile() ? real : null;
   } catch {
@@ -80,7 +80,8 @@ export function serveAsset(segments: string[], root: string = assetRoot()): Resp
   const base = resolve(/*turbopackIgnore: true*/ root);
   const real = realFileInside(base, resolve(/*turbopackIgnore: true*/ base, ...segments));
   if (!real) return notFoundResponse();
-  const type = IMAGE_TYPES[real.slice(real.lastIndexOf(".") + 1).toLowerCase()];
-  if (!type) return notFoundResponse();
+  const ext = real.slice(real.lastIndexOf(".") + 1).toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(IMAGE_TYPES, ext)) return notFoundResponse();
+  const type = IMAGE_TYPES[ext];
   return new Response(readFileSync(/*turbopackIgnore: true*/ real), { status: 200, headers: { ...HEADERS, "Content-Type": type } });
 }

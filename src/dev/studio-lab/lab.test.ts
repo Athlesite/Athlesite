@@ -49,12 +49,21 @@ describe("development-only gate", () => {
 
   it("the file routes answer only plain local hosts", async () => {
     setEnv("development");
+    const root = mkdtempSync(join(tmpdir(), "studio-lab-hostroot-"));
+    mkdirSync(join(root, "img"), { recursive: true });
+    writeFileSync(join(root, "img", "a.jpg"), "bytes");
+    process.env.STUDIO_LAB_ASSET_ROOT = root;
     const ask = (host: string) => getStatic(new Request("http://x/", { headers: { host } }), { params: Promise.resolve({ file: "site.js" }) });
     assert.equal((await ask("localhost:3000")).status, 200);
     assert.equal((await ask("127.0.0.1:3000")).status, 200);
     for (const bad of ["192.168.1.20:3000", "evil.example", "localhost.evil.example", "localhost@evil", ""]) assert.equal((await ask(bad)).status, 404, bad);
-    const asset = await getAsset(new Request("http://x/", { headers: { host: "10.0.0.5:3000" } }), { params: Promise.resolve({ path: ["img", "a.jpg"] }) });
-    assert.equal(asset.status, 404);
+    const getA = (host: string) => getAsset(new Request("http://x/", { headers: { host } }), { params: Promise.resolve({ path: ["img", "a.jpg"] }) });
+    try {
+      assert.equal((await getA("localhost:3000")).status, 200, "the fixture is served to a local host");
+      assert.equal((await getA("10.0.0.5:3000")).status, 404, "and refused to any other");
+    } finally {
+      delete process.env.STUDIO_LAB_ASSET_ROOT;
+    }
   });
 
   it("in development the static route serves the approved files", async () => {
@@ -108,7 +117,7 @@ describe("links and junctions cannot lead out of the root", () => {
     }
   };
 
-  it("a linked folder, a linked photo and a linked static file are all refused", () => {
+  it("a linked folder, a linked photo and a linked static file are all refused", (t) => {
     const outside = mkdtempSync(join(tmpdir(), "studio-lab-outside-"));
     writeFileSync(join(outside, "secret.jpg"), "secret");
     writeFileSync(join(outside, "site.js"), "secret js");
@@ -128,7 +137,8 @@ describe("links and junctions cannot lead out of the root", () => {
       tried++;
       assert.equal(serveStatic("site.js", staticDir).status, 404, "linked static file");
     }
-    assert.ok(tried > 0 || process.platform === "win32", "at least one kind of link could be made");
+    if (tried < 3) t.diagnostic(tried + " of 3 link kinds could be created on this machine");
+    assert.ok(tried > 0, "at least one kind of link could be made");
   });
 });
 
@@ -158,5 +168,19 @@ describe("preview state", () => {
       n++;
     }
     assert.equal(n, 150);
+  });
+});
+
+describe("photo types", () => {
+  it("a link to an in-root file with a disallowed or inherited extension is not served", () => {
+    const root = mkdtempSync(join(tmpdir(), "studio-lab-ext-"));
+    mkdirSync(join(root, "img"), { recursive: true });
+    writeFileSync(join(root, "img", "target.constructor"), "x");
+    writeFileSync(join(root, "img", "target.txt"), "x");
+    const link = (to: string, name: string) => {
+      try { symlinkSync(join(root, "img", to), join(root, "img", name), "file"); return true; } catch { return false; }
+    };
+    if (link("target.constructor", "alias1.jpg")) assert.equal(serveAsset(["img", "alias1.jpg"], root).status, 404);
+    if (link("target.txt", "alias2.jpg")) assert.equal(serveAsset(["img", "alias2.jpg"], root).status, 404);
   });
 });
