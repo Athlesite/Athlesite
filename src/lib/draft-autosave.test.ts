@@ -412,6 +412,83 @@ describe("accounts", () => {
   });
 });
 
+describe("refusals and conflicts around other edits", () => {
+  test("another account is noticed on read-back even when the read would fail", async () => {
+    for (const answer of [lost, failed(), ok({ nonsense: true })]) {
+      const t = setup({ rpc: [lost], rows: [answer] }, { recheckMs: [500] });
+      t.autosave.edit({ bio: "private" });
+      await t.advance(1000);
+      t.who.id = OTHER;
+      await t.advance(500);
+      t.autosave.edit({ bio: "theirs" });
+      assert.deepEqual([t.autosave.snapshot().blocked, t.autosave.snapshot().unsaved], ["account-changed", {}]);
+      assert.equal(t.reads(), 0);
+    }
+  });
+
+  test("a refused replacement leaves the earlier lost save unconfirmed", async () => {
+    const t = setup({ rpc: [lost, failed("23514", "bio:too-long"), saved(4)], rows: [row(3)] });
+    t.autosave.edit({ bio: "mine" });
+    await t.advance(1000);
+    t.autosave.edit({ bio: "replacement" });
+    await t.autosave.retry();
+    let shown = t.autosave.snapshot();
+    assert.deepEqual([shown.blocked, shown.unconfirmed, shown.held], ["not-confirmed", ["bio"], { bio: "replacement" }]);
+    t.autosave.edit({ bio: "old" });
+    await t.advance(60_000);
+    shown = t.autosave.snapshot();
+    assert.deepEqual([shown.phase, shown.unsaved], ["blocked", { bio: "old" }]);
+    assert.equal(t.sent.length, 2, "no write without being asked");
+    await t.autosave.retry();
+    assert.deepEqual(t.sent[2], { revision: 3, changes: { bio: "old" } });
+    assert.equal(t.autosave.snapshot().phase, "saved");
+  });
+
+  test("a refusal about a value since replaced leaves nothing marked invalid", async () => {
+    const first = deferred();
+    const t = setup({ rpc: [first.answer, saved(4)] });
+    t.autosave.edit({ bio: "first" });
+    await t.advance(1000);
+    t.autosave.edit({ bio: "second" });
+    first.release(failed("23514", "bio:too-long"));
+    await settled();
+    await t.advance(1000);
+    assert.deepEqual([t.autosave.snapshot().phase, t.autosave.snapshot().problems], ["saved", []]);
+  });
+
+  test("a conflict keeps an edit that takes the save back, found either way", async () => {
+    for (const direct of [true, false]) {
+      const first = deferred();
+      const t = setup({ rpc: [direct ? first.answer : lost], rows: [row(4, { bio: "theirs" })] }, { recheckMs: [500] });
+      t.autosave.edit({ bio: "new" });
+      await t.advance(1000);
+      t.autosave.edit({ bio: "old" });
+      if (direct) first.release(failed("PT409"));
+      await settled();
+      await t.advance(500);
+      const left = t.autosave.dispose();
+      assert.deepEqual(left.unsaved, { bio: "old" }, String(direct));
+    }
+  });
+
+  test("leaving and returning before the sign-in is checked still withdraws that save", async () => {
+    const t = setup({ rpc: [saved(4)] });
+    let release = () => {};
+    t.who.hold = new Promise<void>((resolve) => (release = resolve));
+    t.autosave.edit({ bio: "mine" });
+    await t.advance(1000);
+    t.autosave.authChanged(OTHER);
+    t.autosave.authChanged(OWNER);
+    release();
+    await settled();
+    assert.equal(t.sent.length, 0);
+    t.who.hold = undefined;
+    await t.advance(1000);
+    assert.equal(t.sent.length, 1);
+    assert.equal(t.autosave.snapshot().phase, "saved");
+  });
+});
+
 describe("leaving", () => {
   test("flush sends now", async () => {
     const t = setup({ rpc: [saved(4)] });

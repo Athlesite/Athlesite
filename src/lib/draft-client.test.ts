@@ -405,12 +405,12 @@ describe("reconciling an uncertain save", () => {
   });
 
   test("another account's answer decides nothing", async () => {
-    const { s, b } = await uncertain(row(4, { bio: "theirs" }), row(4, { bio: "mine" }));
+    // Only one row: nothing is read for the other account.
+    const { s, b } = await uncertain(row(4, { bio: "mine" }));
     b.who.id = OTHER;
     assert.equal((await s.reconcile()).status, "account-changed");
     assert.equal(s.state(), "uncertain");
     b.who.id = OWNER;
-    // The first row went to the other account and judged nothing: it would have said stale.
     assert.equal((await s.reconcile()).status, "saved");
   });
 
@@ -511,12 +511,26 @@ describe("the Supabase adapter", () => {
     const alive = setTimeout(() => {}, 1000);
     assert.equal((await session.save({ bio: "hung" })).status, "uncertain");
     assert.equal((await session.save({ city: "x" })).status, "uncertain");
+    never.from = () => {
+      const stored: ReturnType<SupabaseLike["rpc"]> = {
+        setHeader: () => stored,
+        abortSignal: () => stored,
+        then: (resolve, reject) =>
+          Promise.resolve(ok({ draft_id: DRAFT_ID, revision: 1, ...FIELDS })).then(resolve, reject),
+      };
+      return { select: () => ({ eq: () => ({ maybeSingle: () => stored }) }) };
+    };
+    assert.equal((await session.reconcile()).status, "not-saved");
     assert.equal(calls, 1);
     clearTimeout(alive);
 
     const stalled = fake().client;
     stalled.auth.getSession = () => new Promise(() => {});
-    await assert.rejects(supabaseDraftBackend(stalled, 5).signIn());
+    let writes = 0;
+    stalled.rpc = () => ((writes += 1), fake().client.rpc("x"));
+    const unsent = openDraftSession(supabaseDraftBackend(stalled, 5), OWNER, { draftId: DRAFT_ID, revision: 1, fields: FIELDS });
+    assert.equal((await unsent.save({ bio: "kept" })).status, "unavailable");
+    assert.deepEqual([unsent.state(), unsent.outstanding().unsaved, writes], ["ready", { bio: "kept" }, 0]);
   });
 
   test("signed out and unreachable are told apart", async () => {

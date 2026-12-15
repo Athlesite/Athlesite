@@ -96,8 +96,10 @@ export type FetchDraftResult =
 
 export async function fetchDraft(backend: DraftBackend): Promise<FetchDraftResult> {
   const who = await signedIn(backend);
-  if (typeof who === "string") return { status: who };
+  return typeof who === "string" ? { status: who } : readDraft(who);
+}
 
+async function readDraft(who: DraftSignIn): Promise<FetchDraftResult> {
   const response = await ask(() => who.draftRow(DRAFT_COLUMNS));
   if (response.error) return { status: "unavailable" };
   if (response.data === null) return { status: "none", ownerUserId: who.userId };
@@ -238,6 +240,8 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
   let reconciling: Promise<ReconcileResult> | null = null;
   /** Fields of the request that is out now. */
   let sending: (keyof DraftFields)[] = [];
+  /** Fields of a save refused as stale: still wanted, though they will not be sent from here. */
+  const contested = new Set<keyof DraftFields>();
 
   const unconfirmed = () => {
     const names = new Set([...unsettled, ...sending, ...(pending?.changed ?? [])]);
@@ -247,7 +251,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
   // An unconfirmed field counts even when it equals what is stored: the athlete may have
   // changed it back, and the request still out would undo that.
   const unsaved = (): Partial<DraftFields> => {
-    const open = new Set(unconfirmed());
+    const open = new Set([...unconfirmed(), ...contested]);
     return Object.fromEntries(
       DRAFT_FIELD_NAMES.filter((name) => open.has(name) || !sameFields(stored.fields[name], intended[name])).map(
         (name) => [name, intended[name]]
@@ -325,20 +329,29 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     return [...violations, ...patch.rejected];
   }
 
-  /** The database refused these: stop sending them, but keep them for the athlete. */
-  function setAside(changes: Partial<DraftFields>, violations: DraftViolation[]) {
+  /**
+   * The database refused these: stop sending them, but keep them for the athlete. Returns
+   * the violations that still apply, leaving out those about a value since replaced.
+   * A refusal says nothing about an earlier unconfirmed request, so that stays unconfirmed.
+   */
+  function setAside(changes: Partial<DraftFields>, violations: DraftViolation[]): DraftViolation[] {
+    const superseded = new Set<string>();
     const named = violations.map((violation) => violation.field.split(/[.[]/)[0]);
     const keys = Object.keys(changes) as (keyof DraftFields)[];
     const refused = keys.filter((name) => named.includes(name));
     for (const name of refused.length > 0 ? refused : keys) {
-      unsettled.delete(name);
       // A newer accepted edit made meanwhile stays where it is.
-      if (!sameFields(intended[name], changes[name])) continue;
+      if (!sameFields(intended[name], changes[name])) {
+        superseded.add(name);
+        continue;
+      }
       intended = { ...intended, [name]: stored.fields[name] };
       // Anything already held for the field was typed later than what was sent.
       if (name === "design_settings") held[name] = mergeControls(changes[name], held[name]);
       else if (!(name in held)) held[name] = changes[name];
+      else superseded.add(name);
     }
+    return violations.filter((violation) => !superseded.has(violation.field.split(/[.[]/)[0]));
   }
 
   async function send(
@@ -373,8 +386,8 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
       if (known) {
         state = "ready";
         if (known.status !== "invalid") return { ...known, ...outstanding() };
-        setAside(changes, known.violations);
-        return { status: "refused", violations: known.violations, ...outstanding() };
+        const applying = setAside(changes, known.violations);
+        return { status: "refused", violations: applying, ...outstanding() };
       }
     }
 
@@ -397,6 +410,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
         state = "ready";
         return { status: "saved", draft: stored, rejected, ...outstanding() };
       case "conflict":
+        for (const name of Object.keys(changes) as (keyof DraftFields)[]) contested.add(name);
         state = "stale";
         return { status: "stale", ...outstanding() };
       case "rejected":
@@ -457,12 +471,14 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
   async function settle(): Promise<ReconcileResult> {
     if (state !== "uncertain" || !pending) return { status: "nothing-to-reconcile", ...outstanding() };
     const { fields, changed } = pending;
-    const read = await fetchDraft(backend);
-    // Another account's answer says nothing about this draft.
+    const who = await signedIn(backend);
+    if (typeof who === "string") return { status: "uncertain", ...outstanding() };
+    // Checked before reading, so that it is reported even when the read then fails.
+    if (who.userId !== ownerUserId) return { status: "account-changed", ...outstanding() };
+    const read = await readDraft(who);
     if (read.status === "unavailable" || read.status === "signed-out") {
       return { status: "uncertain", ...outstanding() };
     }
-    if (read.ownerUserId !== ownerUserId) return { status: "account-changed", ...outstanding() };
     const replaced = read.status === "none" || read.draft.draftId !== stored.draftId;
     const verdict = replaced
       ? { status: "conflict" as const }
@@ -476,6 +492,8 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
       replaced || verdict.status === "conflict" ||
       (verdict.status === "saved" && !sameFields(read.draft.fields, fields))
     ) {
+      // Whether it was stored is not known, and nothing more will be sent from here.
+      for (const name of changed) unsettled.add(name);
       pending = null;
       state = "stale";
       return { status: "stale", ...outstanding() };

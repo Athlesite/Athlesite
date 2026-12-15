@@ -119,6 +119,9 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
   // Counts what the editor has said about who is signed in, so that an older failure
   // cannot overrule newer news.
   let authNews = 0;
+  // Counts departures of the owner. A save begun before one stays withdrawn, even if the
+  // owner is back by the time it would leave.
+  let departures = 0;
   let closed = false;
   let running: Promise<void> | null = null;
   let checks = 0;
@@ -231,7 +234,8 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     if (!maySend()) return running ?? Promise.resolve();
     return start(async () => {
       const news = authNews;
-      const result = await session.save({}, { cancelled: () => closed || foreign || signedOut });
+      const left = departures;
+      const result = await session.save({}, { cancelled: () => closed || departures !== left });
       // Nothing was sent or stored under either of these, so it is safe to try again.
       if ((result.status === "signed-out" || result.status === "account-changed") && news !== authNews) return;
       settle(result);
@@ -245,6 +249,8 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
         break;
       case "refused":
         note([], result.violations);
+        // An earlier save is still unconfirmed. Writing again is the athlete's choice.
+        if (session.unconfirmed().length > 0) block = "not-confirmed";
         break;
       case "uncertain":
         checks = 0;
@@ -327,6 +333,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
         scheduleSave();
       } else {
         stopTimers();
+        departures += 1;
         if (userId === null) signedOut = true;
         else foreign = true;
       }
