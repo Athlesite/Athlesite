@@ -11,7 +11,8 @@ const snapshot = process.env.DESIGN_ROOT
   ? join(process.env.DESIGN_ROOT, "..", "studio-v1", "src", "site")
   : resolve(here, "..", "athlesite-design-ref", "design-reference", "studio-v1", "src", "site");
 
-const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
+// Hashed with CRLF read as LF, so the check holds on any checkout (git may convert line endings).
+const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");
 const files = readdirSync(dir).filter((f) => /\.(css|js)$/.test(f)).sort();
 const current = Object.fromEntries(files.map((f) => [f, sha(join(dir, f))]));
 

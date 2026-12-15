@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +43,12 @@ describe("development-only gate", () => {
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type") ?? "", /javascript/);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  });
+});
+
+describe("approved look files", () => {
+  it("match the committed manifest (and the approved snapshot when present), ignoring line endings", () => {
+    execFileSync(process.execPath, ["scripts/studio-lab/static-manifest.mjs", "--check"], { cwd: process.cwd(), stdio: "pipe" });
   });
 });
 
