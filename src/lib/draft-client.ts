@@ -10,7 +10,9 @@
  *     session stops until `reconcile` has read the draft back;
  *   - once the draft has moved on elsewhere, the session never writes again;
  *   - one save at a time;
- *   - whatever was not saved is handed back, so typed text is never lost.
+ *   - every edit given to the session is kept until the database confirms it, including
+ *     edits made while a save is pending or uncertain, and input the checks refused;
+ *   - a request goes out with the very sign-in whose owner was checked.
  *
  * Nothing here enforces anything. The database checks eligibility, ownership,
  * fields and the revision itself (db/m1/02_private_drafts.sql).
@@ -40,12 +42,20 @@ export type BackendResponse = {
   status?: number;
 };
 
-export type DraftBackend = {
-  /** The signed-in athlete, checked with the Auth server, or null. */
-  userId(): Promise<string | null>;
+/**
+ * One signed-in athlete. Every request made through it carries the same access token as
+ * the one `userId` was verified from, even if the browser signs in as somebody else.
+ */
+export type DraftSignIn = {
+  userId: string;
   rpc(name: string, args?: Record<string, unknown>): Promise<BackendResponse>;
-  /** The one draft row of this owner, or null data when there is none. */
-  draftRow(ownerUserId: string, columns: string): Promise<BackendResponse>;
+  /** The one draft row of this athlete, or null data when there is none. */
+  draftRow(columns: string): Promise<BackendResponse>;
+};
+
+export type DraftBackend = {
+  /** Null when nobody is signed in. Throws when that cannot be told. */
+  signIn(): Promise<DraftSignIn | null>;
 };
 
 export const DRAFT_COLUMNS = ["draft_id", "revision", ...DRAFT_FIELD_NAMES].join(", ");
@@ -62,7 +72,12 @@ const STATUSES: readonly string[] = [
 
 /** Null when it cannot be told. That is not the same as "absent". */
 export async function getDraftParticipation(backend: DraftBackend): Promise<DraftParticipationStatus | null> {
-  const response = await ask(() => backend.rpc("participation_status"));
+  const who = await signedIn(backend);
+  return typeof who === "string" ? null : participationOf(who);
+}
+
+async function participationOf(who: DraftSignIn): Promise<DraftParticipationStatus | null> {
+  const response = await ask(() => who.rpc("participation_status"));
   return !response.error && typeof response.data === "string" && STATUSES.includes(response.data)
     ? (response.data as DraftParticipationStatus)
     : null;
@@ -80,15 +95,15 @@ export type FetchDraftResult =
   | { status: "unavailable" };
 
 export async function fetchDraft(backend: DraftBackend): Promise<FetchDraftResult> {
-  const ownerUserId = await whoAmI(backend);
-  if (ownerUserId === null) return { status: "signed-out" };
+  const who = await signedIn(backend);
+  if (typeof who === "string") return { status: who };
 
-  const response = await ask(() => backend.draftRow(ownerUserId, DRAFT_COLUMNS));
+  const response = await ask(() => who.draftRow(DRAFT_COLUMNS));
   if (response.error) return { status: "unavailable" };
-  if (response.data === null) return { status: "none", ownerUserId };
+  if (response.data === null) return { status: "none", ownerUserId: who.userId };
 
   const draft = toStoredDraft(response.data);
-  return draft ? { status: "found", ownerUserId, draft } : { status: "unavailable" };
+  return draft ? { status: "found", ownerUserId: who.userId, draft } : { status: "unavailable" };
 }
 
 /** A row that is not wholly there is not a draft to edit: saving from it could blank fields. */
@@ -114,22 +129,24 @@ export type CreateDraftResult =
   | { status: "username-taken" }
   | { status: "not-eligible"; participation: DraftParticipationStatus | null }
   | { status: "signed-out" }
+  /** The sign-in could not be checked. Nothing was sent. */
+  | { status: "unavailable" }
   | { status: "not-available" }
   /** It may or may not have happened. Fetch before doing anything else. */
   | { status: "unknown" };
 
 export async function createDraft(backend: DraftBackend, fields: DraftFields): Promise<CreateDraftResult> {
-  const ownerUserId = await whoAmI(backend);
-  if (ownerUserId === null) return { status: "signed-out" };
+  const who = await signedIn(backend);
+  if (typeof who === "string") return { status: who };
 
   if (!allFinite(fields)) return { status: "invalid", violations: [{ field: "", code: "out-of-range" }] };
-  const checked = validateDraftFields(JSON.stringify(fields), { ownerUserId });
+  const checked = validateDraftFields(JSON.stringify(fields), { ownerUserId: who.userId });
   if (!checked.ok) return { status: "invalid", violations: checked.violations };
 
-  const response = await ask(() => backend.rpc("create_profile_draft", { p_fields: checked.value }));
+  const response = await ask(() => who.rpc("create_profile_draft", { p_fields: checked.value }));
   if (response.error) {
     if (response.error.code === "23505") return { status: "username-taken" };
-    return (await refusal(backend, response)) ?? { status: "unknown" };
+    return (await refusal(who, response)) ?? { status: "unknown" };
   }
   const saved = response.data as { draft_id?: unknown; revision?: unknown; created?: unknown } | null;
   if (!saved || typeof saved.draft_id !== "string" || !isRevision(saved.revision) || typeof saved.created !== "boolean") {
@@ -140,40 +157,56 @@ export async function createDraft(backend: DraftBackend, fields: DraftFields): P
 
 // ── Saving ───────────────────────────────────────────────────────────────────
 
-export type SaveDraftResult =
-  | { status: "saved"; draft: StoredDraft; rejected: DraftViolation[] }
-  /** Nothing acceptable was sent. */
-  | { status: "invalid"; violations: DraftViolation[] }
-  /** The draft moved on or is gone. This session writes no more: fetch and start again. */
-  | { status: "stale"; unsaved: Partial<DraftFields> }
-  /** A save is still in the air. Send these again when it has answered. */
-  | { status: "busy" }
-  /** The last save's outcome is unknown. Call `reconcile`; do not resend. */
-  | { status: "uncertain"; unsaved: Partial<DraftFields> }
-  | { status: "not-eligible"; participation: DraftParticipationStatus | null; unsaved: Partial<DraftFields> }
-  | { status: "signed-out"; unsaved: Partial<DraftFields> }
-  | { status: "not-available"; unsaved: Partial<DraftFields> }
-  | { status: "refused"; violations: DraftViolation[]; unsaved: Partial<DraftFields> };
+/** What the session still holds for the athlete. */
+export type Outstanding = {
+  /** Accepted edits the database has not confirmed. `save({})` sends them. */
+  unsaved: Partial<DraftFields>;
+  /** Input the checks refused, as typed, until a later value for the field passes. */
+  held: Record<string, unknown>;
+};
+
+export type SaveDraftResult = Outstanding &
+  (
+    | { status: "saved"; draft: StoredDraft; rejected: DraftViolation[] }
+    /** Every edit given is already what is stored. Nothing was sent. */
+    | { status: "unchanged" }
+    /** Nothing acceptable to send. */
+    | { status: "invalid"; violations: DraftViolation[] }
+    /** The draft moved on or is gone. This session writes no more: fetch and start again. */
+    | { status: "stale" }
+    /** A save is still in the air. These edits are kept for the next one. */
+    | { status: "busy" }
+    /** The last save's outcome is unknown. Call `reconcile`; do not resend. */
+    | { status: "uncertain" }
+    | { status: "not-eligible"; participation: DraftParticipationStatus | null }
+    | { status: "signed-out" }
+    | { status: "unavailable" }
+    | { status: "not-available" }
+    /** The database refused these fields. They moved to `held`. */
+    | { status: "refused"; violations: DraftViolation[] }
+  );
 
 export type ReconcileResult =
-  /** The uncertain save is what is stored. */
-  | { status: "saved"; draft: StoredDraft }
+  | ({ status: "nothing-to-reconcile" } & Outstanding)
+  /** The uncertain save is what is stored. `unsaved` holds only later edits. */
+  | ({ status: "saved"; draft: StoredDraft } & Outstanding)
   /**
-   * The draft has not moved. Sending the changes again is safe, because at most one
-   * request for a revision can commit. That is the editor's choice, never automatic.
+   * The draft has not moved. The first request may still arrive; sending again is safe,
+   * because at most one request for a revision can commit, and if the first one wins the
+   * next save answers `stale`. Sending again is the editor's choice, never automatic.
    */
-  | { status: "not-saved"; draft: StoredDraft; unsaved: Partial<DraftFields> }
-  | { status: "stale"; unsaved: Partial<DraftFields> }
+  | ({ status: "not-saved"; draft: StoredDraft } & Outstanding)
+  | ({ status: "stale" } & Outstanding)
   /** Still unknown. Try reading again. */
-  | { status: "uncertain"; unsaved: Partial<DraftFields> }
-  | { status: "nothing-to-reconcile" };
+  | ({ status: "uncertain" } & Outstanding);
 
-type Pending = { changes: Partial<DraftFields>; fields: DraftFields };
+type Pending = { fields: DraftFields };
 
 export type DraftSession = {
   /** The last draft known to be stored. */
   current(): StoredDraft;
   state(): "ready" | "saving" | "uncertain" | "stale";
+  outstanding(): Outstanding;
   /** `changes` are fields to change. Unchanged fields are left out. */
   save(changes: Record<string, unknown>): Promise<SaveDraftResult>;
   reconcile(): Promise<ReconcileResult>;
@@ -182,19 +215,70 @@ export type DraftSession = {
 /** One editing session on one athlete's draft, started from a fetched draft. */
 export function openDraftSession(backend: DraftBackend, ownerUserId: string, draft: StoredDraft): DraftSession {
   let stored = draft;
+  /** The draft as the athlete wants it: what is stored plus every accepted edit. */
+  let intended: DraftFields = draft.fields;
+  const held: Record<string, unknown> = {};
   let state: ReturnType<DraftSession["state"]> = "ready";
   let pending: Pending | null = null;
   let reconciling: Promise<ReconcileResult> | null = null;
 
-  async function send(changes: Partial<DraftFields>, rejected: DraftViolation[], fields: DraftFields): Promise<SaveDraftResult> {
-    const user = await whoAmI(backend);
-    // Signing in as someone else must not carry this draft's text into their session.
-    if (user !== ownerUserId) {
-      state = "ready";
-      return { status: "signed-out", unsaved: changes };
+  const unsaved = (): Partial<DraftFields> =>
+    Object.fromEntries(
+      DRAFT_FIELD_NAMES.filter((name) => !sameFields(stored.fields[name], intended[name])).map((name) => [name, intended[name]])
+    ) as Partial<DraftFields>;
+  const outstanding = (): Outstanding => ({ unsaved: unsaved(), held: { ...held } });
+
+  /**
+   * Takes edits into the session. A partial design change is applied to the design the
+   * athlete already intends, so it never undoes an earlier one.
+   */
+  function take(input: Record<string, unknown>): DraftViolation[] {
+    const violations: DraftViolation[] = [];
+    const usable: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(input)) {
+      if (value === undefined) continue;
+      if (allFinite(value)) usable[name] = value;
+      else {
+        held[name] = value;
+        violations.push({ field: name, code: "out-of-range" });
+      }
     }
+    const patch = applyDraftPatch(intended, JSON.stringify(usable), { ownerUserId });
+    // A field nobody may set: a fault in the editor, not something the athlete typed.
+    if (!patch.ok) return [...violations, ...patch.violations];
+
+    intended = patch.value;
+    const refused = new Set(patch.rejected.map((violation) => violation.field.split(/[.[]/)[0]));
+    for (const name of Object.keys(patch.changes)) if (!refused.has(name)) delete held[name];
+    for (const name of refused) held[name] = usable[name];
+    return [...violations, ...patch.rejected];
+  }
+
+  /** The database refused these: stop sending them, but keep them for the athlete. */
+  function setAside(changes: Partial<DraftFields>, violations: DraftViolation[]) {
+    const named = violations.map((violation) => violation.field.split(/[.[]/)[0]);
+    const keys = Object.keys(changes) as (keyof DraftFields)[];
+    const refused = keys.filter((name) => named.includes(name));
+    for (const name of refused.length > 0 ? refused : keys) {
+      // A newer edit made meanwhile stays.
+      if (!sameFields(intended[name], changes[name])) continue;
+      held[name] = changes[name];
+      intended = { ...intended, [name]: stored.fields[name] };
+    }
+  }
+
+  async function send(changes: Partial<DraftFields>, rejected: DraftViolation[]): Promise<SaveDraftResult> {
+    // Fixed now: `intended` may move on while the request is out.
+    const sent: DraftFields = { ...stored.fields, ...changes };
+    const who = await signedIn(backend);
+    state = "ready";
+    if (who === "unavailable") return { status: "unavailable", ...outstanding() };
+    // Signing in as someone else must not carry this draft's text into their account.
+    if (who === "signed-out" || who.userId !== ownerUserId) return { status: "signed-out", ...outstanding() };
+    state = "saving";
+
     const response = await ask(() =>
-      backend.rpc("save_profile_draft", {
+      who.rpc("save_profile_draft", {
         p_draft_id: stored.draftId,
         p_expected_revision: stored.revision,
         p_changes: changes,
@@ -202,10 +286,12 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     );
 
     if (response.error) {
-      const known = await refusal(backend, response);
+      const known = await refusal(who, response);
       if (known) {
         state = "ready";
-        return { ...known, unsaved: changes } as SaveDraftResult;
+        if (known.status !== "invalid") return { ...known, ...outstanding() };
+        setAside(changes, known.violations);
+        return { status: "refused", violations: known.violations, ...outstanding() };
       }
     }
 
@@ -223,44 +309,51 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
 
     switch (outcome.status) {
       case "saved":
-        stored = { draftId: stored.draftId, revision: outcome.revision, fields };
+        stored = { draftId: stored.draftId, revision: outcome.revision, fields: sent };
         state = "ready";
-        return { status: "saved", draft: stored, rejected };
+        return { status: "saved", draft: stored, rejected, ...outstanding() };
       case "conflict":
         state = "stale";
-        return { status: "stale", unsaved: changes };
+        return { status: "stale", ...outstanding() };
       case "rejected":
         state = "ready";
-        return { status: "refused", violations: fieldViolations(response), unsaved: changes };
+        setAside(changes, []);
+        return { status: "refused", violations: [], ...outstanding() };
       default:
-        pending = { changes, fields };
+        pending = { fields: sent };
         state = "uncertain";
-        return { status: "uncertain", unsaved: changes };
+        return { status: "uncertain", ...outstanding() };
     }
   }
 
   const session: DraftSession = {
     current: () => stored,
     state: () => state,
+    outstanding,
 
     async save(input) {
-      if (state === "saving") return { status: "busy" };
-      if (!allFinite(input)) return { status: "invalid", violations: [{ field: "", code: "out-of-range" }] };
-      const patch = applyDraftPatch(stored.fields, JSON.stringify(input), { ownerUserId });
-      if (!patch.ok) return { status: "invalid", violations: patch.violations };
-      if (state === "stale") return { status: "stale", unsaved: patch.changes };
-      if (state === "uncertain") return { status: "uncertain", unsaved: { ...pending?.changes, ...patch.changes } };
-      if (Object.keys(patch.changes).length === 0) return { status: "invalid", violations: patch.rejected };
+      // Before anything else, so that no edit is dropped whatever the state.
+      const violations = take(input);
+      if (state === "saving") return { status: "busy", ...outstanding() };
+      if (state === "stale") return { status: "stale", ...outstanding() };
+      if (state === "uncertain") return { status: "uncertain", ...outstanding() };
+
+      const changes = unsaved();
+      if (Object.keys(changes).length === 0) {
+        return violations.length > 0
+          ? { status: "invalid", violations, ...outstanding() }
+          : { status: "unchanged", ...outstanding() };
+      }
 
       // Set before the first await, so a second call cannot slip past.
       state = "saving";
       try {
-        return await send(patch.changes, patch.rejected, patch.value);
+        return await send(changes, violations);
       } catch {
         // Nothing above should throw. If it does, the request may have left.
-        pending = { changes: patch.changes, fields: patch.value };
+        pending = { fields: { ...stored.fields, ...changes } };
         state = "uncertain";
-        return { status: "uncertain", unsaved: patch.changes };
+        return { status: "uncertain", ...outstanding() };
       }
     },
 
@@ -275,14 +368,14 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
   return session;
 
   async function settle(): Promise<ReconcileResult> {
-    if (state !== "uncertain" || !pending) return { status: "nothing-to-reconcile" };
-    const { changes, fields } = pending;
+    if (state !== "uncertain" || !pending) return { status: "nothing-to-reconcile", ...outstanding() };
+    const { fields } = pending;
     const read = await fetchDraft(backend);
-    if (read.status === "unavailable" || read.status === "signed-out") {
-      return { status: "uncertain", unsaved: changes };
+    // Another account's answer says nothing about this draft.
+    if (read.status === "unavailable" || read.status === "signed-out" || read.ownerUserId !== ownerUserId) {
+      return { status: "uncertain", ...outstanding() };
     }
-    const replaced =
-      read.status === "none" || read.ownerUserId !== ownerUserId || read.draft.draftId !== stored.draftId;
+    const replaced = read.status === "none" || read.draft.draftId !== stored.draftId;
     const verdict = replaced
       ? { status: "conflict" as const }
       : reconcileDraftSave(
@@ -297,14 +390,12 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     ) {
       pending = null;
       state = "stale";
-      return { status: "stale", unsaved: changes };
+      return { status: "stale", ...outstanding() };
     }
     stored = read.draft;
     pending = null;
     state = "ready";
-    return verdict.status === "saved"
-      ? { status: "saved", draft: stored }
-      : { status: "not-saved", draft: stored, unsaved: changes };
+    return { status: verdict.status === "saved" ? "saved" : "not-saved", draft: stored, ...outstanding() };
   }
 }
 
@@ -319,23 +410,24 @@ async function ask(request: () => Promise<BackendResponse>): Promise<BackendResp
   }
 }
 
-async function whoAmI(backend: DraftBackend): Promise<string | null> {
+async function signedIn(backend: DraftBackend): Promise<DraftSignIn | "signed-out" | "unavailable"> {
   try {
-    return await backend.userId();
+    return (await backend.signIn()) ?? "signed-out";
   } catch {
-    return null;
+    return "unavailable";
   }
 }
 
 /** Answers that prove nothing was written and say why. Null for every other error. */
-async function refusal(backend: DraftBackend, response: BackendResponse) {
+async function refusal(who: DraftSignIn, response: BackendResponse) {
   const code = response.error?.code;
   if (code === "42501") {
-    return { status: "not-eligible" as const, participation: await getDraftParticipation(backend) };
+    // Normally eligibility. The status says which, if it is that.
+    return { status: "not-eligible" as const, participation: await participationOf(who) };
   }
   // The token was rejected before anything ran.
   if (code === "PGRST301" || code === "PGRST303") return { status: "signed-out" as const };
-  // The function does not exist: this database does not have M1.
+  // The Data API knows no such function: usually a database without M1.
   if (code === "PGRST202") return { status: "not-available" as const };
   if (code === "23514") return { status: "invalid" as const, violations: fieldViolations(response) };
   return null;

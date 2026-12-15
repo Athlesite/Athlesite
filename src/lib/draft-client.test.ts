@@ -6,7 +6,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { supabaseDraftBackend } from "@/lib/draft-backend";
+import { supabaseDraftBackend, type SupabaseLike } from "@/lib/draft-backend";
 import {
   createDraft,
   DRAFT_COLUMNS,
@@ -47,28 +47,42 @@ type Answer = BackendResponse | (() => Promise<BackendResponse>);
 
 /** Each call takes the next scripted answer, and every call is recorded. */
 function backend(script: { rpc?: Answer[]; rows?: Answer[]; user?: string | null } = {}) {
-  const calls: { name: string; args?: Record<string, unknown> }[] = [];
+  const calls: { name: string; as: string; args?: Record<string, unknown> }[] = [];
   const rpc = [...(script.rpc ?? [])];
   const rows = [...(script.rows ?? [])];
-  const who = { id: script.user === undefined ? OWNER : script.user };
+  const who: { id: string | null; broken?: boolean } = { id: script.user === undefined ? OWNER : script.user };
   const answer = (next: Answer | undefined, name: string) => {
     assert.ok(next, `unexpected call: ${name}`);
     return typeof next === "function" ? next() : Promise.resolve(next);
   };
   const port: DraftBackend = {
-    userId: async () => who.id,
-    rpc: (name, args) => {
-      calls.push({ name, args });
-      return answer(rpc.shift(), name);
-    },
-    draftRow: (owner, columns) => {
-      calls.push({ name: "draftRow", args: { owner, columns } });
-      return answer(rows.shift(), "draftRow");
+    async signIn() {
+      if (who.broken) throw new Error("auth unreachable");
+      const userId = who.id;
+      if (userId === null) return null;
+      return {
+        userId,
+        rpc: (name, args) => {
+          calls.push({ name, as: userId, args });
+          return answer(rpc.shift(), name);
+        },
+        draftRow: (columns) => {
+          calls.push({ name: "draftRow", as: userId, args: { columns } });
+          return answer(rows.shift(), "draftRow");
+        },
+      };
     },
   };
   return { port, calls, who, sent: () => calls.filter((c) => c.name === "save_profile_draft") };
 }
 
+/** An answer the test releases when it chooses. */
+function deferred() {
+  let release: (response: BackendResponse) => void = () => {};
+  const promise = new Promise<BackendResponse>((resolve) => (release = resolve));
+  return { answer: () => promise, release };
+}
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 const session = (port: DraftBackend) => openDraftSession(port, OWNER, DRAFT);
 const lost = () => Promise.reject(new Error("socket closed"));
 
@@ -90,7 +104,7 @@ describe("fetching", () => {
   test("reads only the draft columns of the signed-in owner", async () => {
     const b = backend({ rows: [row(3)] });
     assert.deepEqual(await fetchDraft(b.port), { status: "found", ownerUserId: OWNER, draft: DRAFT });
-    assert.deepEqual(b.calls[0].args, { owner: OWNER, columns: DRAFT_COLUMNS });
+    assert.deepEqual([b.calls[0].as, b.calls[0].args], [OWNER, { columns: DRAFT_COLUMNS }]);
     assert.deepEqual(DRAFT_COLUMNS.split(", "), ["draft_id", "revision", ...DRAFT_FIELD_NAMES]);
   });
 
@@ -100,6 +114,11 @@ describe("fetching", () => {
     for (const answer of [failed(), failed("42501"), lost]) {
       assert.deepEqual(await fetchDraft(backend({ rows: [answer] }).port), { status: "unavailable" });
     }
+    const unreachable = backend();
+    unreachable.who.broken = true;
+    assert.deepEqual(await fetchDraft(unreachable.port), { status: "unavailable" });
+    assert.deepEqual(await createDraft(unreachable.port, FIELDS), { status: "unavailable" });
+    assert.equal(unreachable.calls.length, 0);
   });
 
   test("a partial or odd row is not editable", async () => {
@@ -117,7 +136,7 @@ describe("creating", () => {
   test("created, and 'exists' is not reported as stored", async () => {
     const made = backend({ rpc: [answer(true)] });
     assert.deepEqual(await createDraft(made.port, FIELDS), { status: "created", draftId: DRAFT_ID, revision: 1 });
-    assert.deepEqual(made.calls[0], { name: "create_profile_draft", args: { p_fields: FIELDS } });
+    assert.deepEqual(made.calls[0], { name: "create_profile_draft", as: OWNER, args: { p_fields: FIELDS } });
     assert.equal((await createDraft(backend({ rpc: [answer(false)] }).port, FIELDS)).status, "exists");
   });
 
@@ -152,82 +171,123 @@ describe("creating", () => {
   });
 });
 
+const nothing = { unsaved: {}, held: {} };
+
 describe("saving", () => {
   test("sends only what changed, with the draft and revision", async () => {
     const b = backend({ rpc: [saved(4), saved(5)] });
     const s = session(b.port);
-    const first = await s.save({ bio: "new" });
-    assert.equal(first.status, "saved");
+    assert.equal((await s.save({ bio: "new" })).status, "saved");
     assert.deepEqual(b.calls[0].args, { p_draft_id: DRAFT_ID, p_expected_revision: 3, p_changes: { bio: "new" } });
     assert.deepEqual(s.current(), { draftId: DRAFT_ID, revision: 4, fields: { ...FIELDS, bio: "new" } });
     await s.save({ city: "Here" });
-    assert.equal(b.calls[1].args?.p_expected_revision, 4);
-    assert.equal(s.current().fields.bio, "new");
+    assert.deepEqual(b.calls[1].args, { p_draft_id: DRAFT_ID, p_expected_revision: 4, p_changes: { city: "Here" } });
+    assert.deepEqual(await s.save({ city: "Here" }), { status: "unchanged", ...nothing });
+    assert.equal(b.sent().length, 2);
   });
 
-  test("a half-typed field does not stop the others", async () => {
-    const b = backend({ rpc: [saved(4)] });
-    const result = await session(b.port).save({ bio: "new", slug: "A B" });
+  test("a half-typed field does not stop the others, and is kept", async () => {
+    const b = backend({ rpc: [saved(4), saved(5)] });
+    const s = session(b.port);
+    const result = await s.save({ bio: "new", slug: "A B" });
     assert.equal(result.status, "saved");
     assert.deepEqual(b.calls[0].args?.p_changes, { bio: "new" });
+    assert.deepEqual(result.held, { slug: "A B" });
     assert.deepEqual(result.status === "saved" && result.rejected.map((v) => v.field), ["slug"]);
+    assert.deepEqual(s.outstanding().held, { slug: "A B" });
+    await s.save({ slug: "good-name" });
+    assert.deepEqual(s.outstanding(), nothing);
   });
 
-  test("nothing acceptable, protected fields and non-finite numbers are never sent", async () => {
-    for (const changes of [{}, { slug: "A B" }, { is_published: true }, { revision: 9 }, { height_in: Infinity }]) {
+  test("protected fields are never sent; refused input is held", async () => {
+    for (const changes of [{ slug: "A B" }, { is_published: true }, { revision: 9 }, { height_in: Infinity }]) {
       const b = backend();
       const s = session(b.port);
       assert.equal((await s.save(changes)).status, "invalid", JSON.stringify(changes));
       assert.equal(b.calls.length, 0);
       assert.equal(s.state(), "ready");
     }
+    const b = backend({ rpc: [saved(4)] });
+    const result = await session(b.port).save({ bio: "kept", height_in: Number.NaN });
+    assert.deepEqual(b.calls[0].args?.p_changes, { bio: "kept" });
+    assert.ok(Number.isNaN(result.held.height_in));
+    assert.deepEqual(await session(backend().port).save({}), { status: "unchanged", ...nothing });
   });
 
-  test("a conflict ends the session, keeping the text", async () => {
+  test("a conflict ends the session and keeps every edit", async () => {
     const b = backend({ rpc: [failed("PT409", undefined, 409)] });
     const s = session(b.port);
-    assert.deepEqual(await s.save({ bio: "mine" }), { status: "stale", unsaved: { bio: "mine" } });
-    assert.deepEqual(await s.save({ city: "later" }), { status: "stale", unsaved: { city: "later" } });
+    assert.deepEqual(await s.save({ bio: "mine" }), { status: "stale", unsaved: { bio: "mine" }, held: {} });
+    assert.deepEqual(await s.save({ city: "later" }), { status: "stale", unsaved: { city: "later", bio: "mine" }, held: {} });
     assert.equal(b.sent().length, 1);
     assert.deepEqual(s.current(), DRAFT);
   });
 
   test("refusals write nothing, keep the text and leave the session usable", async () => {
-    const cases: [Answer[], unknown][] = [
+    const cases: [Answer[], Record<string, unknown>][] = [
       [[failed("42501"), ok("revoked")], { status: "not-eligible", participation: "revoked" }],
-      [[failed("23514", "bio:too-long")], { status: "invalid", violations: [{ field: "bio", code: "too-long" }] }],
-      [[failed("23505")], { status: "refused", violations: [] }],
       [[failed("PGRST301", undefined, 401)], { status: "signed-out" }],
+      [[failed("PGRST303", undefined, 401)], { status: "signed-out" }],
       [[failed("PGRST202", undefined, 404)], { status: "not-available" }],
     ];
     for (const [rpc, expected] of cases) {
       const s = session(backend({ rpc }).port);
-      assert.deepEqual(await s.save({ bio: "mine" }), { ...(expected as object), unsaved: { bio: "mine" } });
+      assert.deepEqual(await s.save({ bio: "mine" }), { ...expected, unsaved: { bio: "mine" }, held: {} });
       assert.equal(s.state(), "ready");
       assert.equal(s.current().revision, 3);
     }
   });
 
-  test("an account that changed gets nothing sent", async () => {
-    for (const user of [OTHER, null]) {
+  test("a field the database refuses is held, and does not block the rest", async () => {
+    const b = backend({ rpc: [failed("23514", "bio:too-long"), saved(4)] });
+    const s = session(b.port);
+    assert.deepEqual(await s.save({ bio: "mine", city: "Here" }), {
+      status: "refused", violations: [{ field: "bio", code: "too-long" }], unsaved: { city: "Here" }, held: { bio: "mine" },
+    });
+    assert.equal((await s.save({})).status, "saved");
+    assert.deepEqual(b.sent()[1].args?.p_changes, { city: "Here" });
+    assert.deepEqual(s.outstanding(), { unsaved: {}, held: { bio: "mine" } });
+  });
+
+  test("an account that changed, signed out or cannot be checked gets nothing sent", async () => {
+    for (const [user, broken, status] of [[OTHER, false, "signed-out"], [null, false, "signed-out"], [OWNER, true, "unavailable"]] as const) {
       const b = backend();
       b.who.id = user;
-      assert.equal((await session(b.port).save({ bio: "mine" })).status, "signed-out");
+      b.who.broken = broken;
+      const s = session(b.port);
+      assert.deepEqual(await s.save({ bio: "mine" }), { status, unsaved: { bio: "mine" }, held: {} });
+      assert.equal(s.state(), "ready");
       assert.equal(b.calls.length, 0);
     }
   });
 
-  test("only one save is in the air", async () => {
-    let answer: (response: BackendResponse) => void = () => {};
-    const b = backend({ rpc: [() => new Promise<BackendResponse>((resolve) => (answer = resolve))] });
+  test("edits made while a save is in the air are kept and sent next", async () => {
+    const first = deferred();
+    const b = backend({ rpc: [first.answer, saved(5)] });
     const s = session(b.port);
-    const first = s.save({ bio: "one" });
-    assert.deepEqual(await s.save({ bio: "two" }), { status: "busy" });
+    const running = s.save({ bio: "one" });
+    assert.deepEqual(await s.save({ bio: "two" }), { status: "busy", unsaved: { bio: "two" }, held: {} });
+    await s.save({ city: "Here" });
     assert.equal(s.state(), "saving");
-    await new Promise((resolve) => setImmediate(resolve));
-    answer(saved(4));
-    assert.equal((await first).status, "saved");
-    assert.equal(b.sent().length, 1);
+    await tick();
+    first.release(saved(4));
+    const done = await running;
+    assert.equal(done.status, "saved");
+    assert.deepEqual(done.unsaved, { city: "Here", bio: "two" });
+    assert.equal(b.sent().length, 1, "nothing goes out on its own");
+    await s.save({});
+    assert.deepEqual(b.sent()[1].args, { p_draft_id: DRAFT_ID, p_expected_revision: 4, p_changes: { city: "Here", bio: "two" } });
+  });
+
+  test("changing a value back while it is in the air is still an edit", async () => {
+    const first = deferred();
+    const b = backend({ rpc: [first.answer] });
+    const s = session(b.port);
+    const running = s.save({ bio: "typo" });
+    await s.save({ bio: "old" });
+    await tick();
+    first.release(saved(4));
+    assert.deepEqual((await running).unsaved, { bio: "old" });
   });
 
   test("every unclear answer stops saving, and nothing is resent", async () => {
@@ -238,8 +298,8 @@ describe("saving", () => {
     for (const [index, answer] of unclear.entries()) {
       const b = backend({ rpc: [answer] });
       const s = session(b.port);
-      assert.deepEqual(await s.save({ bio: "mine" }), { status: "uncertain", unsaved: { bio: "mine" } }, `case ${index}`);
-      assert.deepEqual(await s.save({ city: "later" }), { status: "uncertain", unsaved: { bio: "mine", city: "later" } });
+      assert.deepEqual(await s.save({ bio: "mine" }), { status: "uncertain", unsaved: { bio: "mine" }, held: {} }, `case ${index}`);
+      assert.deepEqual(await s.save({ city: "later" }), { status: "uncertain", unsaved: { city: "later", bio: "mine" }, held: {} });
       assert.equal(b.sent().length, 1);
       assert.equal(s.current().revision, 3);
     }
@@ -248,7 +308,7 @@ describe("saving", () => {
 
 describe("reconciling an uncertain save", () => {
   async function uncertain(...rows: Answer[]) {
-    const b = backend({ rpc: [lost, saved(4)], rows });
+    const b = backend({ rpc: [lost, saved(4), saved(5)], rows });
     const s = session(b.port);
     await s.save({ bio: "mine" });
     return { b, s };
@@ -256,22 +316,37 @@ describe("reconciling an uncertain save", () => {
 
   test("it had been saved", async () => {
     const { s, b } = await uncertain(row(4, { bio: "mine" }));
-    const result = await s.reconcile();
-    assert.equal(result.status, "saved");
-    assert.equal(s.current().revision, 4);
+    assert.deepEqual(await s.reconcile(), {
+      status: "saved", draft: { draftId: DRAFT_ID, revision: 4, fields: { ...FIELDS, bio: "mine" } }, ...nothing,
+    });
     assert.equal(s.state(), "ready");
     assert.equal(b.sent().length, 1);
   });
 
   test("it had not: the choice to resend is the editor's", async () => {
     const { s, b } = await uncertain(row(3));
-    assert.deepEqual(await s.reconcile(), { status: "not-saved", draft: DRAFT, unsaved: { bio: "mine" } });
+    assert.deepEqual(await s.reconcile(), { status: "not-saved", draft: DRAFT, unsaved: { bio: "mine" }, held: {} });
     assert.equal(b.sent().length, 1, "reconcile itself sends nothing");
-    assert.equal((await s.save({ bio: "mine" })).status, "saved");
+    assert.equal((await s.save({})).status, "saved");
     assert.equal(b.sent()[1].args?.p_expected_revision, 3);
   });
 
-  test("something else is stored: stale", async () => {
+  test("a design change made while uncertain does not undo the earlier one", async () => {
+    const design = serializeDesignSettings(createDefaultDesignSettings());
+    const hidden = { ...design, intro: false };
+    const b = backend({ rpc: [lost, saved(5)], rows: [row(4, { design_settings: hidden })] });
+    const s = session(b.port);
+    await s.save({ design_settings: { intro: false } });
+    await s.save({ design_settings: { hidden: ["film"] } });
+    const settled = await s.reconcile();
+    assert.equal(settled.status, "saved");
+    const both = { ...hidden, hidden: ["film"] };
+    assert.deepEqual(settled.unsaved, { design_settings: both });
+    await s.save({});
+    assert.deepEqual(b.sent()[1].args?.p_changes, { design_settings: both });
+  });
+
+  test("something else is stored: stale, with the edits", async () => {
     const stored: Answer[] = [
       row(4, { bio: "theirs" }),
       row(4, { bio: "mine", city: "Elsewhere" }),
@@ -282,16 +357,25 @@ describe("reconciling an uncertain save", () => {
     ];
     for (const [index, answer] of stored.entries()) {
       const { s } = await uncertain(answer);
-      assert.deepEqual(await s.reconcile(), { status: "stale", unsaved: { bio: "mine" } }, `case ${index}`);
+      assert.deepEqual(await s.reconcile(), { status: "stale", unsaved: { bio: "mine" }, held: {} }, `case ${index}`);
       assert.equal(s.state(), "stale");
     }
+  });
+
+  test("another account's answer decides nothing", async () => {
+    const { s, b } = await uncertain(row(4, { bio: "theirs" }), row(4, { bio: "mine" }));
+    b.who.id = OTHER;
+    assert.equal((await s.reconcile()).status, "uncertain");
+    assert.equal(s.state(), "uncertain");
+    b.who.id = OWNER;
+    // The first row went to the other account and judged nothing: it would have said stale.
+    assert.equal((await s.reconcile()).status, "saved");
   });
 
   test("still no answer: still uncertain", async () => {
     const { s } = await uncertain(lost, failed(), row(4, { bio: "mine" }));
     for (let i = 0; i < 2; i += 1) {
-      assert.deepEqual(await s.reconcile(), { status: "uncertain", unsaved: { bio: "mine" } });
-      assert.equal(s.state(), "uncertain");
+      assert.deepEqual(await s.reconcile(), { status: "uncertain", unsaved: { bio: "mine" }, held: {} });
     }
     assert.equal((await s.reconcile()).status, "saved");
   });
@@ -305,38 +389,54 @@ describe("reconciling an uncertain save", () => {
   });
 
   test("nothing to reconcile", async () => {
-    assert.deepEqual(await session(backend().port).reconcile(), { status: "nothing-to-reconcile" });
+    assert.deepEqual(await session(backend().port).reconcile(), { status: "nothing-to-reconcile", ...nothing });
   });
 });
 
 describe("the Supabase adapter", () => {
-  test("asks for the owner's row of the draft table", async () => {
+  type Failure = { name?: string; status?: number } | null;
+  function fake(options: { sessionError?: Failure; userError?: Failure; token?: string | null } = {}) {
     const seen: unknown[] = [];
-    const adapter = supabaseDraftBackend({
-      auth: { getUser: async () => ({ data: { user: { id: OWNER } }, error: null }) },
-      rpc: async (name, args) => (seen.push([name, args]), ok("adult_approved")),
-      from: (table) => ({
-        select: (columns) => ({
-          eq: (column, value) => ({ maybeSingle: async () => (seen.push([table, columns, column, value]), ok(null)) }),
-        }),
-      }),
+    let token = options.token === undefined ? "token-of-a" : options.token;
+    const request = (what: unknown) => ({
+      setHeader: async (name: string, value: string) => (seen.push([what, name, value]), ok(null)),
     });
-    assert.equal(await adapter.userId(), OWNER);
-    await adapter.rpc("participation_status");
-    await adapter.draftRow(OWNER, "draft_id");
+    const client: SupabaseLike = {
+      auth: {
+        getSession: async () => ({ data: { session: token ? { access_token: token } : null }, error: options.sessionError ?? null }),
+        getUser: async (given) => (seen.push(["getUser", given]), {
+          data: { user: { id: OWNER } }, error: options.userError ?? null,
+        }),
+      },
+      rpc: (name, args) => request([name, args]),
+      from: (table) => ({
+        select: (columns) => ({ eq: (column, value) => ({ maybeSingle: () => request([table, columns, column, value]) }) }),
+      }),
+    };
+    return { client, seen, signInAs: (next: string) => (token = next) };
+  }
+
+  test("every request carries the token that was checked, even after another sign-in", async () => {
+    const { client, seen, signInAs } = fake();
+    const who = await supabaseDraftBackend(client).signIn();
+    assert.equal(who?.userId, OWNER);
+    signInAs("token-of-b");
+    await who?.rpc("create_profile_draft", { p_fields: 1 });
+    await who?.draftRow("draft_id");
     assert.deepEqual(seen, [
-      ["participation_status", undefined],
-      ["athlete_profile_drafts", "draft_id", "owner_user_id", OWNER],
+      ["getUser", "token-of-a"],
+      [["create_profile_draft", { p_fields: 1 }], "Authorization", "Bearer token-of-a"],
+      [["athlete_profile_drafts", "draft_id", "owner_user_id", OWNER], "Authorization", "Bearer token-of-a"],
     ]);
   });
 
-  test("an auth error is signed out", async () => {
-    const adapter = supabaseDraftBackend({
-      auth: { getUser: async () => ({ data: { user: { id: OWNER } }, error: new Error("expired") }) },
-      rpc: async () => ok(null),
-      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ok(null) }) }) }),
-    });
-    assert.equal(await adapter.userId(), null);
+  test("signed out and unreachable are told apart", async () => {
+    for (const options of [{ token: null }, { userError: { status: 401 } }, { userError: { status: 403 } }, { userError: { name: "AuthSessionMissingError", status: 400 } }]) {
+      assert.equal(await supabaseDraftBackend(fake(options).client).signIn(), null);
+    }
+    for (const options of [{ userError: { status: 0 } }, { userError: { status: 503 } }, { sessionError: { status: 500 } }]) {
+      await assert.rejects(supabaseDraftBackend(fake(options).client).signIn());
+    }
   });
 });
 
