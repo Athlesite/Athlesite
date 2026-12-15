@@ -26,6 +26,7 @@ import {
 } from "@/lib/draft-editor";
 
 const LOADING: DraftView = { status: "loading" };
+const NOTHING_PRIVATE = new Set<DraftView["status"]>(["loading", "signed-out", "account-changed", "unavailable"]);
 
 export function useDraftEditor(deps?: DraftEditorDeps): { draft: DraftView; reload: () => void } {
   const [given] = useState(() => deps);
@@ -34,10 +35,12 @@ export function useDraftEditor(deps?: DraftEditorDeps): { draft: DraftView; relo
 
   useEffect(() => {
     // Made here, never during render: the server has no browser session.
-    // A view that hides is put on screen at once, not at React's next convenience: the
-    // previous account's draft must not stay rendered after a check has found another.
+    // A view that shows nothing private (hidden, loading, unavailable) replaces whatever was on
+    // screen at once, not at React's next convenience, and never as a transition React may hold
+    // back: the previous account's draft or form must not stay rendered. (flushSync also takes
+    // the update out of any surrounding transition.)
     const publish = (view: DraftView) => {
-      if (view.status === "signed-out" || view.status === "account-changed") flushSync(() => setDraft(view));
+      if (NOTHING_PRIVATE.has(view.status)) flushSync(() => setDraft(view));
       else setDraft(view);
     };
     const editor = createDraftEditor(given ?? { backend: supabaseDraftBackend(), auth: supabaseDraftAuth() }, publish);

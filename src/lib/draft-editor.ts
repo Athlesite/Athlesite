@@ -529,6 +529,9 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   });
 
   async function read(owner: string, turn: number, current: () => boolean) {
+    /** Anything read while something was withdrawn is read again rather than shown. */
+    const withdrawalsAtStart = identity.withdrawals();
+    const interrupted = () => identity.withdrawals() !== withdrawalsAtStart;
     // A create from before a remount or a switch: its input is taken on, and if it is
     // still out it is waited for, not repeated.
     const before = seen(creations, owner);
@@ -582,6 +585,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (result.status === "signed-out") return;
     if (result.status === "found") {
       if (!(await confirmed())) return;
+      if (interrupted()) return show(failed(owner));
       sent.delete(owner);
       // Only the record this read began with. A create made since is somebody else's to take.
       if (unchanged(creations, owner, before)) draftFound(creations, owner, claimed);
@@ -608,6 +612,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       if (!current()) return;
       if (found === "signed-out") return;
       if (!(await confirmed())) return;
+      // A lookup cut off by a withdrawal says nothing (null), which would offer Create to anyone.
+      if (interrupted()) return show(failed(owner));
       participation = found;
       // Nothing is there. An attempt that may still land stays on record.
       sent.delete(owner);

@@ -1,7 +1,7 @@
 /** The hook in a real React tree: mounting, remounting, events and cleanup. */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { act, createElement, StrictMode, useLayoutEffect, useState } from "react";
+import { act, createElement, startTransition, StrictMode, useLayoutEffect, useState } from "react";
 import { useDraftEditor } from "@/lib/use-draft-editor";
 import type { DraftEditorDeps } from "@/lib/draft-editor";
 import { render, click } from "@/test-support/render";
@@ -210,6 +210,33 @@ describe("useDraftEditor", () => {
     } finally {
       console.error = original;
     }
+    await later();
+    await harness.unmount();
+  });
+
+  test("a reported switch inside a transition removes the previous account's form at once", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    function Form({ deps }: { deps: DraftEditorDeps }) {
+      const { draft } = useDraftEditor(deps);
+      if (draft.status === "no-draft") {
+        return createElement("div", null,
+          createElement("p", null, "form:" + (draft.entered.bio ?? "")),
+          createElement("button", { id: "type", onClick: () => draft.edit({ bio: "private A" }) }, "type"));
+      }
+      return createElement("p", null, draft.status);
+    }
+    const deps = { backend: world.backend, auth: world.auth, autosave: { timers: clock().timers } };
+    const harness = await render(createElement(Form, { deps }));
+    await later();
+    await harness.interact(() => click(harness.all("#type")[0]));
+    assert.match(harness.text() ?? "", /private A/);
+    world.who = ATHLETE_B;
+    startTransition(() => {
+      for (const listener of world.listeners) listener(ATHLETE_B);
+    });
+    // No act, no wait: what is on the page right after the report.
+    assert.ok(!(harness.text() ?? "").includes("private A"), "still on the page: " + harness.text());
     await later();
     await harness.unmount();
   });

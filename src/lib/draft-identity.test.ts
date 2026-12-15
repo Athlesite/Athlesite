@@ -196,6 +196,35 @@ describe("the identity observer", () => {
     assert.equal(id.who(), ATHLETE_A);
   });
 
+  test("review 5: a withdrawal made in reply to an answer, by onChange, still withdraws that answer's token", async () => {
+    const signals: AbortSignal[] = [];
+    const answers: (string | null)[] = [null, ATHLETE_A];
+    const inner: DraftBackend = {
+      async signIn() {
+        const who = answers.shift() ?? null;
+        return who === null
+          ? null
+          : { userId: who, rpc: async (_n, _a, signal) => (signals.push(signal!), { data: null, error: null }), draftRow: async () => ({ data: null, error: null }) };
+      },
+    };
+    let replying = false;
+    const id = createIdentityObserver(inner, (next, before) => {
+      // In reply to the restore, the auth library reports B, then A again.
+      if (next === ATHLETE_A && before === null && !replying) {
+        replying = true;
+        id.reported(ATHLETE_B);
+        id.reported(ATHLETE_A);
+      }
+    });
+    id.reported(ATHLETE_A);
+    await id.backend.signIn();
+    assert.equal(id.who(), null, "a check found nobody");
+    const restoring = await id.backend.signIn();
+    assert.equal(id.who(), ATHLETE_A);
+    await restoring!.rpc("anything");
+    assert.equal(signals.at(-1)!.aborted, true, "the switch reported in reply withdrew this token");
+  });
+
   test("a report is an observation too, newer than any check already out", async () => {
     const first = gate();
     const id = createIdentityObserver(backendAs([ATHLETE_A, ATHLETE_B], [first.wait]), () => {});
@@ -658,6 +687,45 @@ describe("uncertain identity and recovery", () => {
     const right = t.views.slice(from);
     assert.ok(right.every((view) => view.status !== "no-draft"), JSON.stringify(right.map((v) => v.status)));
     assert.notEqual(t.editor.view().status, "no-draft");
+    t.editor.stop();
+  });
+
+  test("review 5: a participation lookup cut off by a withdrawal never offers Create", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    world.participation = "revoked";
+    const real = world.backend.signIn;
+    const lookup = gate();
+    let holdLookup = false;
+    world.backend.signIn = async () => {
+      const who = await real();
+      return who && {
+        ...who,
+        async rpc(name, args, signal) {
+          if (name === "participation_status" && holdLookup) {
+            holdLookup = false;
+            await lookup.wait;
+            if (signal?.aborted) throw new Error("withdrawn");
+          }
+          return who.rpc(name, args, signal);
+        },
+      };
+    };
+    const t = await open(world);
+    assert.equal(t.editor.view().status === "no-draft" && (t.editor.view() as { canCreate: boolean }).canCreate, false);
+    holdLookup = true;
+    t.editor.reload();
+    await settled();
+    world.who = ATHLETE_B;
+    await t.editor.verify();
+    world.who = ATHLETE_A;
+    await t.editor.verify();
+    lookup.open();
+    await settled();
+    await settled();
+    for (const view of [...t.views, t.editor.view()]) {
+      if (view.status === "no-draft") assert.equal(view.canCreate, false, "never offered to a revoked athlete");
+    }
     t.editor.stop();
   });
 });

@@ -56,6 +56,8 @@ export type IdentityObserver = {
   reported(userId: string | null): void;
   /** The account the latest observation found; undefined before any. */
   who(): string | null | undefined;
+  /** Counts withdrawals. Something read while it changed may be another account's, or cut off. */
+  withdrawals(): number;
   /** One fresh check. Never throws. */
   verify(): Promise<void>;
 };
@@ -122,12 +124,15 @@ export function createIdentityObserver(
   async function check(number: number) {
     // A check that throws is no observation.
     const found = await inner.signIn();
+    // Taken before the answer is applied: whatever `onChange` does in reply (a report, say)
+    // counts as after it.
+    const answeredIn = withdrawals;
     checked(number, found ? found.userId : null);
     if (!found) return found;
     // This token may be used while its account is the one in force and reported, and nothing
-    // has been withdrawn since the check answered.
-    const answeredIn = withdrawals;
+    // has been withdrawn since the check answered (its own answer withdrawing nothing).
     const usable = () => withdrawals === answeredIn && found.userId === current && current === reportedWho;
+    // Its own answer may have withdrawn (an away answer): then it is not usable either way.
     const own = new AbortController();
     let pending = 0;
     const send = async (make: (signal: AbortSignal) => Promise<BackendResponse>, signal?: AbortSignal) => {
@@ -189,6 +194,7 @@ export function createIdentityObserver(
       put(userId);
     },
     who: () => current,
+    withdrawals: () => withdrawals,
     verify,
   };
 }
