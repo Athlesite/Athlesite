@@ -20,6 +20,7 @@ export type ConstrainResult<T> = { value: T; changes: ConstrainChange[] };
 
 export const LIMITS = {
   depth: 6,
+  nodes: 20000,
   keysPerObject: 80,
   defaultArray: 60,
   string: 6000,
@@ -66,11 +67,14 @@ export function isAllowedImagePath(value: string): boolean {
   return /\.(jpe?g|png|webp|avif|gif)$/i.test(value);
 }
 
-const IMAGE_KEY = /(^src$|.Url$|.Src$)/;
+const IMAGE_KEY = /(^src$|^poster$|.Url$|.Src$)/;
 const LINK_KEY = /^(url|href|link)$/i;
 
 export function cleanText(value: string): string {
-  return value.normalize("NFC").replace(REMOVED_RE, "");
+  // Cut first so work stays bounded, make the text well-formed (a lone surrogate would make the
+  // renderer's address encoding throw), then remove the hidden characters.
+  const bounded = value.length > LIMITS.string * 2 ? value.slice(0, LIMITS.string * 2) : value;
+  return bounded.toWellFormed().normalize("NFC").replace(REMOVED_RE, "");
 }
 
 export function constrainProfile<T>(input: T): ConstrainResult<T> {
@@ -79,7 +83,12 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
     if (changes.length < 200) changes.push({ path, reason });
   };
 
+  let budget = LIMITS.nodes;
   function walk(value: unknown, path: string, key: string, depth: number): unknown {
+    if (--budget < 0) {
+      if (budget === -1) note(path, "input was too large; the rest was removed");
+      return undefined;
+    }
     if (value === null || value === undefined) return value === undefined ? undefined : null;
     if (typeof value === "boolean") return value;
     if (typeof value === "number") {
@@ -102,6 +111,11 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
       }
       if (out !== "" && LINK_KEY.test(key) && !isAcceptableHighlightUrl(out)) {
         note(path, "link is not one a draft would accept; removed");
+        return "";
+      }
+      // A design choice is a name from a fixed list, never an inherited object property.
+      if (path.startsWith("$.design") && out in Object.prototype) {
+        note(path, "not a valid design choice; removed");
         return "";
       }
       if (out !== "" && IMAGE_KEY.test(key) && !isAllowedImagePath(out)) {

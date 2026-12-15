@@ -36,7 +36,21 @@ export const PREVIEW_DIFFERENCES = [
 ] as const;
 
 const ORIGIN_RE = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i;
-const INTRO_SCRIPT = /^\(function\(\)\{var m="(session|always|never)",k="athlesite-intro-[a-z0-9-]*",d=document\.documentElement;/;
+const reEsc = (t: string) => t.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/**
+ * The renderer's whole opening script, pinned character for character. Only two places vary: the
+ * mode (one of three words) and the key, which is a JSON string literal (a literal cannot end
+ * early, because every quote inside it is escaped). A change anywhere else means no hash.
+ */
+const INTRO_SCRIPT = new RegExp(
+  "^" +
+    reEsc('(function(){var m=') + '"(?:session|always|never)"' +
+    reEsc(',k=') + '"athlesite-intro-(?:[^"\\\\\\n\\r]|\\\\.)*"' +
+    reEsc(",d=document.documentElement;\nif(matchMedia('(prefers-reduced-motion: reduce)').matches||location.hash||/[?&]static=1/.test(location.search))return;\ntry{if(m==='session'){if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}}catch(e){}\nd.classList.add('intro-running')})()") +
+    "$",
+);
+/** Everything before the policy goes in. Nothing may come ahead of it. */
+const PROLOGUE = '<!doctype html><html lang="en"><head><meta charset="utf-8">';
 const MOUNT = "/studio-lab/";
 
 export function isValidOrigin(origin: string): boolean {
@@ -111,7 +125,6 @@ export function toPreviewDocument(html: string, options: PreviewDocumentOptions)
     '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">' +
     "<script>" + LINK_GUARD + "</script>";
 
-  const charset = '<meta charset="utf-8">';
-  if (!doc.includes(charset)) throw new Error("page has no charset meta to anchor the policy to");
-  return doc.replace(charset, charset + head);
+  if (!doc.startsWith(PROLOGUE)) throw new Error("page does not start with the expected prologue");
+  return PROLOGUE + head + doc.slice(PROLOGUE.length);
 }

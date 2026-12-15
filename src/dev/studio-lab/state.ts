@@ -68,10 +68,10 @@ export type LabPage = { state: LabState; slugs: string[]; srcDoc: string; change
 export function buildLabPage(raw: Raw, origin: string, examples: Examples): LabPage {
   const slugs = Object.keys(examples);
   const state = parseState(raw, slugs);
-  let profile = normalizeStudioProfile(examples[state.athlete]);
-  if (state.look !== "own") profile = withLook(profile, state.look);
-  const { value, changes } = constrainProfile(profile);
+  // Bound and clean the raw data first; only then does the renderer's own normalising see it.
+  const { value, changes } = constrainProfile(examples[state.athlete]);
   let shown = normalizeStudioProfile(value);
+  if (state.look !== "own") shown = withLook(shown, state.look);
   if (state.view === "public") shown = publicStudioView(shown, "adult");
   const html = renderStudioPage(shown, { base: origin + "/studio-lab/", intro: state.opening ? "always" : "never" });
   return { state, slugs, srcDoc: toPreviewDocument(html, { origin, fonts: state.fonts }), changes };

@@ -105,11 +105,24 @@ describe("preview document: containment for all 15 athletes x 5 looks", () => {
   });
 
   it("an inline script that is not the renderer's own opening script gets no hash", () => {
-    const evil = '<!doctype html><html><head><meta charset="utf-8"><script>alert(1)</script></head><body><script>alert(2)</script></body></html>';
+    const evil = '<!doctype html><html lang="en"><head><meta charset="utf-8"><script>alert(1)</script></head><body><script>alert(2)</script></body></html>';
     const doc = toPreviewDocument(evil, { origin: ORIGIN });
     const policy = /content="([^"]*)"/.exec(doc)![1];
     assert.ok(!policy.includes(scriptHash("alert(1)")));
     assert.ok(!policy.includes(scriptHash("alert(2)")));
+  });
+
+  it("the opening script is pinned whole: any change to its body, or markup ahead of the policy, gets nothing", () => {
+    const base = renderStudioPage(normalizeStudioProfile(EXAMPLES[slugs[0]]), { base: BASE, intro: "always" });
+    const intro = /<script>(\(function\(\)\{var m=[\s\S]*?)<\/script>/.exec(base)![1];
+    const ok = toPreviewDocument(base, { origin: ORIGIN });
+    assert.ok(/content="([^"]*)"/.exec(ok)![1].includes(scriptHash(intro)), "the real opening script is allowed");
+    const changed = intro.replace("d.classList.add('intro-running')", "fetch('//evil.test');d.classList.add('intro-running')");
+    assert.notEqual(changed, intro);
+    const bad = toPreviewDocument(base.replace(intro, changed), { origin: ORIGIN });
+    assert.ok(!/content="([^"]*)"/.exec(bad)![1].includes(scriptHash(changed)), "an edited opening script gets no hash");
+    assert.throws(() => toPreviewDocument("<script>alert(1)</script>" + base, { origin: ORIGIN }));
+    assert.throws(() => toPreviewDocument(base.replace('<meta charset="utf-8">', '<img src=x><meta charset="utf-8">'), { origin: ORIGIN }));
   });
 
   it("the link guard text is fixed and hashed as written", () => {
@@ -217,7 +230,6 @@ describe("hostile profile through the whole pipeline", () => {
       const doc = page(withLook(hostile(), look), "always");
       assert.ok(!/<script>[^<]*(__pwned|alert)/.test(doc), "injected script text");
       assert.ok(!attributeNames(doc).some((a) => a.startsWith("on")), "an event handler attribute exists");
-      assert.ok(!/<svg/i.test(doc.replace(/<svg[^>]*>[\s\S]*?<\/svg>/gi, "")) || true);
       assert.ok(!doc.includes(RLO));
       assert.ok(!/javascript:/i.test(doc));
       assert.ok(!/src="data:/i.test(doc));
@@ -225,6 +237,39 @@ describe("hostile profile through the whole pipeline", () => {
       assert.ok(scripts.every((a) => a === "" || a === 'src="src/site/site.js"'), JSON.stringify(scripts));
     });
   }
+
+  it("a hostile palette, type and look name survive no further than the policy allows", () => {
+    const p = hostile();
+    p.design = { look: "constructor", palette: "toString", type: "__proto__", layout: { cover: "number" }, shade: "hasOwnProperty" };
+    assert.doesNotThrow(() => page(p));
+    const q = hostile();
+    q.design = { look: "highlight", palette: '"><script>alert(1)</script>', type: "</style><script>alert(1)</script>", layout: { cover: "number" } };
+    const doc = page(q, "always");
+    assert.ok(!/<script>[^<]*alert/.test(doc));
+    assert.ok(!doc.includes("</style><script>"));
+  });
+
+  it("film posters follow the same image rule as photos", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.highlightLinks = [
+      { label: "a", url: "https://example.com/a", poster: "https://evil.test/p.jpg" },
+      { label: "b", url: "https://example.com/b", poster: "data:image/png;base64,AAAA" },
+      { label: "c", url: "https://example.com/c", poster: "assets/img/examples/ok.jpg" },
+    ];
+    const { value, changes } = constrainProfile(p);
+    assert.deepEqual(value.data.highlightLinks.map((l: { poster: string }) => l.poster), ["", "", "assets/img/examples/ok.jpg"]);
+    assert.equal(changes.length, 2);
+  });
+
+  it("a lone surrogate or an oversized profile cannot make rendering throw or run long", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.firstName = "A" + String.fromCharCode(0xd800) + "B";
+    p.data.bio = "x".repeat(5_000_000);
+    p.data.stats = Array.from({ length: 50000 }, (_, i) => ({ label: "l" + i, value: "v", context: "" }));
+    const started = Date.now();
+    assert.doesNotThrow(() => page(p));
+    assert.ok(Date.now() - started < 3000, "bounded work");
+  });
 
   it("the public view of a hostile profile is also contained", () => {
     const doc = page(publicStudioView(normalizeStudioProfile(hostile()), "minor"));

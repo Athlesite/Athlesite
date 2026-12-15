@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -47,9 +47,19 @@ describe("development-only gate", () => {
     assert.equal(Object.keys(await loadExamples()).length, 15);
   });
 
+  it("the file routes answer only plain local hosts", async () => {
+    setEnv("development");
+    const ask = (host: string) => getStatic(new Request("http://x/", { headers: { host } }), { params: Promise.resolve({ file: "site.js" }) });
+    assert.equal((await ask("localhost:3000")).status, 200);
+    assert.equal((await ask("127.0.0.1:3000")).status, 200);
+    for (const bad of ["192.168.1.20:3000", "evil.example", "localhost.evil.example", "localhost@evil", ""]) assert.equal((await ask(bad)).status, 404, bad);
+    const asset = await getAsset(new Request("http://x/", { headers: { host: "10.0.0.5:3000" } }), { params: Promise.resolve({ path: ["img", "a.jpg"] }) });
+    assert.equal(asset.status, 404);
+  });
+
   it("in development the static route serves the approved files", async () => {
     setEnv("development");
-    const res = await getStatic(new Request("http://localhost/x"), { params: Promise.resolve({ file: "site.js" }) });
+    const res = await getStatic(new Request("http://localhost/x", { headers: { host: "localhost:3000" } }), { params: Promise.resolve({ file: "site.js" }) });
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type") ?? "", /javascript/);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
@@ -85,6 +95,40 @@ describe("file serving", () => {
       ["img", "..", "..", "studio-lab-secret.jpg"], ["..", "studio-lab-secret.jpg"], ["img", "note.txt"], ["img", "x.svg"],
       ["img", "missing.jpg"], ["img", "examples"], ["img", "examples", "a.jpg%00.png"], ["img", "a\\b.jpg"], ["img", "", "a.jpg"], ["C:", "x.jpg"],
     ]) assert.equal(serveAsset(bad, root).status, 404, JSON.stringify(bad));
+  });
+});
+
+describe("links and junctions cannot lead out of the root", () => {
+  const link = (target: string, path: string, type: "file" | "junction"): boolean => {
+    try {
+      symlinkSync(target, path, type);
+      return true;
+    } catch {
+      return false; // creating links can need a privilege on Windows
+    }
+  };
+
+  it("a linked folder, a linked photo and a linked static file are all refused", () => {
+    const outside = mkdtempSync(join(tmpdir(), "studio-lab-outside-"));
+    writeFileSync(join(outside, "secret.jpg"), "secret");
+    writeFileSync(join(outside, "site.js"), "secret js");
+    const root = mkdtempSync(join(tmpdir(), "studio-lab-root-"));
+    mkdirSync(join(root, "img"), { recursive: true });
+    let tried = 0;
+    if (link(outside, join(root, "img", "dir"), "junction")) {
+      tried++;
+      assert.equal(serveAsset(["img", "dir", "secret.jpg"], root).status, 404, "linked folder");
+    }
+    if (link(join(outside, "secret.jpg"), join(root, "img", "photo.jpg"), "file")) {
+      tried++;
+      assert.equal(serveAsset(["img", "photo.jpg"], root).status, 404, "linked photo");
+    }
+    const staticDir = mkdtempSync(join(tmpdir(), "studio-lab-static-"));
+    if (link(join(outside, "site.js"), join(staticDir, "site.js"), "file")) {
+      tried++;
+      assert.equal(serveStatic("site.js", staticDir).status, 404, "linked static file");
+    }
+    assert.ok(tried > 0 || process.platform === "win32", "at least one kind of link could be made");
   });
 });
 

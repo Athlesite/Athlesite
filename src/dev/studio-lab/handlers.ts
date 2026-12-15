@@ -5,7 +5,7 @@
  * before using anything here.
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
 import { isAllowedImagePath } from "@/lib/studio-render/constrain";
@@ -33,19 +33,39 @@ const HEADERS = {
   "X-Content-Type-Options": "nosniff",
   // The preview frame has an opaque origin, so its own files count as cross-origin to it.
   "Cross-Origin-Resource-Policy": "cross-origin",
-  "Access-Control-Allow-Origin": "*",
 };
 
 function notFoundResponse(): Response {
   return new Response("Not found", { status: 404, headers: HEADERS });
 }
 
+/**
+ * The real path of a regular file that really lives inside `root`, or null. Links and Windows
+ * junctions are followed first and the result is checked, so a link cannot lead out of the root.
+ */
+function realFileInside(root: string, path: string): string | null {
+  try {
+    const realRoot = realpathSync(/*turbopackIgnore: true*/ root);
+    const real = realpathSync(/*turbopackIgnore: true*/ path);
+    if (!real.startsWith(realRoot + sep)) return null;
+    return statSync(real).isFile() ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The preview answers plain local addresses only. The Host header is not proof of who is asking, so the dev server should also be bound to localhost. */
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+export function isLocalHost(host: string | null): boolean {
+  return host !== null && LOCAL_HOST.test(host);
+}
+
 /** One of the eight approved files, by exact name. Anything else is a 404. */
 export function serveStatic(file: string, dir: string = STATIC_DIR): Response {
   if (!Object.prototype.hasOwnProperty.call(STATIC_FILES, file)) return notFoundResponse();
-  const path = resolve(/*turbopackIgnore: true*/ dir, file);
-  if (!existsSync(path)) return notFoundResponse();
-  return new Response(readFileSync(path), { status: 200, headers: { ...HEADERS, "Content-Type": STATIC_FILES[file] } });
+  const real = realFileInside(dir, resolve(/*turbopackIgnore: true*/ dir, file));
+  if (!real) return notFoundResponse();
+  return new Response(readFileSync(/*turbopackIgnore: true*/ real), { status: 200, headers: { ...HEADERS, "Content-Type": STATIC_FILES[file] } });
 }
 
 export function assetRoot(): string {
@@ -58,11 +78,9 @@ export function serveAsset(segments: string[], root: string = assetRoot()): Resp
   const relative = "assets/" + segments.join("/");
   if (!isAllowedImagePath(relative)) return notFoundResponse();
   const base = resolve(/*turbopackIgnore: true*/ root);
-  const path = resolve(/*turbopackIgnore: true*/ base, ...segments);
-  if (path !== base && !path.startsWith(base + sep)) return notFoundResponse();
-  if (!existsSync(path) || !statSync(path).isFile()) return notFoundResponse();
-  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  const type = IMAGE_TYPES[ext];
+  const real = realFileInside(base, resolve(/*turbopackIgnore: true*/ base, ...segments));
+  if (!real) return notFoundResponse();
+  const type = IMAGE_TYPES[real.slice(real.lastIndexOf(".") + 1).toLowerCase()];
   if (!type) return notFoundResponse();
-  return new Response(readFileSync(path), { status: 200, headers: { ...HEADERS, "Content-Type": type } });
+  return new Response(readFileSync(/*turbopackIgnore: true*/ real), { status: 200, headers: { ...HEADERS, "Content-Type": type } });
 }
