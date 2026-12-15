@@ -195,6 +195,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   let userId: string | null | undefined;
   let loaded: Loaded | null = null;
   let empty: Empty = { status: "loading" };
+  /** The account `empty` and `participation` belong to. Nothing of one is shown for another. */
+  let emptyFor: string | null | undefined;
   let loads = 0;
   let loadTimer: ReturnType<typeof setTimeout> | undefined;
   let wake: (() => void) | undefined;
@@ -450,7 +452,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     const seenNow = identity.who();
     if (userId !== undefined && seenNow !== userId) return hidden(seenNow === null ? "signed-out" : "account-changed");
     if (!loaded) {
-      return userId ? emptyView(userId) : { status: "loading" };
+      return userId && emptyFor === userId ? emptyView(userId) : { status: "loading" };
     }
     const draft = loaded;
     const save = draft.autosave.snapshot();
@@ -491,6 +493,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     turnEnds = new AbortController();
     drop();
     show({ status: "loading" });
+    emptyFor = owner;
     participation = null;
     emit();
     if (!owner) return;

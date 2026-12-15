@@ -614,4 +614,50 @@ describe("uncertain identity and recovery", () => {
     assert.equal(view.status === "no-draft" && view.entered.bio, "typed by A");
     t.editor.stop();
   });
+
+  test("review 4: a load whose check answered A after B was seen sends no read", async () => {
+    const world = draftWorld();
+    const real = world.backend.signIn;
+    let sentReads = 0;
+    world.backend.signIn = async () => {
+      const who = await real();
+      return who && {
+        ...who,
+        async draftRow(columns, signal) {
+          await Promise.resolve();
+          if (signal?.aborted) throw new Error("withdrawn before it left");
+          sentReads += 1;
+          return who.draftRow(columns, signal);
+        },
+      };
+    };
+    const t = await open(world);
+    const readsAtStart = sentReads;
+    const c = checks(world);
+    const held = c.holdAfter();
+    t.editor.reload();
+    await tick();
+    world.who = ATHLETE_B;
+    await t.editor.verify();
+    held.open();
+    await settled();
+    assert.equal(sentReads, readsAtStart, "the stale A answer could not be used to read");
+    assert.equal(t.editor.view().status, "account-changed");
+    t.editor.stop();
+  });
+
+  test("review 4: a reported switch never shows the previous account's form state", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    world.participation = "revoked";
+    const t = await open(world);
+    const form = t.editor.view();
+    assert.equal(form.status === "no-draft" && form.participation, "revoked");
+    const from = t.views.length;
+    world.signInAs(ATHLETE_B);
+    const right = t.views.slice(from);
+    assert.ok(right.every((view) => view.status !== "no-draft"), JSON.stringify(right.map((v) => v.status)));
+    assert.notEqual(t.editor.view().status, "no-draft");
+    t.editor.stop();
+  });
 });

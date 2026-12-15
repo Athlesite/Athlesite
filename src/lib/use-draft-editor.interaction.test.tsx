@@ -1,7 +1,7 @@
 /** The hook in a real React tree: mounting, remounting, events and cleanup. */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { act, createElement, StrictMode } from "react";
+import { act, createElement, StrictMode, useLayoutEffect, useState } from "react";
 import { useDraftEditor } from "@/lib/use-draft-editor";
 import type { DraftEditorDeps } from "@/lib/draft-editor";
 import { render, click } from "@/test-support/render";
@@ -178,5 +178,39 @@ describe("useDraftEditor", () => {
     assert.ok(seen !== null && !(seen as string).includes("bio of A"), "A's text was still on the page: " + seen);
     await later();
     await t.harness.unmount();
+  });
+
+  test("a report made during a React layout effect is committed before the browser can paint", async () => {
+    // React cannot flush inside its own commit; an update from a layout effect is committed
+    // synchronously at the end of that commit, before the browser paints. This checks it is.
+    const world = draftWorld();
+    const control = { flip: () => {} };
+    function Switcher() {
+      const [on, setOn] = useState(false);
+      useLayoutEffect(() => {
+        control.flip = () => setOn(true);
+      });
+      useLayoutEffect(() => {
+        if (on) for (const listener of world.listeners) listener(ATHLETE_B);
+      }, [on]);
+      return null;
+    }
+    const deps = { backend: world.backend, auth: world.auth, autosave: { timers: clock().timers } };
+    const harness = await render(createElement("div", null, createElement(Probe, { deps }), createElement(Switcher)));
+    await later();
+    assert.match(harness.text() ?? "", /bio of A/);
+    world.who = ATHLETE_B;
+    const errors: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      // One synchronous React task: render, commit, layout effects, and their updates.
+      await harness.interact(() => control.flip());
+      assert.ok(!(harness.text() ?? "").includes("bio of A"), "committed in the same task");
+    } finally {
+      console.error = original;
+    }
+    await later();
+    await harness.unmount();
   });
 });

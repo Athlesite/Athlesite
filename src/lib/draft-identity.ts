@@ -30,11 +30,12 @@
  *   nor confirms.
  * - A request whose access token the Data API refuses is an answer of "nobody" for the
  *   check that token came from.
- * - Every request made with a checked token carries a withdrawal signal that fires when
- *   anyone but the reported account is observed, or the reported account changes. A request
- *   still waiting to leave (the library waits for its token first) then never leaves, from
- *   any operation, current, superseded or disposed. One already sent is not waited for, and
- *   its outcome is unknown, as with any lost answer.
+ * - Every request made with a checked token carries a withdrawal signal of that check. It is
+ *   withdrawn from the start if the check's answer is not the account in force and reported
+ *   (a stale answer included), and at the moment anyone but the reported account is observed
+ *   or the reported account changes. A request still waiting to leave (the library waits for
+ *   its token first) then never leaves, from any operation, current, superseded or disposed.
+ *   One already sent is not waited for; its outcome is unknown, as with any lost answer.
  * - The observation is applied before the caller sees the answer, so nothing acting on
  *   the answer can run ahead of it.
  * So a stale check can never reopen a hidden draft, while any check, superseded or not,
@@ -76,18 +77,22 @@ export function createIdentityObserver(
   /** The number of the fresh check out to settle an answer that may be old news. */
   let settlingNumber: number | null = null;
 
-  /** Fires when what is in force stops being an account requests may be sent for. */
-  let withdraw = new AbortController();
+  /** Counts withdrawals. A check's token may be used only within the count it answered in. */
+  let withdrawals = 0;
+  /** Checks with a request in flight, to be withdrawn at once. Only those: nothing accumulates. */
+  const inFlight = new Set<AbortController>();
+  function withdrawAll() {
+    withdrawals += 1;
+    for (const controller of inFlight) controller.abort();
+    inFlight.clear();
+  }
 
   /** `restoring`: back to the reported account, which withdraws nothing. */
   function put(next: string | null, restoring = false) {
     const before = current;
     current = next;
     if (next === reportedWho) trustedAt = issued;
-    if (before !== next && before !== undefined && !restoring) {
-      withdraw.abort();
-      withdraw = new AbortController();
-    }
+    if (before !== next && before !== undefined && !restoring) withdrawAll();
     if (before !== next) onChange(next, before);
   }
 
@@ -119,17 +124,29 @@ export function createIdentityObserver(
     const found = await inner.signIn();
     checked(number, found ? found.userId : null);
     if (!found) return found;
-    const watch = async (response: Promise<BackendResponse>) => {
-      const answer = await response;
-      if (isRejectedToken(answer.error?.code ?? undefined)) checked(number, null, true);
-      return answer;
+    // This token may be used while its account is the one in force and reported, and nothing
+    // has been withdrawn since the check answered.
+    const answeredIn = withdrawals;
+    const usable = () => withdrawals === answeredIn && found.userId === current && current === reportedWho;
+    const own = new AbortController();
+    let pending = 0;
+    const send = async (make: (signal: AbortSignal) => Promise<BackendResponse>, signal?: AbortSignal) => {
+      if (!usable()) own.abort();
+      if (!own.signal.aborted) inFlight.add(own);
+      pending += 1;
+      try {
+        const answer = await make(signal ? anyOf(signal, own.signal) : own.signal);
+        if (isRejectedToken(answer.error?.code ?? undefined)) checked(number, null, true);
+        return answer;
+      } finally {
+        pending -= 1;
+        if (pending === 0) inFlight.delete(own);
+      }
     };
-    // Taken when the request is made: an account seen after that withdraws it.
-    const withdrawn = (signal?: AbortSignal) => (signal ? anyOf(signal, withdraw.signal) : withdraw.signal);
     return {
       ...found,
-      rpc: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => watch(found.rpc(name, args, withdrawn(signal))),
-      draftRow: (columns: string, signal?: AbortSignal) => watch(found.draftRow(columns, withdrawn(signal))),
+      rpc: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => send((s) => found.rpc(name, args, s), signal),
+      draftRow: (columns: string, signal?: AbortSignal) => send((s) => found.draftRow(columns, s), signal),
     };
   }
 
