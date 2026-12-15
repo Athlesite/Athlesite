@@ -379,6 +379,17 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     emit();
   }
 
+  /**
+   * What the form says. An earlier attempt whose outcome is still unknown outranks a later one
+   * that was merely withdrawn: "nothing was sent" must never hide "it may yet land".
+   */
+  function problemFor(owner: string, outcome: CreationOutcome | null): CreateProblem | null {
+    const unconfirmed = creations.get(owner)?.unconfirmed === true;
+    const problem = outcome && problemOf(outcome);
+    if (unconfirmed && (problem === null || problem.kind === "not-sent")) return { kind: "not-confirmed" };
+    return problem;
+  }
+
   function problemOf(outcome: CreationOutcome): CreateProblem | null {
     switch (outcome.status) {
       case "invalid":
@@ -436,7 +447,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     }
     if (ownsRecord(owner)) taken(creations, owner);
     if (outcome.status === "not-eligible") participation = outcome.participation;
-    show({ status: "no-draft", problem: problemOf(outcome) });
+    show({ status: "no-draft", problem: problemFor(owner, outcome) });
     emit();
   }
 
@@ -623,11 +634,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       participation = found;
       // Nothing is there. An attempt that may still land stays on record.
       sent.delete(owner);
-      const problem = answer && problemOf(answer);
-      show({
-        status: "no-draft",
-        problem: problem ?? (creations.get(owner)?.unconfirmed ? { kind: "not-confirmed" } : null),
-      });
+      show({ status: "no-draft", problem: problemFor(owner, answer) });
       if (claimed && typed.has(owner) && unchanged(creations, owner, before)) taken(creations, owner);
     }
   }

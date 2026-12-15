@@ -107,6 +107,56 @@ describe("creating a draft", () => {
   });
 });
 
+describe("withdrawn creates (independent review)", () => {
+  test("a withdrawn retry never hides an earlier attempt whose outcome is unknown", async () => {
+    const t = await open();
+    t.fill();
+    t.world.createFault = "delay";
+    await t.form().create();
+    await settled();
+    assert.equal(t.form().problem?.kind, "not-confirmed");
+    // A retries and leaves before the request goes out.
+    const retry = t.form().create();
+    t.editor.stop();
+    await retry;
+    await settled();
+    assert.equal(t.world.creates.length, 0);
+    const again = await open(t.world);
+    assert.equal(again.form().problem?.kind, "not-confirmed", "the first may still land: not 'not sent'");
+    assert.equal(again.form().entered.bio, "typed before creating");
+    again.editor.stop();
+  });
+
+  test("a create withdrawn by a switch shows nothing of A to B, and not-sent to A later", async () => {
+    const world = newcomer();
+    world.rows.delete(ATHLETE_B);
+    const t = await open(world);
+    t.fill();
+    const creating = t.form().create();
+    world.signInAs(ATHLETE_B);
+    await creating;
+    await settled();
+    assert.equal(world.creates.length, 0);
+    const forB = t.editor.view();
+    assert.ok(!shows(forB, "typed before creating"));
+    assert.ok(!shows(forB, "not-sent"));
+    world.signInAs(ATHLETE_A);
+    await settled();
+    assert.equal(t.form().problem?.kind, "not-sent");
+    assert.equal(t.form().entered.bio, "typed before creating");
+    t.editor.stop();
+  });
+
+  test("a create aborted after it left is unknown, never not-sent", async () => {
+    const t = await open();
+    t.fill();
+    t.world.createFault = "lose-answer";
+    await t.form().create();
+    await settled();
+    assert.notEqual(t.editor.view().status === "no-draft" && t.form().problem?.kind, "not-sent");
+  });
+});
+
 describe("failures", () => {
   test("refusals keep the input and can be tried again", async () => {
     for (const [code, kind] of [["23505", "username-taken"], ["PGRST202", "not-available"], ["42501", "not-eligible"]]) {
