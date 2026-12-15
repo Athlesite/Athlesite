@@ -639,6 +639,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     } finally {
       reporting = false;
     }
+    // A report made in reply (from inside `onChange`) has already been handled, and is newer.
+    if (userId !== next) return;
     if (loaded) {
       // Sign-in events repeat. Passing each on would put off the pending save, so only a
       // change is passed on, or a return the controller is waiting for, and that only once
@@ -662,7 +664,18 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     hasUnsavedWork,
     flush: async () => (loaded ? flush(loaded) : !hasUnsavedWork()),
     async verify() {
-      if (!stopped) await identity.verify();
+      if (stopped) return;
+      await identity.verify();
+      // Confirmed again with nothing changing: a draft stopped by an earlier finding resumes,
+      // as a recheck would.
+      const draft = loaded;
+      if (draft && mine(draft) && consistent() && !open(draft)) {
+        const { blocked } = draft.autosave.snapshot();
+        if (blocked === "signed-out" || blocked === "account-changed") {
+          draft.autosave.authChanged(draft.owner);
+          emit();
+        }
+      }
     },
     stop() {
       stopped = true;

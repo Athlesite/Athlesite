@@ -728,4 +728,30 @@ describe("uncertain identity and recovery", () => {
     }
     t.editor.stop();
   });
+
+  test("review 6: a report made in reply to the editor's own update is not overwritten by the older one", async () => {
+    const world = draftWorld();
+    let bounce = false;
+    const editor = createDraftEditor(
+      { backend: world.backend, auth: world.auth, autosave: still, creations: world.creations },
+      (view) => {
+        if (bounce && view.status === "account-changed") {
+          bounce = false;
+          world.signInAs(ATHLETE_A);
+        }
+      }
+    );
+    await settled();
+    (editor.view() as ReadyDraft).edit({ bio: "unsaved A" });
+    bounce = true;
+    world.signInAs(ATHLETE_B);
+    await settled();
+    await editor.verify();
+    const view = editor.view();
+    assert.equal(view.status, "ready", "A, reported last and confirmed, sees the draft");
+    assert.equal(view.status === "ready" && view.values.bio, "unsaved A");
+    await (view as ReadyDraft).flush();
+    assert.equal(world.rows.get(ATHLETE_A)?.bio, "unsaved A");
+    editor.stop();
+  });
 });
