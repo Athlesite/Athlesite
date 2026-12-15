@@ -26,7 +26,7 @@
 import { createAutosave, type AutosaveOptions, type AutosaveSnapshot } from "@/lib/draft-autosave";
 import {
   fetchDraft,
-  getDraftParticipation,
+  lookUpDraftParticipation,
   openDraftSession,
   said,
   type DraftBackend,
@@ -37,6 +37,7 @@ import {
   holds,
   startCreation,
   tabCreations,
+  taken,
   type CreationOutcome,
   type Creations,
 } from "@/lib/draft-create";
@@ -198,6 +199,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   const typed = new Map<string, Partial<DraftFields>>();
   /** Accounts whose create has not been answered by a draft being read. */
   const sent = new Set<string>();
+  /** Accounts whose input `open` dropped here, so none is taken back from the record. */
+  const discarded = new Set<string>();
   let participation: DraftParticipationStatus | null = null;
   /** Changes with what is shown while no draft is loaded, so old actions go stale. */
   let step = 0;
@@ -273,6 +276,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
           open: () => {
             if (!formOpen(owner, turn, at)) return;
             forget(owner);
+            discarded.add(owner);
             startLoad();
           },
         };
@@ -321,6 +325,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     // What is shown changes before the first wait, so a second click is already stale.
     if (!formOpen(owner, turn, at)) return;
     sent.add(owner);
+    discarded.delete(owner);
     const running = startCreation(
       creations,
       deps.backend,
@@ -336,6 +341,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (outcome.status === "created" || outcome.status === "exists" || outcome.status === "unknown") {
       return startLoad();
     }
+    taken(creations, owner);
     if (outcome.status === "signed-out" || outcome.status === "account-changed") formBlock = outcome.status;
     if (outcome.status === "not-eligible") participation = outcome.participation;
     show({ status: "no-draft", problem: problemOf(outcome) });
@@ -428,13 +434,18 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     const earlier = creations.get(owner);
     let answer: CreationOutcome | null = null;
     if (earlier) {
-      sent.add(owner);
-      if (!typed.has(owner)) typed.set(owner, earlier.entered);
+      const mineToo = !discarded.has(owner);
+      if (mineToo) {
+        sent.add(owner);
+        if (!typed.has(owner)) typed.set(owner, earlier.entered);
+        answer = earlier.outcome;
+      }
       if (earlier.running) {
         show({ status: "creating" });
         emit();
-        answer = await earlier.running;
+        const settled = await earlier.running;
         if (!current()) return;
+        if (mineToo) answer = settled;
       }
     }
     // One sign-in for everything read here, so that every answer is about one account.
@@ -475,14 +486,16 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
         }),
       };
     } else if (result.status === "none") {
-      const found = await getDraftParticipation(pinned);
+      const found = await lookUpDraftParticipation(pinned);
       if (!current()) return;
+      if (found === "signed-out") return block("signed-out");
       participation = found;
       const problem = answer && problemOf(answer);
       show({
         status: "no-draft",
         problem: problem ?? (creations.get(owner)?.unconfirmed ? { kind: "not-confirmed" } : null),
       });
+      if (typed.has(owner)) taken(creations, owner);
     }
   }
 

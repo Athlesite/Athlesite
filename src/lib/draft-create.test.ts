@@ -472,3 +472,94 @@ describe("review findings", () => {
     await again;
   });
 });
+
+describe("second review findings", () => {
+  test("an answer that arrives before a remount looks still reaches it, with the input", async () => {
+    for (const code of ["23505", "exists"]) {
+      const first = await open();
+      first.fill();
+      const hold = gate();
+      first.world.holdWrites = hold.wait;
+      if (code !== "exists") first.world.createFault = code;
+      const creating = first.form().create();
+      await tick();
+      first.editor.stop();
+      const editor = createDraftEditor(
+        { backend: first.world.backend, auth: first.world.auth, autosave: still, creations: first.world.creations },
+        () => {}
+      );
+      // Answered before the new editor's load has started.
+      if (code === "exists") first.world.rows.set(ATHLETE_A, { ...first.world.rows.get(ATHLETE_B)!, draft_id: "other" });
+      hold.open();
+      await creating;
+      await settled();
+      const view = editor.view();
+      assert.equal(view.status, code === "exists" ? "draft-exists" : "no-draft");
+      assert.equal(entered(view)?.bio, "typed before creating");
+      if (view.status === "no-draft") assert.equal(view.problem?.kind, "username-taken");
+      editor.stop();
+    }
+  });
+
+  test("a number that is not finite is never taken as stored", async () => {
+    const world = newcomer();
+    const t = await open(world);
+    t.form().edit({ slug: "new-athlete", height_in: Number.NaN });
+    await t.form().create();
+    assert.equal(t.form().problem?.kind, "invalid");
+    const other = await open(world);
+    other.form().edit({ slug: "new-athlete" });
+    await other.form().create();
+    t.world.signInAs(null);
+    t.world.signInAs(ATHLETE_A);
+    await settled();
+    assert.equal(t.status(), "draft-exists");
+  });
+
+  test("a token rejected during the eligibility lookup does not leave the form open", async () => {
+    const t = await open();
+    t.fill();
+    const signIn = t.world.backend.signIn;
+    t.world.backend.signIn = async () => {
+      const who = await signIn();
+      return who && {
+        ...who,
+        rpc: async () => ({ data: null, error: { code: "PGRST303" }, status: 401 }),
+      };
+    };
+    t.editor.reload();
+    await settled();
+    assert.equal(t.status(), "signed-out");
+    assert.ok(!shows(t.editor.view(), "typed before creating"));
+  });
+
+  test("opening the existing draft does not take another editor's input back", async () => {
+    const world = newcomer();
+    const a = await open(world);
+    a.fill();
+    const read = gate();
+    world.holdReads = read.wait;
+    a.editor.reload();
+    await tick();
+    const b = await (async () => {
+      world.holdReads = null;
+      const made = await open(world);
+      made.form().edit({ slug: "new-athlete", bio: "from B" });
+      return made;
+    })();
+    const write = gate();
+    world.holdWrites = write.wait;
+    const creating = b.form().create();
+    world.rows.set(ATHLETE_A, { ...world.rows.get(ATHLETE_B)!, draft_id: "other", bio: "from elsewhere" });
+    read.open();
+    await settled();
+    const view = a.editor.view();
+    assert.equal(view.status, "draft-exists");
+    if (view.status === "draft-exists") view.open();
+    await settled();
+    write.open();
+    await creating;
+    await settled();
+    assert.equal(a.bio(), "from elsewhere");
+  });
+});

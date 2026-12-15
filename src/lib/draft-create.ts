@@ -10,10 +10,13 @@
  *   - the request is sent only as the athlete it was typed by, and is withdrawn if it is
  *     no longer wanted at the moment it would leave;
  *   - an unknown outcome stays on record until a draft is actually found, whatever later
- *     attempts answer.
+ *     attempts answer;
+ *   - what was sent, and the answer, stay on record until a reader takes them, so an
+ *     editor mounted just too late to wait still gets them.
  */
 
 import {
+  allFinite,
   createDraft,
   said,
   sameFields,
@@ -35,6 +38,8 @@ export type Creation = {
   entered: Partial<DraftFields>;
   /** The attempt that is out now. */
   running: Promise<CreationOutcome> | null;
+  /** The latest answer, until a reader takes it. */
+  outcome: CreationOutcome | null;
   /** An attempt may have been stored: no draft has been found since. */
   unconfirmed: boolean;
 };
@@ -57,6 +62,8 @@ export function newDraftFields(entered: Partial<DraftFields>): DraftFields {
 /** Whether everything typed is in the stored draft, as the database would store it. */
 export function holds(stored: DraftFields, entered: Partial<DraftFields>, owner: string): boolean {
   const typed = newDraftFields(entered);
+  // Written as JSON it would read as "no value", which a stored draft could match.
+  if (!allFinite(typed)) return false;
   const checked = validateDraftFields(JSON.stringify(typed), { ownerUserId: owner });
   const expected = checked.ok ? checked.value : typed;
   return Object.keys((said(entered) ?? {}) as object).every((key) => {
@@ -65,12 +72,20 @@ export function holds(stored: DraftFields, entered: Partial<DraftFields>, owner:
   });
 }
 
+/** An editor has the input and the answer. An unconfirmed attempt stays on record. */
+export function taken(creations: Creations, owner: string) {
+  const entry = creations.get(owner);
+  if (!entry || entry.running) return;
+  entry.outcome = null;
+  if (!entry.unconfirmed) creations.delete(owner);
+}
+
 /** A draft was read: no earlier attempt can store anything any more. */
 export function draftFound(creations: Creations, owner: string) {
   const entry = creations.get(owner);
   if (!entry) return;
   entry.unconfirmed = false;
-  if (!entry.running) creations.delete(owner);
+  taken(creations, owner);
 }
 
 export function startCreation(
@@ -82,8 +97,9 @@ export function startCreation(
 ): Promise<CreationOutcome> {
   const known = creations.get(owner);
   if (known?.running) return known.running;
-  const entry: Creation = known ?? { entered, running: null, unconfirmed: false };
+  const entry: Creation = known ?? { entered, running: null, outcome: null, unconfirmed: false };
   entry.entered = entered;
+  entry.outcome = null;
 
   let instead: CreationOutcome | null = null;
   const asOwner: DraftBackend = {
@@ -113,9 +129,11 @@ export function startCreation(
     .then((result) => {
       const outcome = instead ?? result;
       entry.running = null;
+      entry.outcome = outcome;
       if (outcome.status === "unknown") entry.unconfirmed = true;
       if (outcome.status === "created" || outcome.status === "exists") entry.unconfirmed = false;
-      if (!entry.unconfirmed && creations.get(owner) === entry) creations.delete(owner);
+      // Nothing was sent, and whoever wanted it sent has gone.
+      if (outcome.status === "cancelled" && creations.get(owner) === entry) taken(creations, owner);
       return outcome;
     });
   entry.running = running;

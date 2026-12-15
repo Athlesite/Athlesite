@@ -72,10 +72,17 @@ const STATUSES: readonly string[] = [
 
 /** Null when it cannot be told. That is not the same as "absent". */
 export async function getDraftParticipation(backend: DraftBackend): Promise<DraftParticipationStatus | null> {
-  const who = await signedIn(backend);
-  if (typeof who === "string") return null;
-  const answer = await participationOf(who);
+  const answer = await lookUpDraftParticipation(backend);
   return answer === "signed-out" ? null : answer;
+}
+
+/** As `getDraftParticipation`, but says when nobody is signed in. */
+export async function lookUpDraftParticipation(
+  backend: DraftBackend
+): Promise<DraftParticipationStatus | "signed-out" | null> {
+  const who = await signedIn(backend);
+  if (who === "signed-out") return "signed-out";
+  return who === "unavailable" ? null : participationOf(who);
 }
 
 /** The token was rejected before anything ran: a sign-out, not an outage. */
@@ -577,7 +584,7 @@ function fieldViolations(response: BackendResponse): DraftViolation[] {
 const isRevision = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
 /** `JSON.stringify` would turn NaN or Infinity into null, which clears a field. */
-function allFinite(value: unknown): boolean {
+export function allFinite(value: unknown): boolean {
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value !== "object" || value === null) return true;
   return Object.values(value).every(allFinite);
