@@ -138,6 +138,17 @@ answering true would let the app navigate away and lose work kept for its owner.
 the app's code, not to the screen. Whoever connects the editor must not turn it into a message that
 says whose work it is, and must not block navigation on it without a way out.
 
+Three more consequences, all part of the same tradeoff:
+- If A has unsaved edits and B is then verified, `flush()` answers for B only, so the app may leave
+  the editor; the editor is then stopped and A's kept edits are dropped (they cannot return when A
+  signs in again). Nothing can both protect A's edits and stay silent about them to B.
+- A transient "nobody" (for instance a token-refresh blip, or a refused token) also removes the
+  tab-close warning for as long as it lasts; closing the tab in that window loses unsaved edits
+  without a warning.
+- Until a check or report observes a switch made in another tab (the window described above), the
+  observation still names A: A's status, the warning and the draft are still shown to whoever is now
+  at the browser. The tab-shown and back-forward checks bound that window; they do not remove it.
+
 ## Tests
 
 `src/lib/draft-identity.test.ts`: observer ordering; silent switches through a superseded
