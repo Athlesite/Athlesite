@@ -172,7 +172,7 @@ describe("preview state", () => {
 });
 
 describe("photo types", () => {
-  it("a link to an in-root file with a disallowed or inherited extension is not served", () => {
+  it("a link to an in-root file with a disallowed or inherited extension is not served", (t) => {
     const root = mkdtempSync(join(tmpdir(), "studio-lab-ext-"));
     mkdirSync(join(root, "img"), { recursive: true });
     writeFileSync(join(root, "img", "target.constructor"), "x");
@@ -180,7 +180,9 @@ describe("photo types", () => {
     const link = (to: string, name: string) => {
       try { symlinkSync(join(root, "img", to), join(root, "img", name), "file"); return true; } catch { return false; }
     };
-    if (link("target.constructor", "alias1.jpg")) assert.equal(serveAsset(["img", "alias1.jpg"], root).status, 404);
-    if (link("target.txt", "alias2.jpg")) assert.equal(serveAsset(["img", "alias2.jpg"], root).status, 404);
+    let made = 0;
+    if (link("target.constructor", "alias1.jpg")) { made++; assert.equal(serveAsset(["img", "alias1.jpg"], root).status, 404); }
+    if (link("target.txt", "alias2.jpg")) { made++; assert.equal(serveAsset(["img", "alias2.jpg"], root).status, 404); }
+    if (made === 0) t.skip("file links cannot be created on this machine (they need a privilege on Windows); this runs on Linux CI");
   });
 });

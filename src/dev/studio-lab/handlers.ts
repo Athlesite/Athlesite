@@ -6,7 +6,7 @@
  */
 
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import { isAllowedImagePath } from "@/lib/studio-render/constrain";
 
@@ -47,7 +47,8 @@ function realFileInside(root: string, path: string): string | null {
   try {
     const realRoot = realpathSync.native(/*turbopackIgnore: true*/ root);
     const real = realpathSync.native(/*turbopackIgnore: true*/ path);
-    if (!real.startsWith(realRoot + sep)) return null;
+    const rel = relative(realRoot, real);
+    if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return null;
     return statSync(real).isFile() ? real : null;
   } catch {
     return null;

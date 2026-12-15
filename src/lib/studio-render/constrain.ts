@@ -20,6 +20,7 @@ export type ConstrainResult<T> = { value: T; changes: ConstrainChange[] };
 
 export const LIMITS = {
   depth: 6,
+  link: 2048,
   nodes: 20000,
   keysPerObject: 80,
   defaultArray: 60,
@@ -58,8 +59,6 @@ function rangeSource(): string {
   return REMOVED.map(([a, b]) => (a === b ? hex(a) : hex(a) + "-" + hex(b))).join("");
 }
 const REMOVED_RE = new RegExp("[" + rangeSource() + "]", "gu");
-/** The design subtree only: "$.design" and "$.design.x", never a key that merely starts with it. */
-const IN_DESIGN = (path: string) => path === "$.design" || path.startsWith("$.design.");
 /** Design choices the renderer looks up by name. They are plain values, never objects or lists. */
 const DESIGN_CHOICES = new Set(["look", "palette", "type", "accent", "intro", "motion", "photo"]);
 const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -88,10 +87,16 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
   };
 
   let budget = LIMITS.nodes;
-  function walk(value: unknown, path: string, key: string, depth: number): unknown {
+  // `design` is the top-level key of the profile. Tracked by position, never by matching the path text.
+  function walk(value: unknown, path: string, key: string, depth: number, inDesign: boolean): unknown {
     if (--budget < 0) {
       if (budget === -1) changes.push({ path, reason: "input was too large; the rest was removed" }); // never dropped by the report cap
       return undefined;
+    }
+    // Links and images are plain text. Anything else in their place is refused before it reaches the renderer.
+    if ((LINK_KEY.test(key) || IMAGE_KEY.test(key)) && value !== null && value !== undefined && typeof value !== "string") {
+      note(path, "a link or image must be text; removed");
+      return "";
     }
     if (value === null || value === undefined) return value === undefined ? undefined : null;
     if (typeof value === "boolean") return value;
@@ -102,7 +107,11 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
     }
     if (typeof value === "string") {
       let out = cleanText(value);
-      if (LINK_KEY.test(key) && value.length <= LIMITS.string * 2 && out !== value.trim() && out !== value) {
+      if (LINK_KEY.test(key) && value.length > LIMITS.link) {
+        note(path, "link is too long; removed");
+        return "";
+      }
+      if (LINK_KEY.test(key) && out !== value.trim() && out !== value) {
         // A link with hidden characters inside is refused whole, never silently repaired: the
         // repaired address could be a different place than the one the athlete pasted.
         note(path, "link had hidden characters inside it; removed");
@@ -118,7 +127,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
         return "";
       }
       // A design choice is a name from a fixed list, never an inherited object property.
-      if (IN_DESIGN(path) && out in Object.prototype) {
+      if (inDesign && out in Object.prototype) {
         note(path, "not a valid design choice; removed");
         return "";
       }
@@ -128,7 +137,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
       }
       return out;
     }
-    if (DESIGN_CHOICES.has(key) && path === "$.design." + key && typeof value === "object") {
+    if (inDesign && depth === 2 && DESIGN_CHOICES.has(key) && typeof value === "object") {
       note(path, "a design choice must be a plain value; removed");
       return undefined;
     }
@@ -140,8 +149,14 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
       const max = LIMITS.arrays[key] ?? LIMITS.defaultArray;
       if (value.length > max) note(path, "list was too long and was cut to " + max);
       const out: unknown[] = [];
+      // Lists of names in the design are looked up as property names, so they hold text only.
+      const names = inDesign && (key === "hidden" || key === "order");
       for (const [i, item] of value.slice(0, max).entries()) {
-        const cleaned = walk(item, path + "[" + i + "]", key, depth + 1);
+        if (names && typeof item !== "string") {
+          note(path + "[" + i + "]", "a name must be text; removed");
+          continue;
+        }
+        const cleaned = walk(item, path + "[" + i + "]", key, depth + 1, inDesign);
         out.push(cleaned === undefined ? null : cleaned);
       }
       return out;
@@ -162,7 +177,7 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
         const cleanedKey = cleanText(k);
         if (cleanedKey !== k) note(path + "." + k, "hidden characters in a key; removed from the name");
         if (cleanedKey === "" || BLOCKED_KEYS.has(cleanedKey)) continue;
-        const v = walk((value as Record<string, unknown>)[k], path + "." + cleanedKey, cleanedKey, depth + 1);
+        const v = walk((value as Record<string, unknown>)[k], path + "." + cleanedKey, cleanedKey, depth + 1, inDesign || (depth === 0 && cleanedKey === "design"));
         if (v !== undefined) out[cleanedKey] = v;
       }
       return out;
@@ -171,6 +186,6 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
     return undefined;
   }
 
-  const value = walk(input, "$", "", 0) as T;
+  const value = walk(input, "$", "", 0, false) as T;
   return { value, changes };
 }

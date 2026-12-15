@@ -125,6 +125,23 @@ describe("preview document: containment for all 15 athletes x 5 looks", () => {
     assert.throws(() => toPreviewDocument(base.replace('<meta charset="utf-8">', '<img src=x><meta charset="utf-8">'), { origin: ORIGIN }));
   });
 
+  it("the opening script's key accepts only exact JSON string text, and a font link ahead of the prologue is refused", () => {
+    const base = renderStudioPage(normalizeStudioProfile(EXAMPLES[slugs[0]]), { base: BASE, intro: "always" });
+    const intro = /<script>(\(function\(\)\{var m=[\s\S]*?)<\/script>/.exec(base)![1];
+    const policyOf = (html: string) => /content="([^"]*)"/.exec(toPreviewDocument(html, { origin: ORIGIN }))![1];
+    const withKey = (key: string) => intro.replace(/k="athlesite-intro-[^"]*"/, "k=" + key);
+    for (const good of ['"athlesite-intro-a\\u003cb"', '"athlesite-intro-a\\"b"', '"athlesite-intro-\\\\x"']) {
+      const s = withKey(good);
+      assert.ok(policyOf(base.replace(intro, s)).includes(scriptHash(s)), good);
+    }
+    for (const bad of ['"athlesite-intro-a\\xb"', '"athlesite-intro-a\\0"', '"athlesite-intro-a' + "\n" + 'b"']) {
+      const s = withKey(bad);
+      assert.ok(!policyOf(base.replace(intro, s)).includes(scriptHash(s)), bad);
+    }
+    const font = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=X">';
+    assert.throws(() => toPreviewDocument(font + base, { origin: ORIGIN }));
+  });
+
   it("the link guard text is fixed and hashed as written", () => {
     const hash = "sha256-" + createHash("sha256").update(LINK_GUARD, "utf8").digest("base64");
     assert.ok(buildPolicy(ORIGIN, [], "fallback").includes("'" + hash + "'"));
@@ -283,6 +300,56 @@ describe("hostile profile through the whole pipeline", () => {
     assert.equal(value.design.layout.cover, "");
     assert.equal(value.designer, "constructor", "a key that only starts with design is left alone");
     assert.doesNotThrow(() => page(p));
+  });
+
+  it("calm and off motion pages, which the renderer opens differently, are accepted for every athlete and look", () => {
+    for (const motion of ["calm", "off", "full"]) {
+      for (const slug of slugs) for (const look of LOOK_IDS) {
+        const p = withLook(JSON.parse(JSON.stringify(EXAMPLES[slug])), look);
+        p.design.motion = motion;
+        const doc = page(p, "always");
+        assert.ok(doc.includes("<meta http-equiv=\"Content-Security-Policy\""), slug + "/" + look + "/" + motion);
+        if (motion !== "full") assert.ok(doc.startsWith('<!doctype html><html lang="en" data-motion="' + motion + '">'));
+      }
+    }
+  });
+
+  it("an object where a link, image or design name should be text is refused, not coerced", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.highlightLinks = [{ label: "a", url: { toString: "x" }, poster: { toString: "x" } }, { label: "b", url: ["https://example.com/"], poster: 5 }];
+    p.data.heroPhotoUrl = { a: 1 };
+    p.design.hidden = ["stats", { toString: "x" }, 7, ["film"]];
+    p.design.order = [{ a: 1 }, "film"];
+    const { value, changes } = constrainProfile(p);
+    assert.deepEqual(value.data.highlightLinks.map((l: { url: string; poster: string }) => [l.url, l.poster]), [["", ""], ["", ""]]);
+    assert.equal(value.data.heroPhotoUrl, "");
+    assert.deepEqual(value.design.hidden, ["stats"]);
+    assert.deepEqual(value.design.order, ["film"]);
+    assert.ok(changes.length >= 8);
+    assert.doesNotThrow(() => page(p));
+  });
+
+  it("the design subtree is found by position, so a key called design.label is not mistaken for it", () => {
+    const p = JSON.parse('{"data":{"slug":"x"},"design":{},"design.label":"constructor","design.look":"toString"}');
+    const { value } = constrainProfile(p);
+    assert.equal(value["design.label"], "constructor");
+    assert.equal(value["design.look"], "toString");
+  });
+
+  it("a very long link is refused whole, never cut and then accepted", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.highlightLinks = [{ label: "a", url: "https://example.com/" + "a".repeat(LIMITS.link) + c(0x200b) + "tail" }];
+    const { value, changes } = constrainProfile(p);
+    assert.equal(value.data.highlightLinks[0].url, "");
+    assert.ok(changes.some((x) => /too long/.test(x.reason)));
+  });
+
+  it("text cut at the limit is always well-formed", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.bio = "a".repeat(LIMITS.string - 1) + String.fromCodePoint(0x1f600);
+    const { value } = constrainProfile(p);
+    assert.equal(value.data.bio.isWellFormed(), true);
+    assert.ok(value.data.bio.length <= LIMITS.string);
   });
 
   it("a lone surrogate or an oversized profile cannot make rendering throw or run long", () => {

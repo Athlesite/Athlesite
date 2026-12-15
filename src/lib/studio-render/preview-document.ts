@@ -50,7 +50,8 @@ const INTRO_SCRIPT = new RegExp(
     "$",
 );
 /** Everything before the policy goes in. Nothing may come ahead of it. */
-const PROLOGUE = '<!doctype html><html lang="en"><head><meta charset="utf-8">';
+// The renderer adds one fixed attribute for the calm and off motion settings, and nothing else.
+const PROLOGUE_RE = /^<!doctype html><html lang="en"(?: data-motion="(?:calm|off)")?><head><meta charset="utf-8">/;
 const MOUNT = "/studio-lab/";
 
 export function isValidOrigin(origin: string): boolean {
@@ -106,7 +107,8 @@ export function toPreviewDocument(html: string, options: PreviewDocumentOptions)
   const fonts = options.fonts ?? "fallback";
   if (!isValidOrigin(origin)) throw new Error("preview origin is not a plain http(s) origin");
 
-  if (!html.startsWith(PROLOGUE)) throw new Error("page does not start with the expected prologue");
+  const prologue = PROLOGUE_RE.exec(html)?.[0];
+  if (!prologue) throw new Error("page does not start with the expected prologue");
   let doc = html;
   if (fonts === "fallback") for (const re of FONT_LINKS) doc = doc.replace(re, "");
 
@@ -126,6 +128,6 @@ export function toPreviewDocument(html: string, options: PreviewDocumentOptions)
     '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">' +
     "<script>" + LINK_GUARD + "</script>";
 
-  if (!doc.startsWith(PROLOGUE)) throw new Error("page does not start with the expected prologue");
-  return PROLOGUE + head + doc.slice(PROLOGUE.length);
+  if (!doc.startsWith(prologue)) throw new Error("page does not start with the expected prologue");
+  return prologue + head + doc.slice(prologue.length);
 }
