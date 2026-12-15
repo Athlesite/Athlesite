@@ -197,7 +197,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   const creations = deps.creations ?? tabCreations;
   /** What each account typed where there was no draft yet. In memory only. */
   const typed = new Map<string, Partial<DraftFields>>();
-  /** Accounts whose create has not been answered by a draft being read. */
+  /** Accounts with a create sent, or possibly stored, that no read has settled. */
   const sent = new Set<string>();
   /** Accounts whose input `open` dropped here, so none is taken back from the record. */
   const discarded = new Set<string>();
@@ -208,8 +208,14 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     empty = next;
     step += 1;
   };
-  /** A sign-out or switch found while creating, before any report of it. */
-  let formBlock: "signed-out" | "account-changed" | null = null;
+  /**
+   * A sign-out or switch found before any report of it. It stays with its account,
+   * through reloads and failed checks, until a sign-in check confirms that account.
+   */
+  let formBlock: { owner: string; kind: "signed-out" | "account-changed" } | null = null;
+  const blockFor = (owner: string | null | undefined) => (formBlock && formBlock.owner === owner ? formBlock : null);
+  const mayBeStored = (outcome: CreationOutcome) =>
+    outcome.status === "created" || outcome.status === "exists" || outcome.status === "unknown";
 
   const hasUnsavedWork = () => {
     if (typed.size > 0) return true;
@@ -229,7 +235,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   /** `draft`, `turn` and `at` are what was hidden when the action was given out. */
   async function recheck(draft: Loaded | null, turn: number, at: number) {
     const stillHidden = () =>
-      draft ? mine(draft) && !open(draft) : !stopped && !loaded && !!formBlock && turn === loads && at === step;
+      draft ? mine(draft) && !open(draft) : !stopped && !loaded && !!blockFor(userId) && turn === loads && at === step;
     if (!stillHidden()) return;
     const owner = draft ? draft.owner : userId;
     const check = (verifications += 1);
@@ -242,7 +248,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
 
   /** Whether an action given out for this load and state may still act. */
   const formOpen = (owner: string, turn: number, at: number) =>
-    !stopped && turn === loads && at === step && userId === owner && !loaded && !formBlock;
+    !stopped && turn === loads && at === step && userId === owner && !loaded && !blockFor(owner);
 
   function emptyView(owner: string): DraftView {
     const turn = loads;
@@ -336,13 +342,18 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     show({ status: "creating" });
     emit();
     const outcome = await running;
-    if (stopped || turn !== loads) return;
-    // A draft may be there now. Reading it decides, like any other load.
-    if (outcome.status === "created" || outcome.status === "exists" || outcome.status === "unknown") {
-      return startLoad();
+    if (stopped) return;
+    // What it says about the sign-in counts even if something newer is on screen.
+    if ((outcome.status === "signed-out" || outcome.status === "account-changed") && userId === owner) {
+      formBlock = { owner, kind: outcome.status };
+      emit();
     }
+    // A definite answer leaves nothing to check, beyond an earlier attempt on record.
+    if (!mayBeStored(outcome)) sent.delete(owner);
+    if (turn !== loads) return;
+    // A draft may be there now. Reading it decides, like any other load.
+    if (mayBeStored(outcome)) return startLoad();
     taken(creations, owner);
-    if (outcome.status === "signed-out" || outcome.status === "account-changed") formBlock = outcome.status;
     if (outcome.status === "not-eligible") participation = outcome.participation;
     show({ status: "no-draft", problem: problemOf(outcome) });
     emit();
@@ -363,7 +374,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     };
     if (userId === null) return hidden("signed-out");
     if (!loaded) {
-      if (formBlock) return hidden(formBlock);
+      const block = blockFor(userId);
+      if (block) return hidden(block.kind);
       return userId ? emptyView(userId) : { status: "loading" };
     }
     const draft = loaded;
@@ -403,7 +415,6 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     const turn = (loads += 1);
     drop();
     show({ status: "loading" });
-    formBlock = null;
     participation = null;
     verifications += 1;
     emit();
@@ -426,7 +437,9 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   }
 
   /** A read that failed after a create leaves its outcome to be checked. */
-  const failed = (owner: string): Empty => ({ status: sent.has(owner) ? "create-unconfirmed" : "unavailable" });
+  const failed = (owner: string): Empty => ({
+    status: sent.has(owner) || creations.get(owner)?.unconfirmed ? "create-unconfirmed" : "unavailable",
+  });
 
   async function read(owner: string, turn: number, current: () => boolean) {
     // A create from before a remount or a switch: its input is taken on, and if it is
@@ -436,7 +449,6 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (earlier) {
       const mineToo = !discarded.has(owner);
       if (mineToo) {
-        sent.add(owner);
         if (!typed.has(owner)) typed.set(owner, earlier.entered);
         answer = earlier.outcome;
       }
@@ -444,20 +456,29 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
         show({ status: "creating" });
         emit();
         const settled = await earlier.running;
-        if (!current()) return;
         if (mineToo) answer = settled;
+        if (mineToo && (settled.status === "signed-out" || settled.status === "account-changed") && userId === owner) {
+          formBlock = { owner, kind: settled.status };
+        }
+        if (!current()) return;
+      }
+      if (mineToo) {
+        if (earlier.unconfirmed || (answer && mayBeStored(answer))) sent.add(owner);
+        else sent.delete(owner);
       }
     }
     // One sign-in for everything read here, so that every answer is about one account.
-    const who = await deps.backend.signIn();
-    if (!current()) return;
-    show(failed(owner));
     /** Hides a form holding input once a read finds the sign-in is not this account's. */
     const block = (found: "signed-out" | "account-changed") => {
-      if (typed.has(owner)) formBlock = found;
+      if (typed.has(owner) && userId === owner) formBlock = { owner, kind: found };
     };
+    const who = await deps.backend.signIn();
     // Including an answer for an account the browser has not yet reported.
-    if (who?.userId !== owner) return block(who ? "account-changed" : "signed-out");
+    if (who?.userId !== owner) block(who ? "account-changed" : "signed-out");
+    if (!current()) return;
+    show(failed(owner));
+    if (who?.userId !== owner) return;
+    if (formBlock?.owner === owner) formBlock = null;
     const pinned: DraftBackend = { signIn: async () => who };
 
     const result = await fetchDraft(pinned);
@@ -490,6 +511,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       if (!current()) return;
       if (found === "signed-out") return block("signed-out");
       participation = found;
+      // Nothing is there. An attempt that may still land stays on record.
+      sent.delete(owner);
       const problem = answer && problemOf(answer);
       show({
         status: "no-draft",
@@ -506,7 +529,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     const changed = next !== userId;
     userId = next;
     verifications += 1;
-    if (!loaded && !changed && formBlock) return startLoad();
+    if (!loaded && !changed && blockFor(next)) return startLoad();
     if (loaded) {
       // Sign-in events repeat. Passing each on would put off the pending save, so only a
       // change is passed on, or a return the controller is waiting for.

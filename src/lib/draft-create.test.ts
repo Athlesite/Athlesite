@@ -563,3 +563,44 @@ describe("second review findings", () => {
     assert.equal(a.bio(), "from elsewhere");
   });
 });
+
+describe("third review findings", () => {
+  test("reload cannot lift a block, even when the check then fails", async () => {
+    for (const found of ["another account", "nobody"]) {
+      const t = await open();
+      t.fill();
+      t.world.who = found === "nobody" ? null : ATHLETE_B;
+      await t.form().create();
+      const hiddenAs = t.status();
+      t.world.offline = true;
+      t.views.length = 0;
+      t.editor.reload();
+      await settled();
+      assert.equal(t.status(), hiddenAs, found);
+      assert.ok(t.views.every((view) => !shows(view, "typed before creating")));
+      t.world.offline = false;
+      t.world.who = ATHLETE_A;
+      t.editor.reload();
+      await settled();
+      assert.equal(t.form().entered.bio, "typed before creating");
+    }
+  });
+
+  test("a definite refusal is not later called unconfirmed, unless an earlier attempt still is", async () => {
+    for (const earlier of [false, true]) {
+      const t = await open();
+      t.fill();
+      if (earlier) {
+        t.world.createFault = "delay";
+        await t.form().create();
+      }
+      t.world.createFault = "23505";
+      await t.form().create();
+      assert.equal(t.form().problem?.kind, "username-taken");
+      t.world.offline = true;
+      t.editor.reload();
+      await settled();
+      assert.equal(t.status(), earlier ? "create-unconfirmed" : "unavailable");
+    }
+  });
+});
