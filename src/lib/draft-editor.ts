@@ -140,6 +140,11 @@ export type DraftView =
    * draft hidden by what a save found, while the browser still reports its account: it
    * checks the sign-in and shows the draft again. After a reported sign-out or switch it
    * does nothing; the next report does.
+   *
+   * `keepingChanges` is true only when the account verified at the browser has unsaved work
+   * of its own (a draft hidden by a save's finding while the sign-in still checks out). It is
+   * false after a sign-out or when another account may be signed in, so a hidden view never
+   * tells anyone whether somebody else has unsaved work.
    */
   | { status: "signed-out"; keepingChanges: boolean; recheck(): Promise<void> }
   | { status: "account-changed"; keepingChanges: boolean; recheck(): Promise<void> }
@@ -167,7 +172,11 @@ export type DraftEditor = {
    * move to the account now signed in. Discards unsaved edits.
    */
   reload(): void;
-  /** True while something typed is not known to be stored, shown or not. */
+  /**
+   * True while the verified account has something typed that is not known to be stored. False
+   * for any other account, and while no account is verified: see `hasUnsavedWork` inside. (Not
+   * the same question as `flush`, which stays tab-wide so a guard never loses work.)
+   */
   hasUnsavedWork(): boolean;
   /** As `ReadyDraft.flush`. */
   flush(): Promise<boolean>;
@@ -246,7 +255,31 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   const mayBeStored = (outcome: CreationOutcome) =>
     outcome.status === "created" || outcome.status === "exists" || outcome.status === "unknown";
 
-  const hasUnsavedWork = () => {
+  /** Work this account has not stored: typed create input, or edits of its own loaded draft. */
+  const unsavedFor = (owner: string) => {
+    if (typed.has(owner)) return true;
+    if (loaded?.owner !== owner) return false;
+    const { unsaved, held } = loaded.session.outstanding();
+    return [unsaved, held, loaded.session.unconfirmed()].some((kept) => Object.keys(kept).length > 0);
+  };
+
+  /**
+   * Whether the account that is VERIFIED to be at the browser has work not yet stored. Nothing
+   * is said about any other account's work, however it is asked (a hidden view, the tab-close
+   * warning, `flush`): while the latest observation disagrees with the reported account, or
+   * nobody is signed in, the answer is false. Work kept for another account is still kept in
+   * memory for it; it is just not announced. See docs/proposals/editor-identity.md.
+   */
+  const hasUnsavedWork = () => userId != null && consistent() && unsavedFor(userId);
+
+  /**
+   * Whether ANY work in this tab is not stored. Used only for `flush`, the app's guard before it
+   * leaves the editor: answering "nothing is unsaved" while another account's work sits in memory
+   * would let the app navigate away and lose it. The answer goes to the app's code, not to the
+   * screen, and the app must not turn it into a message about whose work it is (documented in
+   * docs/proposals/editor-identity.md as the one remaining channel).
+   */
+  const anyUnsavedWork = () => {
     if (typed.size > 0) return true;
     if (!loaded) return false;
     const { unsaved, held } = loaded.session.outstanding();
@@ -454,9 +487,9 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   }
 
   async function flush(draft: Loaded) {
-    if (!open(draft)) return !hasUnsavedWork();
+    if (!open(draft)) return !anyUnsavedWork();
     await draft.autosave.flush();
-    return loaded === draft && !hasUnsavedWork();
+    return loaded === draft && !anyUnsavedWork();
   }
 
   function view(): DraftView {
@@ -677,7 +710,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       if (!stopped && userId) startLoad();
     },
     hasUnsavedWork,
-    flush: async () => (loaded ? flush(loaded) : !hasUnsavedWork()),
+    flush: async () => (loaded ? flush(loaded) : !anyUnsavedWork()),
     async verify() {
       if (stopped) return;
       await identity.verify();

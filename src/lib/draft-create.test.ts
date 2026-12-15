@@ -322,7 +322,7 @@ describe("accounts", () => {
     t.world.signInAs(null);
     const view = t.editor.view();
     assert.equal(view.status, "signed-out");
-    assert.equal(view.status === "signed-out" && view.keepingChanges, true);
+    assert.equal(view.status === "signed-out" && view.keepingChanges, false);
     assert.ok(!shows(view, "typed before creating"));
     t.world.signInAs(ATHLETE_A);
     await settled();

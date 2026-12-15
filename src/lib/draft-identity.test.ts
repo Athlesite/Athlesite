@@ -4,7 +4,7 @@
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { createDraftEditor, type DraftView, type ReadyDraft } from "@/lib/draft-editor";
+import { createDraftEditor, type DraftView, type NoDraft, type ReadyDraft } from "@/lib/draft-editor";
 import { createIdentityObserver } from "@/lib/draft-identity";
 import type { DraftBackend } from "@/lib/draft-client";
 import { ATHLETE_A, ATHLETE_B, draftWorld, gate, type DraftWorld } from "@/test-support/draft-editor-world";
@@ -791,5 +791,117 @@ describe("uncertain identity and recovery", () => {
     await (view as ReadyDraft).flush();
     assert.equal(world.rows.get(ATHLETE_A)?.bio, "unsaved A");
     editor.stop();
+  });
+});
+
+describe("private editing status belongs to the verified account only", () => {
+  /** What a hidden view tells whoever is looking, and what the tab-close warning would do. */
+  const told = (t: Awaited<ReturnType<typeof open>>) => {
+    const view = t.editor.view();
+    return {
+      status: view.status,
+      keeping: view.status === "signed-out" || view.status === "account-changed" ? view.keepingChanges : undefined,
+      warns: t.editor.hasUnsavedWork(),
+    };
+  };
+
+  test("while A has unsaved edits, B (reported, silently, or signed-out) learns nothing", async () => {
+    for (const how of ["reported switch", "silent switch", "sign-out", "silent sign-out"]) {
+      const t = await open();
+      t.ready().edit({ bio: "A's unsaved edit" });
+      assert.equal(told(t).warns, true, how + ": A is warned while A is verified");
+      if (how === "reported switch") t.world.signInAs(ATHLETE_B);
+      else if (how === "sign-out") t.world.signInAs(null);
+      else {
+        t.world.who = how === "silent switch" ? ATHLETE_B : null;
+        await t.editor.verify();
+      }
+      await settled();
+      const seen = told(t);
+      assert.ok(seen.status === "account-changed" || seen.status === "signed-out", how);
+      assert.equal(seen.keeping, false, how + ": the hidden view says nothing about A's work");
+      assert.equal(seen.warns, false, how + ": no tab-close warning caused by A's work");
+      // flush stays conservative: it is the app's leave guard, and still protects A's work.
+      assert.equal(await t.editor.flush(), false, how + ": flush still refuses to let A's work be lost");
+      t.editor.stop();
+    }
+  });
+
+  test("no typed create input of A is revealed to B either", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const t = await open(world);
+    const form = t.editor.view();
+    if (form.status === "no-draft") form.edit({ bio: "typed by A" });
+    assert.equal(t.editor.hasUnsavedWork(), true);
+    world.signInAs(ATHLETE_B);
+    await settled();
+    assert.equal(told(t).warns, false);
+    t.editor.stop();
+  });
+
+  test("A's edits are preserved for A: shown and warned about again once A is verified", async () => {
+    const t = await open();
+    t.ready().edit({ bio: "A's unsaved edit" });
+    t.world.signInAs(ATHLETE_B);
+    await settled();
+    assert.equal(told(t).warns, false);
+    t.world.signInAs(ATHLETE_A);
+    await settled();
+    assert.equal(t.ready().values.bio, "A's unsaved edit", "kept in memory");
+    assert.equal(told(t).warns, true, "A is warned again");
+    await t.ready().flush();
+    assert.equal(t.world.rows.get(ATHLETE_A)?.bio, "A's unsaved edit");
+    t.editor.stop();
+  });
+
+  test("a stale check that still names A does not make A's work visible to B", async () => {
+    const t = await open();
+    const c = checks(t.world);
+    t.ready().edit({ bio: "A's unsaved edit" });
+    const held = c.holdAfter();
+    const stale = t.editor.verify();
+    await tick();
+    t.world.who = ATHLETE_B;
+    await t.editor.verify();
+    held.open();
+    await stale;
+    await settled();
+    const seen = told(t);
+    assert.equal(seen.status, "account-changed");
+    assert.equal(seen.keeping, false);
+    assert.equal(seen.warns, false);
+    t.editor.stop();
+  });
+
+  test("a hidden view for the verified account itself may still say its own work is kept", async () => {
+    // A save found a block while the observer still agrees with the reported account.
+    const t = await open();
+    t.ready().edit({ bio: "A's unsaved edit" });
+    t.world.who = null;
+    await t.ready().flush();
+    t.world.who = ATHLETE_A;
+    await t.editor.verify();
+    // Verified as A again: warned, and the draft is back.
+    assert.equal(t.editor.hasUnsavedWork(), true);
+    t.editor.stop();
+  });
+
+  test("a remount for B never sees A's tab-wide records as unsaved work", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const one = await open(world);
+    const form = one.editor.view();
+    if (form.status === "no-draft") form.edit({ bio: "typed by A" });
+    const creating = (one.editor.view() as NoDraft).create();
+    one.editor.stop();
+    await creating;
+    await settled();
+    world.who = ATHLETE_B;
+    const two = await open(world);
+    assert.equal(two.editor.hasUnsavedWork(), false);
+    const view = two.editor.view();
+    assert.ok(!shows(view, "typed by A"));
+    two.editor.stop();
   });
 });

@@ -108,6 +108,33 @@ No polling. Extra checks: one when the tab is shown again, one on a back-forward
 one to settle an older answer that hid (rare). Sign-in checks the layers already make are
 observed, not repeated.
 
+## Private editing status (privacy correction)
+
+An earlier version answered "does anyone have unsaved work?" tab-wide. A hidden view's
+`keepingChanges` and the hook's tab-close warning therefore told account B (or a signed-out
+viewer) that account A had unsaved edits. That is now scoped:
+
+- `editor.hasUnsavedWork()` is true only while an account is VERIFIED (the latest observation
+  agrees with the reported account) and that account has its own unsaved work: typed create input,
+  or edits of its own loaded draft. For any other account, after a sign-out, and while an observation
+  disagrees, it is false. The hook's `beforeunload` warning uses it.
+- A hidden view's `keepingChanges` uses it, so it is false after a sign-out or when another
+  account may be signed in. It can be true only for the verified account itself, for instance a draft
+  hidden by a save's finding while the sign-in still checks out.
+- The edits are not dropped: they stay in memory for their owner and come back when the owner is
+  verified again (tests: sign-out, reported and silent switches, stale checks, remount, tab shown).
+
+**Tradeoff, unavoidable.** A browser tab-close prompt cannot be both silent about A's work for B
+and warn A: the prompt is the same text for everyone. Chosen: no prompt unless the verified account
+has the work. So if A's session ends (or B signs in) with A's edits still unsaved, closing the tab
+loses them without a warning. The edits cannot be flushed as B, and a prompt would tell B they exist.
+The "your changes are kept" message after a sign-out is also gone for the same reason.
+
+**One channel remains, deliberately.** `flush()`, the app's guard before it leaves the editor,
+still answers tab-wide: it is false while any account's work is unsaved, because answering true
+would let the app navigate away and lose it. Its answer goes to the app's code, not to the screen.
+Whoever connects the editor must not turn it into a message that says whose work it is.
+
 ## Tests
 
 `src/lib/draft-identity.test.ts`: observer ordering; silent switches through a superseded

@@ -120,7 +120,9 @@ describe("useDraftEditor", () => {
     await t.press("edit");
     await t.harness.interact(() => t.world.signInAs(null));
     assert.equal(t.shown(), "signed-out");
-    assert.equal(t.unload(), true);
+    // Nobody is verified: the tab-close warning says nothing about the kept edit (the tradeoff
+    // in docs/proposals/editor-identity.md). It is still kept in memory, as the next lines show.
+    assert.equal(t.unload(), false);
     await t.harness.interact(() => t.world.signInAs(ATHLETE_B));
     assert.equal(t.shown(), "account-changed");
     await t.hide();
@@ -232,5 +234,30 @@ describe("useDraftEditor", () => {
     assert.ok(!(harness.text() ?? "").includes("private A"), "still on the page: " + harness.text());
     await later();
     await harness.unmount();
+  });
+
+  test("closing the tab warns only the verified account that has unsaved work", async () => {
+    const t = await mount();
+    await t.press("edit");
+    assert.equal(t.unload(), true, "A, verified, with an unsaved edit is warned");
+    t.world.signInAs(ATHLETE_B);
+    await later();
+    assert.equal(t.unload(), false, "B is not warned because of A's work");
+    t.world.signInAs(ATHLETE_A);
+    await later();
+    assert.equal(t.unload(), true, "A is warned again once verified");
+    await t.harness.unmount();
+  });
+
+  test("a silent switch noticed on tab shown stops the warning", async () => {
+    const t = await mount();
+    await t.press("edit");
+    assert.equal(t.unload(), true);
+    await t.hide();
+    t.world.who = ATHLETE_B;
+    await t.show();
+    assert.equal(t.shown(), "account-changed");
+    assert.equal(t.unload(), false);
+    await t.harness.unmount();
   });
 });

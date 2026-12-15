@@ -144,13 +144,17 @@ describe("editing", () => {
   });
 });
 
+// Since the privacy correction (docs/proposals/editor-identity.md): a hidden view never says
+// whether anyone has unsaved work (keepingChanges is false after a sign-out or while another
+// account may be signed in). The edits themselves are still kept in memory for their owner,
+// which these tests check by what comes back when the owner does.
 describe("sign-out and account switching", () => {
   test("sign-out hides the draft and keeps the edit for the same athlete", async () => {
     const t = await open();
     const before = t.ready();
     before.edit({ bio: "private edit" });
     t.world.signInAs(null);
-    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false });
     before.edit({ bio: "typed by nobody" });
     await before.flush();
     await before.retry();
@@ -171,7 +175,7 @@ describe("sign-out and account switching", () => {
     await old.flush();
     await old.retry();
     await t.editor.flush();
-    assert.deepEqual(hidden(t.editor.view()), { status: "account-changed", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "account-changed", keepingChanges: false });
     assert.ok(t.views.every((view) => !shows(view, "private edit") && !shows(view, "bio of A")));
     assert.equal(t.world.writes.length, 0);
 
@@ -221,7 +225,7 @@ describe("evidence that arrives before the sign-in report", () => {
     old.edit({ bio: "private edit" });
     t.world.who = null;
     assert.equal(await old.flush(), false);
-    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false });
     old.edit({ bio: "typed by nobody" });
     await old.retry();
     const view = t.editor.view() as { recheck(): Promise<void> };
@@ -337,7 +341,7 @@ describe("evidence that arrives before the sign-in report", () => {
       if (how === "no session") t.world.who = null;
       else rejected = true;
       await t.ready().retry();
-      assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true }, how);
+      assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false }, how);
       t.world.backend.signIn = signIn;
       t.world.signInAs(ATHLETE_A);
       await tick();
@@ -364,7 +368,7 @@ describe("evidence that arrives before the sign-in report", () => {
     const old = t.ready();
     old.edit({ bio: "private edit" });
     await old.flush();
-    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false });
     old.edit({ bio: "typed by nobody" });
     t.world.backend.signIn = signIn;
     t.world.signInAs(ATHLETE_A);
