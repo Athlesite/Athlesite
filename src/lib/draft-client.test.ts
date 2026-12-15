@@ -440,9 +440,15 @@ describe("the Supabase adapter", () => {
   function fake(options: { sessionError?: Failure; userError?: Failure; token?: string | null } = {}) {
     const seen: unknown[] = [];
     let token = options.token === undefined ? "token-of-a" : options.token;
-    const request = (what: unknown) => ({
-      setHeader: async (name: string, value: string) => (seen.push([what, name, value]), ok(null)),
-    });
+    const signals: AbortSignal[] = [];
+    const request = (what: unknown) => {
+      const built: ReturnType<SupabaseLike["rpc"]> = {
+        setHeader: (name, value) => (seen.push([what, name, value]), built),
+        abortSignal: (signal) => (signals.push(signal), built),
+        then: (resolve, reject) => Promise.resolve(ok(null)).then(resolve, reject),
+      };
+      return built;
+    };
     const client: SupabaseLike = {
       auth: {
         getSession: async () => ({ data: { session: token ? { access_token: token } : null }, error: options.sessionError ?? null }),
@@ -455,7 +461,7 @@ describe("the Supabase adapter", () => {
         select: (columns) => ({ eq: (column, value) => ({ maybeSingle: () => request([table, columns, column, value]) }) }),
       }),
     };
-    return { client, seen, signInAs: (next: string) => (token = next) };
+    return { client, seen, signals, signInAs: (next: string) => (token = next) };
   }
 
   test("every request carries the token that was checked, even after another sign-in", async () => {
@@ -470,6 +476,18 @@ describe("the Supabase adapter", () => {
       [["create_profile_draft", { p_fields: 1 }], "Authorization", "Bearer token-of-a"],
       [["athlete_profile_drafts", "draft_id", "owner_user_id", OWNER], "Authorization", "Bearer token-of-a"],
     ]);
+  });
+
+  test("no request or sign-in check waits for ever", async () => {
+    const { client, signals } = fake();
+    const who = await supabaseDraftBackend(client, 5).signIn();
+    await who?.rpc("save_profile_draft", {});
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.deepEqual(signals.map((signal) => signal.aborted), [true]);
+
+    const silent = fake().client;
+    silent.auth.getUser = () => new Promise(() => {});
+    await assert.rejects(supabaseDraftBackend(silent, 5).signIn());
   });
 
   test("signed out and unreachable are told apart", async () => {
@@ -488,7 +506,7 @@ test("nothing in the app uses the client yet", () => {
       entry.isDirectory() ? files(join(folder, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(folder, entry.name)] : []
     );
   const importers = files("src").filter(
-    (file) => !/draft-(client|backend)(\.test)?\.ts$/.test(file) && /draft-(client|backend)["']/.test(readFileSync(file, "utf8"))
+    (file) => !/draft-(client|backend|autosave)(\.test)?\.ts$/.test(file) && /draft-(client|backend)["']/.test(readFileSync(file, "utf8"))
   );
   assert.deepEqual(importers, []);
 });

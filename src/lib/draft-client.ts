@@ -200,13 +200,15 @@ export type ReconcileResult =
   /** Still unknown. Try reading again. */
   | ({ status: "uncertain" } & Outstanding);
 
-type Pending = { fields: DraftFields };
+type Pending = { fields: DraftFields; changed: (keyof DraftFields)[] };
 
 export type DraftSession = {
   /** The last draft known to be stored. */
   current(): StoredDraft;
   state(): "ready" | "saving" | "uncertain" | "stale";
   outstanding(): Outstanding;
+  /** Takes edits into the session without sending anything. */
+  edit(changes: Record<string, unknown>): DraftViolation[];
   /** `changes` are fields to change. Unchanged fields are left out. */
   save(changes: Record<string, unknown>): Promise<SaveDraftResult>;
   reconcile(): Promise<ReconcileResult>;
@@ -220,11 +222,18 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
   const held: Record<string, unknown> = {};
   let state: ReturnType<DraftSession["state"]> = "ready";
   let pending: Pending | null = null;
+  /**
+   * Fields of a request that a read did not find. It may still arrive, so they are not
+   * settled, even where they equal what is stored, until a later save takes the revision.
+   */
+  const unsettled = new Set<keyof DraftFields>();
   let reconciling: Promise<ReconcileResult> | null = null;
 
   const unsaved = (): Partial<DraftFields> =>
     Object.fromEntries(
-      DRAFT_FIELD_NAMES.filter((name) => !sameFields(stored.fields[name], intended[name])).map((name) => [name, intended[name]])
+      DRAFT_FIELD_NAMES.filter((name) => unsettled.has(name) || !sameFields(stored.fields[name], intended[name])).map(
+        (name) => [name, intended[name]]
+      )
     ) as Partial<DraftFields>;
   const outstanding = (): Outstanding => ({ unsaved: unsaved(), held: { ...held } });
 
@@ -240,8 +249,24 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
   function take(input: Record<string, unknown>): DraftViolation[] {
     const violations: DraftViolation[] = [];
     const usable: Record<string, unknown> = {};
-    for (const [name, value] of Object.entries(input)) {
+    if (!isPlainObject(input)) return [{ field: "", code: "wrong-type" }];
+    for (const [name, given] of Object.entries(input)) {
+      let value: unknown = given;
       if (value === undefined) continue;
+      // A design change that is not made of controls is not something an athlete typed.
+      // It is reported and dropped here, so that it cannot displace controls already held.
+      if (name === "design_settings") {
+        if (!isPlainObject(value)) {
+          violations.push({ field: name, code: "not-an-object" });
+          continue;
+        }
+        if ("layout" in value && !isPlainObject(value.layout)) {
+          violations.push({ field: `${name}.layout`, code: "not-an-object" });
+          const { layout: _layout, ...rest } = value;
+          void _layout;
+          value = rest;
+        }
+      }
       if (allFinite(value)) usable[name] = value;
       else {
         hold(name, value);
@@ -275,6 +300,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     const keys = Object.keys(changes) as (keyof DraftFields)[];
     const refused = keys.filter((name) => named.includes(name));
     for (const name of refused.length > 0 ? refused : keys) {
+      unsettled.delete(name);
       // A newer accepted edit made meanwhile stays where it is.
       if (!sameFields(intended[name], changes[name])) continue;
       intended = { ...intended, [name]: stored.fields[name] };
@@ -327,6 +353,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     switch (outcome.status) {
       case "saved":
         stored = { draftId: stored.draftId, revision: outcome.revision, fields: sent };
+        unsettled.clear();
         state = "ready";
         return { status: "saved", draft: stored, rejected, ...outstanding() };
       case "conflict":
@@ -337,7 +364,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
         setAside(changes, []);
         return { status: "refused", violations: [], ...outstanding() };
       default:
-        pending = { fields: sent };
+        pending = { fields: sent, changed: Object.keys(changes) as (keyof DraftFields)[] };
         state = "uncertain";
         return { status: "uncertain", ...outstanding() };
     }
@@ -347,6 +374,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     current: () => stored,
     state: () => state,
     outstanding,
+    edit: take,
 
     async save(input) {
       // Before anything else, so that no edit is dropped whatever the state.
@@ -368,7 +396,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
         return await send(changes, violations);
       } catch {
         // Nothing above should throw. If it does, the request may have left.
-        pending = { fields: { ...stored.fields, ...changes } };
+        pending = { fields: { ...stored.fields, ...changes }, changed: Object.keys(changes) as (keyof DraftFields)[] };
         state = "uncertain";
         return { status: "uncertain", ...outstanding() };
       }
@@ -386,7 +414,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
 
   async function settle(): Promise<ReconcileResult> {
     if (state !== "uncertain" || !pending) return { status: "nothing-to-reconcile", ...outstanding() };
-    const { fields } = pending;
+    const { fields, changed } = pending;
     const read = await fetchDraft(backend);
     // Another account's answer says nothing about this draft.
     if (read.status === "unavailable" || read.status === "signed-out" || read.ownerUserId !== ownerUserId) {
@@ -410,6 +438,8 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
       return { status: "stale", ...outstanding() };
     }
     stored = read.draft;
+    if (verdict.status === "saved") unsettled.clear();
+    else for (const name of changed) unsettled.add(name);
     pending = null;
     state = "ready";
     return { status: verdict.status === "saved" ? "saved" : "not-saved", draft: stored, ...outstanding() };

@@ -6,6 +6,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
+import { createAutosave } from "@/lib/draft-autosave";
 import { createDraft, fetchDraft, getDraftParticipation, openDraftSession } from "@/lib/draft-client";
 import { actor, BASE_SQL, calls, fieldsFor, M1_SQL } from "./m1-drafts-suite.mjs";
 
@@ -124,6 +125,26 @@ test("a request that lands after reconciling overwrites nothing", async () => {
   assert.equal((await session.save({ city: "after" })).status, "stale");
   const stored = (await fetchDraft(port)).draft;
   assert.deepEqual([stored.fields.bio, stored.fields.city, stored.revision], ["slow", "", 2]);
+});
+
+test("autosave: after taking back an unconfirmed edit, the late request cannot restore it", async () => {
+  const { uid } = await db.athlete();
+  const { port, faults } = backendFor(uid);
+  await createDraft(port, fieldsFor(uid, slugFor(uid), { bio: "kept" }));
+  const autosave = createAutosave(openDraftSession(port, uid, (await fetchDraft(port)).draft), uid, {
+    recheckMs: [],
+    timers: { set: () => 0, clear: () => {} },
+  });
+
+  faults.delay = "save_profile_draft";
+  autosave.edit({ bio: "regretted" });
+  assert.equal((await autosave.flush()).phase, "uncertain");
+  assert.equal((await autosave.retry()).blocked, "not-confirmed");
+  autosave.edit({ bio: "kept" });
+  assert.equal((await autosave.retry()).phase, "saved");
+
+  assert.equal((await faults.arrive()).error.code, "PT409");
+  assert.equal((await fetchDraft(port)).draft.fields.bio, "kept");
 });
 
 test("design changes made around a lost answer both survive", async () => {
