@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { supabaseDraftBackend, type SupabaseLike } from "@/lib/draft-backend";
-import {
+import { storedUserOf,
   createDraft,
   DRAFT_COLUMNS,
   fetchDraft,
@@ -495,6 +495,23 @@ describe("the Supabase adapter", () => {
     } finally {
       (AbortSignal as { any?: unknown }).any = original;
     }
+  });
+
+  test("a check the Auth server cannot finish reports the account of the stored session, unverified", async () => {
+    const stored = "0a0b0c0d-1111-4222-8333-944455556666";
+    const client = {
+      auth: {
+        getSession: async () => ({ data: { session: { access_token: "t", user: { id: stored } } }, error: null }),
+        getUser: async () => ({ data: { user: null }, error: { status: 503 } }),
+      },
+      rpc: () => { throw new Error("unused"); },
+      from: () => { throw new Error("unused"); },
+    } as unknown as SupabaseLike;
+    const failure = await supabaseDraftBackend(client).signIn().then(() => null, (error: unknown) => error);
+    assert.equal(storedUserOf(failure), stored);
+    const thrown = { ...client, auth: { ...client.auth, getUser: () => Promise.reject(new Error("network")) } } as unknown as SupabaseLike;
+    const second = await supabaseDraftBackend(thrown).signIn().then(() => null, (error: unknown) => error);
+    assert.equal(storedUserOf(second), stored);
   });
 
   test("every request carries the token that was checked, even after another sign-in", async () => {

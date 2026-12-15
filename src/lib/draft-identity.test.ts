@@ -414,17 +414,55 @@ describe("uncertain identity and recovery", () => {
     t.editor.stop();
   });
 
-  test("a report of B, then of A, ends in A's draft without any extra check", async () => {
+  test("a report of B, then of A, ends in A's draft with no reload and no extra check", async () => {
     const t = await open();
     const c = checks(t.world);
     t.world.signInAs(ATHLETE_B);
     await settled();
+    assert.equal(t.editor.view().status, "account-changed");
     t.world.signInAs(ATHLETE_A);
     await settled();
-    t.editor.reload();
+    assert.equal(t.ready().fields.bio, PRIVATE, "shown again on the report alone");
+    assert.equal(c.calls(), 0, "reports changed accounts: no sign-in check was needed or made");
+    t.editor.stop();
+  });
+
+  test("independent review: an unfinished check whose stored session names B hides A's draft and refuses input", async () => {
+    const t = await open();
+    t.world.who = ATHLETE_B;
+    t.world.offline = true;
+    const before = t.ready();
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed", "the browser's own session names B");
+    before.edit({ bio: "typed by B" });
+    // The network returns, still B: nothing of B's reaches A's draft.
+    t.world.offline = false;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed");
+    // A signs back in and is confirmed by a newer check.
+    t.world.who = ATHLETE_A;
+    const view = t.editor.view();
+    if (view.status === "account-changed") await view.recheck();
     await settled();
-    assert.equal(t.ready().fields.bio, PRIVATE);
-    assert.ok(c.calls() <= 3, "no polling: only the loads' own checks");
+    assert.equal(t.ready().values.bio, PRIVATE, "B's typing was never taken");
+    await t.ready().flush();
+    assert.equal(t.world.rows.get(ATHLETE_A)?.bio, PRIVATE);
+    assert.ok(t.world.writes.every((w) => w.changes.bio !== "typed by B"));
+    t.editor.stop();
+  });
+
+  test("an unfinished check whose stored session names the reported account changes nothing", async () => {
+    const t = await open();
+    t.world.offline = true;
+    await t.editor.verify();
+    assert.equal(t.ready().fields.bio, PRIVATE, "offline editing keeps working");
+    t.world.who = ATHLETE_B;
+    t.world.offline = false;
+    await t.editor.verify();
+    t.world.who = ATHLETE_A;
+    t.world.offline = true;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed", "an unverified stored session never restores");
     t.editor.stop();
   });
 

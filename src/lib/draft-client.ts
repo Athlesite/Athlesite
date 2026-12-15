@@ -71,6 +71,21 @@ export function anyOf(first: AbortSignal, second: AbortSignal): AbortSignal {
   return both.signal;
 }
 
+/**
+ * A sign-in check that could not be completed (the Auth server did not answer), made while the
+ * browser's own stored session names `storedUserId`. That account is not verified, so it never
+ * confirms anything; but a stored session of ANOTHER account is evidence enough to hide.
+ */
+export function uncheckedSignIn(storedUserId: string | null): Error {
+  return Object.assign(new Error("the sign-in cannot be checked"), { storedUserId });
+}
+
+/** The stored account an unfinished check saw, or undefined when the failure says nothing. */
+export function storedUserOf(failure: unknown): string | null | undefined {
+  const stored = (failure as { storedUserId?: unknown } | null)?.storedUserId;
+  return typeof stored === "string" || stored === null ? stored : undefined;
+}
+
 export type DraftBackend = {
   /** Null when nobody is signed in. Throws when that cannot be told. */
   signIn(): Promise<DraftSignIn | null>;

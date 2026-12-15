@@ -39,6 +39,9 @@ evidence about the browser, not about the operation that made it.
      nor confirms.
    - A request whose access token the Data API refuses (PGRST301/303) is an answer of
      "nobody" for the check that token came from.
+   - A check the Auth server cannot finish, while the browser's own stored session (read
+     without the network) names an account other than the reported one, hides. Unverified, it
+     never confirms or restores, and starts no settling check. Found by the independent review.
 3. **One gate.** Nothing private is shown and no input is taken unless the latest
    observation is the account the browser last reported. The gate is in `view()` (every
    state: ready, no-draft, creating, create-unconfirmed, draft-exists), `open()` (edits,

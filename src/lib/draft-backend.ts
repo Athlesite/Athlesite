@@ -15,7 +15,7 @@
  */
 
 import { createClient } from "@/lib/supabase/client";
-import { anyOf, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
+import { anyOf, uncheckedSignIn, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
 
 export { anyOf };
 
@@ -37,7 +37,7 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
 /** The parts of the Supabase client used here, so a test can stand in for it. */
 export type SupabaseLike = {
   auth: {
-    getSession(): Promise<{ data: { session: { access_token: string } | null }; error: AuthFailure }>;
+    getSession(): Promise<{ data: { session: { access_token: string; user?: { id: string } } | null }; error: AuthFailure }>;
     getUser(token: string): Promise<{ data: { user: { id: string } | null }; error: AuthFailure }>;
   };
   rpc(name: string, args?: Record<string, unknown>): Request;
@@ -60,9 +60,18 @@ export function supabaseDraftBackend(
       if (sessionError && !isSignedOut(sessionError)) throw new Error("the session cannot be read");
       const token = held.session?.access_token;
       if (!token) return null;
+      // Read from the browser's own storage: no network needed. Unverified, it can only hide.
+      const stored = held.session?.user?.id;
+      const unchecked = () => (typeof stored === "string" ? uncheckedSignIn(stored) : new Error("the sign-in cannot be checked"));
 
-      const { data, error } = await within(client.auth.getUser(token), limitMs);
-      if (error && !isSignedOut(error)) throw new Error("the sign-in cannot be checked");
+      let answer: Awaited<ReturnType<SupabaseLike["auth"]["getUser"]>>;
+      try {
+        answer = await within(client.auth.getUser(token), limitMs);
+      } catch {
+        throw unchecked();
+      }
+      const { data, error } = answer;
+      if (error && !isSignedOut(error)) throw unchecked();
       if (error || !data.user) return null;
       const userId = data.user.id;
 

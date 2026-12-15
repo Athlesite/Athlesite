@@ -1,6 +1,6 @@
 /** A stand-in database and sign-in for the draft editor's tests. */
 import type { DraftAuth } from "@/lib/draft-editor";
-import type { BackendResponse, DraftBackend } from "@/lib/draft-client";
+import { uncheckedSignIn, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
 import type { Creations } from "@/lib/draft-create";
 import type { DraftFields } from "@/lib/draft-fields";
 import { createDefaultDesignSettings, serializeDesignSettings } from "@/lib/design-settings";
@@ -88,7 +88,8 @@ export function draftWorld(): DraftWorld {
     },
     backend: {
       async signIn() {
-        if (world.offline) throw new Error("offline");
+        // Offline: the Auth server cannot be asked, but the browser's stored session can be read.
+        if (world.offline) throw uncheckedSignIn(world.who);
         const userId = world.who;
         if (userId === null) return null;
         return {

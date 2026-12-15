@@ -180,9 +180,10 @@ describe("useDraftEditor", () => {
     await t.harness.unmount();
   });
 
-  test("a report made during a React layout effect is committed before the browser can paint", async () => {
-    // React cannot flush inside its own commit; an update from a layout effect is committed
-    // synchronously at the end of that commit, before the browser paints. This checks it is.
+  test("a report made during a React layout effect leaves nothing of A once that React work completes", async () => {
+    // React cannot flush inside its own commit. This only shows the hiding update is not lost
+    // or deferred past the work that triggered it; it runs inside act, so it does not by itself
+    // prove timing relative to paint (that is React's documented behaviour for layout effects).
     const world = draftWorld();
     const control = { flip: () => {} };
     function Switcher() {
@@ -200,16 +201,8 @@ describe("useDraftEditor", () => {
     await later();
     assert.match(harness.text() ?? "", /bio of A/);
     world.who = ATHLETE_B;
-    const errors: unknown[] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => void errors.push(args);
-    try {
-      // One synchronous React task: render, commit, layout effects, and their updates.
-      await harness.interact(() => control.flip());
-      assert.ok(!(harness.text() ?? "").includes("bio of A"), "committed in the same task");
-    } finally {
-      console.error = original;
-    }
+    await harness.interact(() => control.flip());
+    assert.ok(!(harness.text() ?? "").includes("bio of A"));
     await later();
     await harness.unmount();
   });

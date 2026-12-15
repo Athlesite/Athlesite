@@ -30,6 +30,9 @@
  *   nor confirms.
  * - A request whose access token the Data API refuses is an answer of "nobody" for the
  *   check that token came from.
+ * - A check that could not be completed, while the browser's own stored session names an
+ *   account other than the reported one, hides (that session is evidence of a switch); it
+ *   never confirms, and starts no settling check (which would fail the same way).
  * - Every request made with a checked token carries a withdrawal signal of that check. It is
  *   withdrawn from the start if the check's answer is not the account in force and reported
  *   (a stale answer included), and at the moment anyone but the reported account is observed
@@ -47,7 +50,7 @@
  * rechecks, and when the tab is shown again (`verify`).
  */
 
-import { anyOf, isRejectedToken, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
+import { anyOf, isRejectedToken, storedUserOf, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
 
 export type IdentityObserver = {
   /** The backend to use everywhere. Its sign-in checks are observations. */
@@ -122,8 +125,16 @@ export function createIdentityObserver(
   }
 
   async function check(number: number) {
-    // A check that throws is no observation.
-    const found = await inner.signIn();
+    let found: Awaited<ReturnType<DraftBackend["signIn"]>>;
+    try {
+      found = await inner.signIn();
+    } catch (failure) {
+      // A check that throws is no observation, unless the browser's stored session it read
+      // names another account: unverified, but enough to hide. Never enough to restore.
+      const stored = storedUserOf(failure);
+      if (stored !== undefined && stored !== reportedWho) checked(number, stored, true);
+      throw failure;
+    }
     // Taken before the answer is applied: whatever `onChange` does in reply (a report, say)
     // counts as after it.
     const answeredIn = withdrawals;
