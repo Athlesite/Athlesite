@@ -45,7 +45,7 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 function setup(script: { rpc?: Answer[]; rows?: Answer[] } = {}, options: AutosaveOptions = {}) {
   const rpc = [...(script.rpc ?? [])];
   const rows = [...(script.rows ?? [])];
-  const who: { id: string | null; broken?: boolean } = { id: OWNER };
+  const who: { id: string | null; broken?: boolean; hold?: Promise<void> } = { id: OWNER };
   const sent: { revision: unknown; changes: unknown }[] = [];
   let reads = 0;
   const answer = (next: Answer | undefined, name: string) => {
@@ -54,6 +54,7 @@ function setup(script: { rpc?: Answer[]; rows?: Answer[] } = {}, options: Autosa
   };
   const backend: DraftBackend = {
     async signIn() {
+      if (who.hold) await who.hold;
       if (who.broken) throw new Error("auth unreachable");
       const userId = who.id;
       if (userId === null) return null;
@@ -255,6 +256,33 @@ describe("stopping", () => {
     assert.deepEqual(t.sent[1].changes, { city: "Here" });
   });
 
+  test("malformed input is never called saved, until a later value answers it", async () => {
+    for (const bad of [{ design_settings: null }, "nonsense" as unknown as Record<string, unknown>]) {
+      const t = setup({ rpc: [saved(4)] });
+      t.autosave.edit(bad);
+      assert.equal(t.autosave.snapshot().phase, "invalid");
+      assert.equal(t.autosave.snapshot().problems.length, 1);
+      t.autosave.edit({ design_settings: { intro: false } });
+      await t.advance(1000);
+      assert.deepEqual([t.autosave.snapshot().phase, t.autosave.snapshot().problems], ["saved", []]);
+    }
+  });
+
+  test("an unreadable layout still holds back the look change that came with it", async () => {
+    const look = "editorial";
+    assert.notEqual(createDefaultDesignSettings().look, look);
+    const alone = setup();
+    alone.autosave.edit({ design_settings: { look } });
+    assert.equal(alone.autosave.snapshot().phase, "unsaved");
+    const t = setup();
+    t.autosave.edit({ design_settings: { look, layout: null } });
+    await t.advance(20_000);
+    const shown = t.autosave.snapshot();
+    assert.deepEqual(shown.held, { design_settings: { look } });
+    assert.equal(shown.phase, "invalid");
+    assert.equal(t.sent.length, 0);
+  });
+
   test("malformed design input is reported and leaves held controls alone", async () => {
     const t = setup();
     t.autosave.edit({ design_settings: { intro: "unfinished", layout: { cover: "none-such" } } });
@@ -327,13 +355,60 @@ describe("accounts", () => {
     assert.deepEqual(t.sent[1], { revision: 4, changes: { city: "Here" } });
   });
 
-  test("a switch the controller was not told about still sends nothing", async () => {
-    const t = setup();
-    t.autosave.edit({ bio: "mine" });
+  test("a switch the controller was not told about sends nothing and hides the draft", async () => {
+    const t = setup({ rpc: [saved(4)] });
+    t.autosave.edit({ bio: "private" });
     t.who.id = OTHER;
     await t.advance(1000);
-    assert.equal(t.autosave.snapshot().blocked, "signed-out");
+    t.autosave.edit({ bio: "theirs" });
+    const shown = t.autosave.snapshot();
+    assert.deepEqual([shown.blocked, shown.unsaved, shown.held], ["account-changed", {}, {}]);
     assert.equal(t.sent.length, 0);
+    t.who.id = OWNER;
+    t.autosave.authChanged(OWNER);
+    await t.advance(1000);
+    assert.deepEqual(t.sent[0].changes, { bio: "private" });
+  });
+
+  test("a read-back answered by another account hides the draft", async () => {
+    const t = setup({ rpc: [lost], rows: [row(3)] }, { recheckMs: [500] });
+    t.autosave.edit({ bio: "private" });
+    await t.advance(1000);
+    t.who.id = OTHER;
+    await t.advance(500);
+    assert.deepEqual([t.autosave.snapshot().blocked, t.autosave.snapshot().unsaved], ["account-changed", {}]);
+  });
+
+  test("leaving or switching while the sign-in is being checked withdraws the save", async () => {
+    for (const leave of ["dispose", "switch"]) {
+      const t = setup();
+      let release = () => {};
+      t.who.hold = new Promise<void>((resolve) => (release = resolve));
+      t.autosave.edit({ bio: "mine" });
+      await t.advance(1000);
+      if (leave === "dispose") assert.deepEqual(t.autosave.dispose().unconfirmed, []);
+      else t.autosave.authChanged(OTHER);
+      release();
+      await t.advance(60_000);
+      assert.equal(t.sent.length, 0, leave);
+    }
+  });
+
+  test("an older sign-in failure does not overrule the owner coming back", async () => {
+    const t = setup({ rpc: [saved(4)] });
+    let release = () => {};
+    t.who.hold = new Promise<void>((resolve) => (release = resolve));
+    t.who.id = null;
+    t.autosave.edit({ bio: "mine" });
+    await t.advance(1000);
+    t.autosave.authChanged(OWNER);
+    release();
+    await settled();
+    assert.equal(t.autosave.snapshot().blocked, null);
+    t.who.hold = undefined;
+    t.who.id = OWNER;
+    await t.advance(1000);
+    assert.equal(t.autosave.snapshot().phase, "saved");
   });
 });
 
@@ -343,6 +418,27 @@ describe("leaving", () => {
     t.autosave.edit({ bio: "mine" });
     assert.equal((await t.autosave.flush()).phase, "saved");
     assert.equal(t.sent.length, 1);
+  });
+
+  test("leaving during a save keeps an edit that takes it back", async () => {
+    const first = deferred();
+    const t = setup({ rpc: [first.answer] });
+    t.autosave.edit({ bio: "new" });
+    await t.advance(1000);
+    t.autosave.edit({ bio: "old" });
+    const left = t.autosave.dispose();
+    assert.deepEqual([left.unsaved, left.unconfirmed], [{ bio: "old" }, ["bio"]]);
+  });
+
+  test("typing does not put off a read that is due", async () => {
+    const t = setup({ rpc: [lost], rows: [lost, row(4, { bio: "mine" })] });
+    t.autosave.edit({ bio: "mine" });
+    await t.advance(1000);
+    for (let i = 0; i < 5; i += 1) {
+      t.autosave.edit({ city: "x".repeat(i + 1) });
+      await t.advance(500);
+    }
+    assert.equal(t.reads(), 2);
   });
 
   test("dispose returns what was not saved, and nothing happens afterwards", async () => {

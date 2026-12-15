@@ -54,8 +54,10 @@ export type AutosaveSnapshot = Outstanding & {
   phase: AutosavePhase;
   blocked: AutosaveBlock | null;
   participation: DraftParticipationStatus | null;
-  /** Why the fields in `held` were not accepted. */
+  /** Input that was not accepted, held or not. */
   problems: DraftViolation[];
+  /** Fields that may or may not be stored. Read the draft before trusting either way. */
+  unconfirmed: string[];
   revision: number;
 };
 
@@ -85,8 +87,9 @@ export type Autosave = {
   /** Tell it who is signed in whenever that changes. */
   authChanged(userId: string | null): void;
   /**
-   * Stops for good and returns what was not saved. A request already sent cannot be taken
-   * back and may still be stored.
+   * Stops for good and returns what was not saved. A save still checking the sign-in is
+   * withdrawn. A request already sent cannot be taken back and may still be stored: its
+   * fields are in `unconfirmed`, and must not be replayed without reading the draft first.
    */
   dispose(): AutosaveSnapshot;
 };
@@ -113,6 +116,9 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
   let participation: DraftParticipationStatus | null = null;
   let problems: DraftViolation[] = [];
   let foreign = false;
+  // Counts what the editor has said about who is signed in, so that an older failure
+  // cannot overrule newer news.
+  let authNews = 0;
   let closed = false;
   let running: Promise<void> | null = null;
   let checks = 0;
@@ -120,9 +126,14 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
   let longest: unknown = null;
   let recheck: unknown = null;
 
+  const stopSaveTimers = () => {
+    for (const handle of [pause, longest]) if (handle !== null) timers.clear(handle);
+    pause = longest = null;
+  };
   const stopTimers = () => {
-    for (const handle of [pause, longest, recheck]) if (handle !== null) timers.clear(handle);
-    pause = longest = recheck = null;
+    stopSaveTimers();
+    if (recheck !== null) timers.clear(recheck);
+    recheck = null;
   };
 
   const waiting = () => Object.keys(session.outstanding().unsaved).length > 0;
@@ -136,7 +147,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     if (foreign) {
       return {
         phase: closed ? "closed" : "blocked", blocked: "account-changed", participation: null,
-        unsaved: {}, held: {}, problems: [], revision,
+        unsaved: {}, held: {}, problems: [], unconfirmed: [], revision,
       };
     }
     const { unsaved, held } = session.outstanding();
@@ -147,11 +158,11 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
       : state === "uncertain" ? "uncertain"
       : stopped() ? "blocked"
       : Object.keys(unsaved).length > 0 ? "unsaved"
-      : Object.keys(held).length > 0 ? "invalid"
+      : Object.keys(held).length > 0 || problems.length > 0 ? "invalid"
       : "saved";
     return {
-      phase, blocked: stopped(), participation, unsaved, held,
-      problems: problems.filter((problem) => fieldOf(problem) in held), revision,
+      phase, blocked: stopped(), participation, unsaved, held, problems: [...problems],
+      unconfirmed: session.unconfirmed(), revision,
     };
   }
 
@@ -164,31 +175,37 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     }
   }
 
-  function note(violations: DraftViolation[]) {
-    const fields = new Set(violations.map(fieldOf));
-    problems = [...problems.filter((problem) => !fields.has(fieldOf(problem))), ...violations].slice(-40);
+  /** A later value for a field answers its problems, unless something of it is still held. */
+  function note(given: string[], violations: DraftViolation[]) {
+    const { held } = session.outstanding();
+    const answered = new Set(["", ...given.filter((name) => !(name in held)), ...violations.map(fieldOf)]);
+    problems = [...problems.filter((problem) => !answered.has(fieldOf(problem))), ...violations].slice(-40);
   }
 
   /** Waits for a pause in typing, but never longer than `maxWaitMs` from the first edit. */
   function scheduleSave() {
     if (pause !== null) timers.clear(pause);
     pause = null;
-    if (!maySend()) return;
+    if (!maySend()) return stopSaveTimers();
     pause = timers.set(fire, pauseMs);
     longest ??= timers.set(fire, maxWaitMs);
   }
 
   function fire() {
-    stopTimers();
+    stopSaveTimers();
     void send();
   }
 
+  /** A read already due stays due: typing must not put it off. */
   function scheduleRecheck() {
-    if (recheck !== null) timers.clear(recheck);
-    recheck = null;
+    if (recheck !== null) return;
     if (closed || foreign || running || signedOut || session.state() !== "uncertain") return;
     const delay = recheckMs[checks];
-    if (delay !== undefined) recheck = timers.set(() => void readBack(), delay);
+    if (delay === undefined) return;
+    recheck = timers.set(() => {
+      recheck = null;
+      void readBack();
+    }, delay);
   }
 
   /** Runs one request at a time, then decides what comes next. */
@@ -212,7 +229,13 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
 
   function send(): Promise<void> {
     if (!maySend()) return running ?? Promise.resolve();
-    return start(async () => settle(await session.save({})));
+    return start(async () => {
+      const news = authNews;
+      const result = await session.save({}, { cancelled: () => closed || foreign || signedOut });
+      // Nothing was sent or stored under either of these, so it is safe to try again.
+      if ((result.status === "signed-out" || result.status === "account-changed") && news !== authNews) return;
+      settle(result);
+    });
   }
 
   function settle(result: SaveDraftResult) {
@@ -221,7 +244,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
         block = null;
         break;
       case "refused":
-        note(result.violations);
+        note([], result.violations);
         break;
       case "uncertain":
         checks = 0;
@@ -232,6 +255,9 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
         break;
       case "signed-out":
         signedOut = true;
+        break;
+      case "account-changed":
+        foreign = true;
         break;
       case "unavailable":
         block = "offline";
@@ -246,7 +272,9 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     if (closed || foreign || running || session.state() !== "uncertain") return running ?? Promise.resolve();
     return start(async () => {
       checks += 1;
+      const news = authNews;
       const result = await session.reconcile();
+      if (result.status === "account-changed" && news === authNews) foreign = true;
       if (result.status === "saved") block = null;
       // A read that could not be made leaves the outcome unknown; the next one is scheduled.
       // Not found. Sending it again is for the athlete to decide.
@@ -260,9 +288,10 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     edit(changes) {
       // While another account is signed in, what arrives may be theirs.
       if (closed || foreign) return;
-      note(session.edit(changes));
+      const violations = session.edit(changes);
+      note(Object.keys(Object(changes)), violations);
       if (waiting()) scheduleSave();
-      else stopTimers();
+      else stopSaveTimers();
       scheduleRecheck();
       emit();
     },
@@ -289,6 +318,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
 
     authChanged(userId) {
       if (closed) return;
+      authNews += 1;
       if (userId === ownerUserId) {
         foreign = false;
         signedOut = false;

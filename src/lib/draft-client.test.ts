@@ -292,7 +292,7 @@ describe("saving", () => {
   });
 
   test("an account that changed, signed out or cannot be checked gets nothing sent", async () => {
-    for (const [user, broken, status] of [[OTHER, false, "signed-out"], [null, false, "signed-out"], [OWNER, true, "unavailable"]] as const) {
+    for (const [user, broken, status] of [[OTHER, false, "account-changed"], [null, false, "signed-out"], [OWNER, true, "unavailable"]] as const) {
       const b = backend();
       b.who.id = user;
       b.who.broken = broken;
@@ -407,7 +407,7 @@ describe("reconciling an uncertain save", () => {
   test("another account's answer decides nothing", async () => {
     const { s, b } = await uncertain(row(4, { bio: "theirs" }), row(4, { bio: "mine" }));
     b.who.id = OTHER;
-    assert.equal((await s.reconcile()).status, "uncertain");
+    assert.equal((await s.reconcile()).status, "account-changed");
     assert.equal(s.state(), "uncertain");
     b.who.id = OWNER;
     // The first row went to the other account and judged nothing: it would have said stale.
@@ -490,6 +490,35 @@ describe("the Supabase adapter", () => {
     await assert.rejects(supabaseDraftBackend(silent, 5).signIn());
   });
 
+  test("a save that never answers is aborted and left unknown; a silent session check sends nothing", async () => {
+    const never = fake().client;
+    let calls = 0;
+    never.rpc = () => {
+      calls += 1;
+      let signal: AbortSignal;
+      const built: ReturnType<SupabaseLike["rpc"]> = {
+        setHeader: () => built,
+        abortSignal: (given) => ((signal = given), built),
+        then: (resolve, reject) =>
+          new Promise<BackendResponse>((done) =>
+            signal.addEventListener("abort", () => done({ data: null, error: { code: "" }, status: 0 }))
+          ).then(resolve, reject),
+      };
+      return built;
+    };
+    const session = openDraftSession(supabaseDraftBackend(never, 5), OWNER, { draftId: DRAFT_ID, revision: 1, fields: FIELDS });
+    // AbortSignal.timeout does not keep the process alive by itself.
+    const alive = setTimeout(() => {}, 1000);
+    assert.equal((await session.save({ bio: "hung" })).status, "uncertain");
+    assert.equal((await session.save({ city: "x" })).status, "uncertain");
+    assert.equal(calls, 1);
+    clearTimeout(alive);
+
+    const stalled = fake().client;
+    stalled.auth.getSession = () => new Promise(() => {});
+    await assert.rejects(supabaseDraftBackend(stalled, 5).signIn());
+  });
+
   test("signed out and unreachable are told apart", async () => {
     for (const options of [{ token: null }, { userError: { status: 401 } }, { userError: { status: 403 } }, { userError: { name: "AuthSessionMissingError", status: 400 } }]) {
       assert.equal(await supabaseDraftBackend(fake(options).client).signIn(), null);
@@ -506,7 +535,7 @@ test("nothing in the app uses the client yet", () => {
       entry.isDirectory() ? files(join(folder, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(folder, entry.name)] : []
     );
   const importers = files("src").filter(
-    (file) => !/draft-(client|backend|autosave)(\.test)?\.ts$/.test(file) && /draft-(client|backend)["']/.test(readFileSync(file, "utf8"))
+    (file) => !/draft-(client|backend|autosave)(\.test)?\.ts$/.test(file) && /draft-(client|backend|autosave)["']/.test(readFileSync(file, "utf8"))
   );
   assert.deepEqual(importers, []);
 });

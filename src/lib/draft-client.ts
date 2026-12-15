@@ -180,6 +180,10 @@ export type SaveDraftResult = Outstanding &
     | { status: "uncertain" }
     | { status: "not-eligible"; participation: DraftParticipationStatus | null }
     | { status: "signed-out" }
+    /** Somebody else is signed in. Nothing was sent, and the editor must hide the draft. */
+    | { status: "account-changed" }
+    /** The caller withdrew the save before it left. */
+    | { status: "cancelled" }
     | { status: "unavailable" }
     | { status: "not-available" }
     /** The database refused these fields. They moved to `held`. */
@@ -198,7 +202,9 @@ export type ReconcileResult =
   | ({ status: "not-saved"; draft: StoredDraft } & Outstanding)
   | ({ status: "stale" } & Outstanding)
   /** Still unknown. Try reading again. */
-  | ({ status: "uncertain" } & Outstanding);
+  | ({ status: "uncertain" } & Outstanding)
+  /** Somebody else is signed in. Still unknown, and the editor must hide the draft. */
+  | ({ status: "account-changed" } & Outstanding);
 
 type Pending = { fields: DraftFields; changed: (keyof DraftFields)[] };
 
@@ -207,10 +213,12 @@ export type DraftSession = {
   current(): StoredDraft;
   state(): "ready" | "saving" | "uncertain" | "stale";
   outstanding(): Outstanding;
+  /** Fields that were sent, or are being sent, and may or may not be stored. */
+  unconfirmed(): (keyof DraftFields)[];
   /** Takes edits into the session without sending anything. */
   edit(changes: Record<string, unknown>): DraftViolation[];
   /** `changes` are fields to change. Unchanged fields are left out. */
-  save(changes: Record<string, unknown>): Promise<SaveDraftResult>;
+  save(changes: Record<string, unknown>, options?: { cancelled?: () => boolean }): Promise<SaveDraftResult>;
   reconcile(): Promise<ReconcileResult>;
 };
 
@@ -228,13 +236,24 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
    */
   const unsettled = new Set<keyof DraftFields>();
   let reconciling: Promise<ReconcileResult> | null = null;
+  /** Fields of the request that is out now. */
+  let sending: (keyof DraftFields)[] = [];
 
-  const unsaved = (): Partial<DraftFields> =>
-    Object.fromEntries(
-      DRAFT_FIELD_NAMES.filter((name) => unsettled.has(name) || !sameFields(stored.fields[name], intended[name])).map(
+  const unconfirmed = () => {
+    const names = new Set([...unsettled, ...sending, ...(pending?.changed ?? [])]);
+    return DRAFT_FIELD_NAMES.filter((name) => names.has(name));
+  };
+
+  // An unconfirmed field counts even when it equals what is stored: the athlete may have
+  // changed it back, and the request still out would undo that.
+  const unsaved = (): Partial<DraftFields> => {
+    const open = new Set(unconfirmed());
+    return Object.fromEntries(
+      DRAFT_FIELD_NAMES.filter((name) => open.has(name) || !sameFields(stored.fields[name], intended[name])).map(
         (name) => [name, intended[name]]
       )
     ) as Partial<DraftFields>;
+  };
   const outstanding = (): Outstanding => ({ unsaved: unsaved(), held: { ...held } });
 
   /** Keeps refused input. Design controls add to those already held. */
@@ -251,8 +270,10 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     const usable: Record<string, unknown> = {};
     if (!isPlainObject(input)) return [{ field: "", code: "wrong-type" }];
     for (const [name, given] of Object.entries(input)) {
-      let value: unknown = given;
+      const value: unknown = given;
       if (value === undefined) continue;
+      // What may be kept for the athlete: the input without a part that is not controls.
+      let holdable = value;
       // A design change that is not made of controls is not something an athlete typed.
       // It is reported and dropped here, so that it cannot displace controls already held.
       if (name === "design_settings") {
@@ -260,24 +281,34 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
           violations.push({ field: name, code: "not-an-object" });
           continue;
         }
+        // The checks still see an unreadable layout, because a look change that came with
+        // it depends on it. It is only never held.
         if ("layout" in value && !isPlainObject(value.layout)) {
-          violations.push({ field: `${name}.layout`, code: "not-an-object" });
           const { layout: _layout, ...rest } = value;
           void _layout;
-          value = rest;
+          holdable = rest;
         }
       }
-      if (allFinite(value)) usable[name] = value;
+      if (allFinite(holdable)) usable[name] = value;
       else {
-        hold(name, value);
+        hold(name, holdable);
         violations.push({ field: name, code: "out-of-range" });
       }
     }
+    const kept = (name: string) => {
+      const value = usable[name];
+      if (name !== "design_settings" || !isPlainObject(value) || !("layout" in value) || isPlainObject(value.layout)) {
+        return value;
+      }
+      const { layout: _layout, ...rest } = value;
+      void _layout;
+      return rest;
+    };
     const patch = applyDraftPatch(intended, JSON.stringify(usable), { ownerUserId });
     // The whole change was refused, for instance over a field nobody may set. Nothing of it
     // is sent, and what the athlete typed in the ordinary fields is still kept.
     if (!patch.ok) {
-      for (const name of DRAFT_FIELD_NAMES) if (name in usable) hold(name, usable[name]);
+      for (const name of DRAFT_FIELD_NAMES) if (name in usable) hold(name, kept(name));
       return [...violations, ...patch.violations];
     }
 
@@ -285,7 +316,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     const refused = new Set(patch.rejected.map((violation) => violation.field.split(/[.[]/)[0]));
     for (const name of Object.keys(usable)) {
       if (name === "design_settings") {
-        const controls = heldControls(held[name], usable[name], patch.rejected);
+        const controls = heldControls(held[name], kept(name), patch.rejected);
         if (controls === undefined) delete held[name];
         else held[name] = controls;
       } else if (refused.has(name)) held[name] = usable[name];
@@ -310,15 +341,23 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     }
   }
 
-  async function send(changes: Partial<DraftFields>, rejected: DraftViolation[]): Promise<SaveDraftResult> {
+  async function send(
+    changes: Partial<DraftFields>,
+    rejected: DraftViolation[],
+    cancelled?: () => boolean
+  ): Promise<SaveDraftResult> {
     // Fixed now: `intended` may move on while the request is out.
     const sent: DraftFields = { ...stored.fields, ...changes };
     const who = await signedIn(backend);
     state = "ready";
     if (who === "unavailable") return { status: "unavailable", ...outstanding() };
     // Signing in as someone else must not carry this draft's text into their account.
-    if (who === "signed-out" || who.userId !== ownerUserId) return { status: "signed-out", ...outstanding() };
+    if (who === "signed-out") return { status: "signed-out", ...outstanding() };
+    if (who.userId !== ownerUserId) return { status: "account-changed", ...outstanding() };
+    // Asked last, with nothing awaited between this and the request.
+    if (cancelled?.()) return { status: "cancelled", ...outstanding() };
     state = "saving";
+    sending = Object.keys(changes) as (keyof DraftFields)[];
 
     const response = await ask(() =>
       who.rpc("save_profile_draft", {
@@ -327,6 +366,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
         p_changes: changes,
       })
     );
+    sending = [];
 
     if (response.error) {
       const known = await refusal(who, response);
@@ -375,8 +415,9 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     state: () => state,
     outstanding,
     edit: take,
+    unconfirmed,
 
-    async save(input) {
+    async save(input, options) {
       // Before anything else, so that no edit is dropped whatever the state.
       const violations = take(input);
       if (state === "saving") return { status: "busy", ...outstanding() };
@@ -393,8 +434,9 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
       // Set before the first await, so a second call cannot slip past.
       state = "saving";
       try {
-        return await send(changes, violations);
+        return await send(changes, violations, options?.cancelled);
       } catch {
+        sending = [];
         // Nothing above should throw. If it does, the request may have left.
         pending = { fields: { ...stored.fields, ...changes }, changed: Object.keys(changes) as (keyof DraftFields)[] };
         state = "uncertain";
@@ -417,9 +459,10 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     const { fields, changed } = pending;
     const read = await fetchDraft(backend);
     // Another account's answer says nothing about this draft.
-    if (read.status === "unavailable" || read.status === "signed-out" || read.ownerUserId !== ownerUserId) {
+    if (read.status === "unavailable" || read.status === "signed-out") {
       return { status: "uncertain", ...outstanding() };
     }
+    if (read.ownerUserId !== ownerUserId) return { status: "account-changed", ...outstanding() };
     const replaced = read.status === "none" || read.draft.draftId !== stored.draftId;
     const verdict = replaced
       ? { status: "conflict" as const }
