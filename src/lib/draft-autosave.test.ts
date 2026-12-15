@@ -504,6 +504,21 @@ describe("refusals and conflicts around other edits", () => {
   });
 });
 
+describe("a retry pressed while a request is out", () => {
+  test("does not resend what that request turns out not to have stored", async () => {
+    const read = deferred();
+    const t = setup({ rpc: [lost], rows: [read.answer] });
+    t.autosave.edit({ bio: "mine" });
+    await t.advance(1000);
+    const retrying = t.autosave.retry();
+    read.release(row(3));
+    await retrying;
+    await t.advance(60_000);
+    assert.equal(t.autosave.snapshot().blocked, "not-confirmed");
+    assert.equal(t.sent.length, 1);
+  });
+});
+
 describe("leaving", () => {
   test("flush sends now", async () => {
     const t = setup({ rpc: [saved(4)] });

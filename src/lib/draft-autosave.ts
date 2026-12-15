@@ -311,8 +311,11 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     },
 
     async retry() {
+      const asked = stopped();
       await running;
-      if (closed || foreign) return snapshot();
+      // Asking lifts only what stood in the way at the time, never something that the
+      // request still out has found since.
+      if (closed || foreign || (stopped() !== null && stopped() !== asked)) return snapshot();
       block = null;
       signedOut = false;
       participation = null;
