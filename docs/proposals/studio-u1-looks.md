@@ -69,3 +69,21 @@ Known residue: the mock athletes are compiled into the **server** bundle (`.next
 - `style-src 'unsafe-inline'` is required by the approved markup (inline style attributes and palette style block).
 - The frame loads files with `Access-Control-Allow-Origin: *` and cross-origin resource policy (needed for an opaque-origin frame); dev only.
 - `eslint.config.mjs` now ignores `src/dev/studio-lab/static/**` (unchanged approved files).
+
+## Independent review (Codex, read-only) and fixes
+
+Four rounds. Round 1 (FAIL), 2 (FAIL), 3 (FAIL), 4 (PASS WITH NOTES, no must-fix). Findings fixed, each with a regression test:
+
+- The opening script is pinned whole (anchored pattern; only the mode and a JSON-string key vary), and the policy is inserted only after the exact prologue (including the renderer's calm/off variants).
+- Files are served from real paths: links and Windows junctions are followed first and the result must lie strictly inside the real root (exact, case-preserving, separator-aware); regular files only; own-property image types only.
+- All three entry points (page, static route, asset route) answer only `localhost`/`127.0.0.1` hosts. Wildcard CORS removed. `Cross-Origin-Resource-Policy: cross-origin` stays because the opaque-origin frame needs it.
+- Film `poster` follows the photo path rule. Links and images must be text; label-like fields are text; photo focus/zoom must be numbers; `design.hidden`/`order` hold text only; design choices cannot be inherited property names or objects.
+- Text is cut at a code point and made well-formed; links longer than 2048 are refused whole; a profile that spends the node budget or has an over-wide object is refused entirely (page shows a message, no frame).
+- Example athletes are loaded by a dynamic import behind a `NODE_ENV` check: a production build contains them in neither `.next/static` nor `.next/server`.
+
+Review notes accepted for U1 (fixed fictional fixtures only) and **required before U2**:
+- Bound the raw size of an imported profile before parsing (`Object.keys` materialises all keys of whatever is already in memory).
+- The Host check is not proof of who is asking. Run the dev server bound to loopback (`next dev -H 127.0.0.1`); `package.json` was not changed.
+- Real case-sensitive NTFS and 8.3 alias behaviour of the file-route boundary is untested; link tests that need a privilege on Windows skip there and run on Linux CI.
+- Validate nested fields of imported profiles against the draft schema, not by field name, once U2 brings real data in.
+- The last three small fixes (whole-profile refusal on over-wide objects, photo-focus numbers, rejection state) had unit tests but no separate Codex pass after the round-4 PASS WITH NOTES.
