@@ -16,6 +16,7 @@ import {
   studioToDraft,
   unknownDesignKeys,
   unsupportedList,
+  type StudioProfile,
 } from "@/lib/studio-draft-mapping";
 
 describe("the mapping table", () => {
@@ -41,11 +42,9 @@ describe("studioToDraft", () => {
   test("changes nothing: a value the draft would refuse goes across unrepaired", () => {
     const profile = studioProfile();
     profile.data.bio = "x".repeat(6000);
-    profile.data.recruitingStatus = "committed";
     profile.data.heightIn = "tall";
     const { fields } = studioToDraft(profile);
     assert.equal(fields.bio?.length, 6000);
-    assert.equal(fields.recruiting_status, "committed");
     assert.equal(fields.height_in, "tall" as unknown);
   });
 
@@ -170,5 +169,154 @@ describe("helpers", () => {
     assert.equal(studioNameOf("first_name"), "firstName");
     assert.equal(studioNameOf("social_instagram"), "social.instagram");
     assert.equal(studioNameOf("design_settings.layout.shade"), "design.layout.shade");
+  });
+});
+
+describe("film links are sent as label and url only", () => {
+  const withLinks = (links: unknown): StudioProfile => {
+    const profile = studioProfile();
+    profile.data.highlightLinks = links;
+    return profile;
+  };
+
+  test("presentation-only keys never reach the payload", () => {
+    const link = { label: "Season", url: "https://www.hudl.com/video/1", poster: "idb:abc", x: 0.3, y: 0.7 };
+    const { fields } = studioToDraft(withLinks([link]));
+    assert.deepEqual(fields.highlight_links, [{ label: "Season", url: "https://www.hudl.com/video/1" }]);
+    for (const item of fields.highlight_links as object[]) assert.deepEqual(Object.keys(item).sort(), ["label", "url"]);
+    assert.equal(JSON.stringify(fields).includes("idb:abc"), false);
+  });
+
+  test("the Studio's own links keep that metadata: the profile given is not changed", () => {
+    const profile = withLinks([{ label: "A", url: "  https://a.com/x  ", poster: "idb:abc", x: 0.3, y: 0.7 }]);
+    const before = structuredClone(profile);
+    studioToDraft(profile);
+    assert.deepEqual(profile, before);
+  });
+
+  test("spaces around an address are trimmed in the payload, and only there", () => {
+    const profile = withLinks([{ label: "A", url: "  https://a.com/x \t" }]);
+    assert.deepEqual(studioToDraft(profile).fields.highlight_links, [{ label: "A", url: "https://a.com/x" }]);
+    assert.equal((profile.data.highlightLinks as { url: string }[])[0].url, "  https://a.com/x \t");
+  });
+
+  test("an empty address is sent as an empty address: it is not a reason to drop or refuse a link", () => {
+    const { fields } = studioToDraft(withLinks([{ label: "Junior season", url: "" }, { label: "", url: "" }]));
+    assert.deepEqual(fields.highlight_links, [{ label: "Junior season", url: "" }, { label: "", url: "" }]);
+  });
+
+  test("a missing label or address becomes empty text, so a half-made row is still a valid row", () => {
+    assert.deepEqual(studioToDraft(withLinks([{ url: "https://a.com/x" }, { label: "B" }])).fields.highlight_links, [
+      { label: "", url: "https://a.com/x" },
+      { label: "B", url: "" },
+    ]);
+  });
+
+  test("anything that is not a link passes through untouched, so the draft refuses it and the athlete is told", () => {
+    assert.deepEqual(studioToDraft(withLinks([5, null, "x"])).fields.highlight_links, [5, null, "x"]);
+    assert.equal(studioToDraft(withLinks("not a list")).fields.highlight_links, "not a list" as unknown);
+    assert.deepEqual(studioToDraft(withLinks([{ label: "A", url: 5 }])).fields.highlight_links, [{ label: "A", url: 5 }]);
+  });
+
+  test("a bad address is sent as typed, never repaired", () => {
+    for (const url of ["http://a.com/x", "www.a.com", "javascript:alert(1)", "https://a.com/my video"]) {
+      assert.equal((studioToDraft(withLinks([{ label: "A", url }])).fields.highlight_links as { url: string }[])[0].url, url);
+    }
+  });
+
+  test("the metadata that is not stored is reported, once each, and only when it holds something", () => {
+    const some = studioToDraft(withLinks([
+      { label: "A", url: "", poster: "idb:1", x: 0.2 },
+      { label: "B", url: "", poster: "idb:2", y: 0 },
+      { label: "C", url: "", poster: "" },
+    ])).unsupported.data;
+    assert.deepEqual(some.filter((name) => name.startsWith("highlightLinks.")), ["highlightLinks.poster", "highlightLinks.x", "highlightLinks.y"]);
+    const none = studioToDraft(withLinks([{ label: "A", url: "", poster: "", x: undefined, y: null }])).unsupported.data;
+    assert.deepEqual(none.filter((name) => name.startsWith("highlightLinks.")), []);
+  });
+
+  test("coming back from the draft, a link gets its own metadata back, and only its own", () => {
+    const base = withLinks([
+      { label: "A", url: "https://a.com/1", poster: "idb:a", x: 0.1, y: 0.2 },
+      { label: "B", url: "https://b.com/2", poster: "idb:b" },
+      { label: "Padded", url: " https://c.com/3 ", poster: "idb:c" },
+    ]);
+    const fields = {
+      highlight_links: [
+        { label: "B", url: "https://b.com/2" },
+        { label: "New", url: "https://d.com/4" },
+        { label: "A", url: "https://a.com/1" },
+        { label: "Padded", url: "https://c.com/3" },
+      ],
+    } as never;
+    const links = draftToStudio(fields, base).data.highlightLinks as Record<string, unknown>[];
+    assert.deepEqual(links[0], { label: "B", url: "https://b.com/2", poster: "idb:b" });
+    assert.deepEqual(links[1], { label: "New", url: "https://d.com/4" }, "a different video never inherits a poster");
+    assert.deepEqual(links[2], { label: "A", url: "https://a.com/1", poster: "idb:a", x: 0.1, y: 0.2 });
+    assert.deepEqual(links[3], { label: "Padded", url: "https://c.com/3", poster: "idb:c" });
+  });
+
+  test("two links with the same label and address each take one poster, not the same one twice", () => {
+    const base = withLinks([
+      { label: "Same", url: "https://a.com/1", poster: "idb:first" },
+      { label: "Same", url: "https://a.com/1", poster: "idb:second" },
+    ]);
+    const fields = { highlight_links: [{ label: "Same", url: "https://a.com/1" }, { label: "Same", url: "https://a.com/1" }] } as never;
+    const links = draftToStudio(fields, base).data.highlightLinks as { poster: string }[];
+    assert.deepEqual(links.map((link) => link.poster), ["idb:first", "idb:second"]);
+  });
+
+  test("the draft's copy is not aliased into the Studio", () => {
+    const fields = { highlight_links: [{ label: "A", url: "https://a.com/1" }] } as never;
+    const first = draftToStudio(fields, withLinks([]));
+    (first.data.highlightLinks as { label: string }[])[0].label = "changed";
+    assert.equal((fields as { highlight_links: { label: string }[] }).highlight_links[0].label, "A");
+  });
+});
+
+describe("a recruiting status the draft cannot hold", () => {
+  const committed = (): StudioProfile => {
+    const profile = studioProfile();
+    profile.data.recruitingStatus = "committed";
+    profile.data.committedTo = "Ohio State";
+    return profile;
+  };
+
+  test("is not sent, and is reported by name", () => {
+    const { fields, unsupported } = studioToDraft(committed());
+    assert.equal("recruiting_status" in fields, false);
+    assert.ok(unsupported.data.includes("recruitingStatus (committed)"));
+    assert.ok(unsupported.data.includes("committedTo"));
+  });
+
+  test("the other statuses still cross, and are not reported", () => {
+    for (const status of ["undecided", "open", "not_open"]) {
+      const profile = studioProfile();
+      profile.data.recruitingStatus = status;
+      const { fields, unsupported } = studioToDraft(profile);
+      assert.equal(fields.recruiting_status, status);
+      assert.ok(!unsupported.data.some((name) => name.startsWith("recruitingStatus")));
+    }
+  });
+
+  test("a reload of the draft does not overwrite it: it stays as the Studio has it", () => {
+    const base = committed();
+    const next = draftToStudio({ recruiting_status: "undecided", bio: "From the draft" } as never, base);
+    assert.equal(next.data.recruitingStatus, "committed");
+    assert.equal(next.data.bio, "From the draft", "everything else still loads");
+  });
+
+  test("any other status is overwritten by the draft, as before", () => {
+    const base = studioProfile();
+    assert.equal(draftToStudio({ recruiting_status: "open" } as never, base).data.recruitingStatus, "open");
+  });
+
+  test("changing to committed is no edit; changing back is one", () => {
+    const base = studioToDraft(studioProfile()).fields;
+    assert.deepEqual(diffFields(base, studioToDraft(committed()).fields), {});
+    const after = studioToDraft(committed()).fields;
+    const open = studioProfile();
+    open.data.recruitingStatus = "open";
+    assert.deepEqual(diffFields(after, studioToDraft(open).fields), { recruiting_status: "open" });
   });
 });

@@ -34,12 +34,11 @@ Open the address it prints, `.../studio-v1/studio.html?ex=jordan-bell`. Needs th
   the mock misbehave: offline, lose an answer, lose a request, edit from another tab (a conflict), not invited,
   revoked, sign out, another account.
 - Leaving with unsaved work asks first.
-- The demo removes the example athlete's highlight links at the start and says so. Willy's Film section reads
-  them, so it shows "Empty". **Correction (2026-12-15):** the demo's on-screen note says the links were removed
-  for having "no web address". That is wrong. A draft accepts an empty address. The real cause is that the
-  example's link carries extra keys (`poster`, `x`, `y`), which a draft does not accept. See
-  `studio-field-privacy-contract.md` §6. The note in `scripts/design-demo/studio-boot.js` still has the wrong
-  wording and needs fixing in code.
+- The demo leaves the example athlete's film links as they are. **Fixed (2026-12-15):** an earlier version removed
+  them and said they had "no web address". That was wrong: a draft accepts an empty address. The real cause was
+  that the example's link carries extra keys (`poster`, `x`, `y`), which a draft does not accept. The adapter now
+  sends each link as `{label, url}` with the address trimmed, keeps the poster and focus point in the Studio only,
+  and lists them as "not stored". See `studio-field-privacy-contract.md` §6.
 
 Tests: `npm test` (the new ones are `studio-*.test.ts` and `scripts/design-demo/server.test.mjs`).
 
@@ -98,7 +97,7 @@ on by themselves).
 7. **Publishing and the draft/published split**: autosave must not reach a live page.
 8. **Willy's design for the new states.** The Studio has three states; a draft has fifteen. The demo repaints his
    status text and adds a panel; conflict, signed-out, not-invited and refused-field screens need his design.
-9. **Highlight links**: the adapter must send each link as `{label, url}` only (poster, x and y are not stored),
+9. **Highlight links** (done): the adapter sends each link as `{label, url}` only (poster, x and y are not stored),
    trimmed, and the Studio should validate with the draft's own rule before saving. See
    `studio-field-privacy-contract.md` §6.
 10. **Independent review** of the adapter, especially conflict recovery ("keep mine" sends a whole design when

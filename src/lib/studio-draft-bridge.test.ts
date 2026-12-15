@@ -600,3 +600,209 @@ describe("one active draft, and cleanup", () => {
     assert.equal(loaded.data.bio, "x");
   });
 });
+
+describe("film links in the Studio", () => {
+  const SEASON = { label: "Season", url: "https://www.hudl.com/video/1" };
+
+  test("a link with a poster and a focus point saves as label and url, and the Studio keeps the rest", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.highlightLinks = [{ ...SEASON, poster: "idb:abc", x: 0.3, y: 0.7 }]));
+    await t.advance(1000);
+    assert.deepEqual(t.row().fields.highlight_links, [SEASON]);
+    assert.deepEqual(t.current().data.highlightLinks, [{ ...SEASON, poster: "idb:abc", x: 0.3, y: 0.7 }]);
+    const status = t.bridge.status();
+    assert.equal(status.kind, "saved");
+    assert.deepEqual(status.issues, []);
+    assert.ok(status.notStored.includes("highlightLinks.poster"));
+    assert.ok(status.notStored.includes("highlightLinks.x"));
+  });
+
+  test("changing only a poster or a focus point sends nothing, and is not called stored", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.highlightLinks = [{ ...SEASON }]));
+    await t.advance(1000);
+    const saves = t.server.saves;
+    t.edit((p) => void ((p.data.highlightLinks as Record<string, unknown>[])[0].poster = "idb:new"));
+    t.edit((p) => void ((p.data.highlightLinks as Record<string, unknown>[])[0].x = 0.9));
+    await t.advance(10_000);
+    assert.equal(t.server.saves, saves);
+    assert.ok(t.bridge.status().notStored.includes("highlightLinks.poster"));
+    assert.equal((t.current().data.highlightLinks as { poster: string }[])[0].poster, "idb:new");
+  });
+
+  test("empty addresses are not a problem: blank rows save, and are never called refused", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.highlightLinks = [{ label: "Junior season", url: "" }, { label: "", url: "" }]));
+    await t.advance(1000);
+    assert.deepEqual(t.row().fields.highlight_links, [{ label: "Junior season", url: "" }, { label: "", url: "" }]);
+    const status = t.bridge.status();
+    assert.equal(status.kind, "saved");
+    assert.deepEqual(status.issues, []);
+  });
+
+  test("a padded address saves trimmed, and the Studio keeps what was typed", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.highlightLinks = [{ label: "A", url: "  https://vimeo.com/1  " }]));
+    await t.advance(1000);
+    assert.deepEqual(t.row().fields.highlight_links, [{ label: "A", url: "https://vimeo.com/1" }]);
+    assert.equal((t.current().data.highlightLinks as { url: string }[])[0].url, "  https://vimeo.com/1  ");
+    assert.equal(t.bridge.status().kind, "saved");
+  });
+
+  test("each kind of bad address is refused by name before saving, and the rest of the page still saves", async () => {
+    const bad = {
+      "http://example.com/v": /Use https:\/\//,
+      "www.hudl.com/video/1": /starting with https:\/\//,
+      "javascript:alert(1)": /Only https:\/\/ links/,
+      "https://192.168.0.1/x": /not a number address/,
+      "https://example.com/my video": /space or a hidden character/,
+      "https://user:pw@example.com/x": /Remove the login/,
+    };
+    for (const [url, message] of Object.entries(bad)) {
+      const t = await setup();
+      t.edit((p) => {
+        p.data.highlightLinks = [{ label: "Season", url: "https://www.hudl.com/video/1" }, { label: "Odd one", url }];
+        p.data.city = "Dayton";
+      });
+      await t.advance(5000);
+      const status = t.bridge.status();
+      assert.equal(status.kind, "invalid", url);
+      assert.equal(status.studioState, "error", url);
+      assert.match(status.issues[0], message, url);
+      assert.match(status.issues[0], /^Video 2 "Odd one": /);
+      assert.equal(t.row().fields.city, "Dayton", "the rest of the page still saves");
+      assert.deepEqual(t.row().fields.highlight_links, [], "the film list is held back whole, and said to be");
+      assert.equal((t.current().data.highlightLinks as { url: string }[])[1].url, url, "what was typed is kept");
+      assert.ok(t.bridge.hasUnsavedWork());
+    }
+  });
+
+  test("fixing the address saves the whole list", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.highlightLinks = [{ label: "A", url: "http://example.com/v" }]));
+    await t.advance(5000);
+    assert.equal(t.bridge.status().kind, "invalid");
+    t.edit((p) => void ((p.data.highlightLinks as { url: string }[])[0].url = "https://example.com/v"));
+    await t.advance(1000);
+    assert.equal(t.bridge.status().kind, "saved");
+    assert.deepEqual(t.row().fields.highlight_links, [{ label: "A", url: "https://example.com/v" }]);
+  });
+
+  test("a problem is never shown as saved even when everything else is stored", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.highlightLinks = [{ label: "A", url: "ftp://example.com/v" }]));
+    const kinds: string[] = [];
+    t.bridge.onStatus((status) => kinds.push(`${status.kind}:${status.studioState}`));
+    t.edit((p) => void (p.data.bio = "changed"));
+    await t.advance(5000);
+    assert.ok(kinds.length > 0);
+    assert.ok(kinds.every((entry) => !entry.startsWith("saved")), kinds.join());
+  });
+
+  test("a draft loaded again keeps the Studio's posters", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.highlightLinks = [{ ...SEASON, poster: "idb:abc", x: 0.3, y: 0.7 }]));
+    await t.advance(1000);
+    t.server.changeElsewhere(A, { city: "Elsewhere" });
+    t.edit((p) => void (p.data.bio = "mine"));
+    await t.advance(1000);
+    assert.equal(t.bridge.status().kind, "conflict");
+    const loaded = await t.bridge.resolveConflict("theirs");
+    assert.ok(loaded);
+    assert.deepEqual(loaded.data.highlightLinks, [{ ...SEASON, poster: "idb:abc", x: 0.3, y: 0.7 }]);
+  });
+});
+
+describe("the committed recruiting status", () => {
+  test("is held in the Studio, never sent, and said not to be saved", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.recruitingStatus = "committed"));
+    t.edit((p) => void (p.data.committedTo = "Ohio State"));
+    await t.advance(10_000);
+    assert.equal(t.server.saves, 0);
+    assert.equal(t.row().fields.recruiting_status, "undecided");
+    const status = t.bridge.status();
+    assert.equal(status.kind, "saved");
+    assert.match(status.text, /with exceptions/);
+    assert.ok(status.notStored.includes("recruitingStatus (committed)"));
+    assert.match(status.detail, /"committed" cannot be saved yet/);
+    assert.equal(t.current().data.recruitingStatus, "committed");
+    assert.equal(t.current().data.committedTo, "Ohio State");
+    assert.equal(status.confirmed, false);
+  });
+
+  test("it is not an error, and it does not block the rest of the page", async () => {
+    const t = await setup();
+    t.edit((p) => {
+      p.data.recruitingStatus = "committed";
+      p.data.city = "Dayton";
+    });
+    await t.advance(5000);
+    assert.equal(t.row().fields.city, "Dayton");
+    assert.equal(t.bridge.status().studioState, "saved");
+    assert.deepEqual(t.bridge.status().issues, []);
+  });
+
+  test("choosing another status saves it, and the note goes", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.recruitingStatus = "committed"));
+    await t.advance(5000);
+    t.edit((p) => void (p.data.recruitingStatus = "open"));
+    await t.advance(1000);
+    assert.equal(t.row().fields.recruiting_status, "open");
+    assert.ok(!t.bridge.status().notStored.some((name) => name.startsWith("recruitingStatus")));
+  });
+
+  test("a newer draft chosen after a conflict does not take it away", async () => {
+    const t = await setup();
+    t.edit((p) => void (p.data.recruitingStatus = "committed"));
+    t.server.changeElsewhere(A, { city: "Elsewhere" });
+    t.edit((p) => void (p.data.bio = "mine"));
+    await t.advance(1000);
+    const loaded = await t.bridge.resolveConflict("theirs");
+    assert.ok(loaded);
+    assert.equal(loaded.data.recruitingStatus, "committed");
+    assert.equal(loaded.data.city, "Elsewhere");
+  });
+});
+
+describe("no unsupported field is ever marked saved", () => {
+  const changes: [string, (p: StudioProfile) => void][] = [
+    ["jerseyNumber", (p) => void (p.data.jerseyNumber = "99")],
+    ["tagline", (p) => void (p.data.tagline = "A new headline")],
+    ["stats", (p) => void (p.data.stats = [{ label: "Yards", value: "900", context: "2026" }])],
+    ["gpa", (p) => void (p.data.gpa = "3.9")],
+    ["nilOffers", (p) => void (p.data.nilOffers = ["Camps and clinics"])],
+    ["milestones", (p) => void (p.data.milestones = [{ year: "2026", title: "All-conference", detail: "" }])],
+    ["heroPhotoUrl", (p) => void (p.data.heroPhotoUrl = "idb:new-photo")],
+    ["design.motion", (p) => void (p.design.motion = "calm")],
+    ["design.layout.shade", (p) => void ((p.design.layout as Record<string, unknown>).shade = false)],
+    ["recruitingStatus (committed)", (p) => void (p.data.recruitingStatus = "committed")],
+  ];
+
+  for (const [name, change] of changes) {
+    test(`${name}: nothing is sent, the server copy is unchanged, and the status names it`, async () => {
+      const t = await setup();
+      const before = structuredClone(t.row().fields);
+      t.edit(change);
+      await t.advance(10_000);
+      assert.equal(t.server.saves, 0, "nothing was sent");
+      assert.deepEqual(t.row().fields, before, "the server copy is unchanged");
+      const status = t.bridge.status();
+      assert.ok(status.notStored.includes(name), `${name} is not named in: ${status.notStored.join(", ")}`);
+      assert.match(status.text, /with exceptions/);
+      assert.equal(status.confirmed, false);
+      assert.equal(t.bridge.hasUnsavedWork(), false, "nothing waits to be sent, and it is still said not stored");
+    });
+  }
+
+  test("what the Studio holds for each stays in the Studio", async () => {
+    const t = await setup();
+    for (const [, change] of changes) t.edit(change);
+    await t.advance(10_000);
+    assert.equal(t.current().data.jerseyNumber, "99");
+    assert.equal(t.current().data.recruitingStatus, "committed");
+    assert.equal(t.current().design.motion, "calm");
+    assert.equal(t.server.saves, 0);
+  });
+});

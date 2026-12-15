@@ -237,3 +237,12 @@ describe("the loader", () => {
     assert.deepEqual(received, original);
   });
 });
+
+describe("the demo does not misstate why a link is refused", () => {
+  test("it no longer removes links, or says an empty address is the problem", async () => {
+    const boot = await readFile(new URL("./studio-boot.js", import.meta.url), "utf8");
+    assert.doesNotMatch(boot, /no web address/i);
+    assert.doesNotMatch(boot, /highlightLinks\s*=\s*kept/);
+    assert.doesNotMatch(boot, /loadProfile\(studio\)/);
+  });
+});

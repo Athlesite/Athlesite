@@ -11,8 +11,9 @@ independent (Codex) review.** Written 2026-12-15, from `main` + the M1 draft wor
 highlight links were refused because they had "no web address". **That is wrong.** All 24 example links have an
 empty address, and a draft **accepts** an empty address (an empty slot is valid). The one example that is refused
 (Jordan Bell, the one used in the demo) is refused because its link carries extra keys, `poster` and the focus
-point `x`/`y`, and a draft accepts a link of exactly `{label, url}`. Details in §6. The demo's on-screen note
-(`scripts/design-demo/studio-boot.js`) still has the wrong wording; fixing it is a code change, outside this task.
+point `x`/`y`, and a draft accepts a link of exactly `{label, url}`. Details in §6. **Fixed since** on branch
+`claude/studio-adapter-compat`: the adapter sends links as `{label, url}`, the demo's misleading note and its
+workaround are gone, and `committed` is held and reported (§10).
 
 **How the evidence was gathered.** Studio side: the approved snapshot read directly (`src/profile.js`,
 `src/studio/editors.js`, `src/sports.js`, `src/render.js`, `src/public-view.js`, `02-VISIBILITY-MATRIX.md`),
@@ -393,6 +394,11 @@ recovery, the hidden-editor handling and the mock's fidelity; any public statist
 step 1 of §7 do not need it.
 
 ## 10. The smallest safe next engineering task
+
+**Step 1 of §7 is done** on `claude/studio-adapter-compat` (film links sent as label and address only and trimmed,
+the draft's link rule and reasons used before saving, `committed` held and reported, the demo note corrected,
+with regression tests). The next smallest task is step 3 (use the shared link rule inside the Studio's own input,
+which is Willy's code and needs his agreement). Original text of step 1:
 
 **Step 1 of §7**: in the adapter, strip `poster`, `x` and `y` from each film link and report them as unsupported,
 trim link addresses, stop sending `committed`, and correct the demo note. It changes no SQL, no contract, no

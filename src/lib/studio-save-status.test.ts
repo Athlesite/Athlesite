@@ -105,3 +105,36 @@ describe("what each state says and offers", () => {
     assert.equal(toStudioStatus(null).studioState, "saving");
   });
 });
+
+describe("problems found before sending", () => {
+  test("a problem the athlete must fix is never saved or unsaved, whatever the controller says", () => {
+    for (const phase of ["saved", "unsaved", "invalid"] as const) {
+      const status = toStudioStatus(snap({ phase }), { issues: ['Video 2 "Old one": Use https:// at the start.'] });
+      assert.equal(status.kind, "invalid", phase);
+      assert.equal(status.studioState, "error", phase);
+      assert.equal(status.confirmed, false);
+      assert.match(status.detail, /Video 2 "Old one": Use https:\/\//);
+      assert.match(status.detail, /kept here and not saved/);
+      assert.deepEqual(status.issues, ['Video 2 "Old one": Use https:// at the start.']);
+    }
+  });
+
+  test("no problems leaves every state as it was", () => {
+    assert.equal(toStudioStatus(snap(), { issues: [] }).kind, "saved");
+    assert.deepEqual(toStudioStatus(snap()).issues, []);
+  });
+
+  test("a block is still a block: the problems do not hide why nothing is sent", () => {
+    assert.equal(toStudioStatus(snap({ phase: "blocked", blocked: "offline" }), { issues: ["x."] }).kind, "offline");
+    assert.equal(toStudioStatus(snap({ phase: "conflict" }), { issues: ["x."] }).kind, "conflict");
+  });
+
+  test("the committed status is named in the saved detail and the draft is said to keep the old one", () => {
+    const status = toStudioStatus(snap(), { notStored: ["recruitingStatus (committed)", "jerseyNumber"] });
+    assert.equal(status.kind, "saved");
+    assert.match(status.text, /with exceptions/);
+    assert.match(status.detail, /"committed" cannot be saved yet/);
+    assert.match(status.detail, /earlier status/);
+    assert.doesNotMatch(toStudioStatus(snap(), { notStored: ["jerseyNumber"] }).detail, /committed/);
+  });
+});

@@ -26,19 +26,9 @@ const list = (items) => (items.length ? esc(items.join(', ')) : 'none');
 // — A mock draft that matches the example athlete, and another account's draft —
 const studio = hooks.getProfile();
 
-// The example athletes' highlight links are placeholders with no web address, which a draft refuses
-// (a link must be https). So that the demo can show a clean save, they are removed at the start and
-// the panel says so. This is the DEMO's example only: a real athlete's links are never removed.
-let startNote = '';
-if (Array.isArray(studio.data.highlightLinks)) {
-  const kept = studio.data.highlightLinks.filter((link) => link && typeof link.url === 'string' && link.url.trim() !== '');
-  const removed = studio.data.highlightLinks.length - kept.length;
-  if (removed > 0) {
-    studio.data.highlightLinks = kept;
-    hooks.loadProfile(studio);
-    startNote = 'This example had ' + removed + ' highlight link(s) with no web address, which a draft refuses. The demo removed them so you can see a clean save.';
-  }
-}
+// Nothing is removed from the example. Its film links are blank rows (a draft accepts those), and a
+// link's poster and focus point stay in the Studio only: the adapter sends label and address, and the
+// panel lists what is not stored.
 const blank = (name) =>
   toDraftFields(
     { ...createEmptyAthleteProfile(), slug: name === 'Other' ? 'demo-other' : 'demo-athlete', firstName: name },
@@ -117,7 +107,6 @@ function render() {
       <p style="margin:4px 0"><b>No place to be saved yet:</b> ${list(status.notStored)}</p>
       <p style="margin:4px 0"><b>Mock revision:</b> ${server.rows.get(OWNER).revision} · saves received: ${server.saves}
         · device storage blocked: ${hooks.blocked.writes} writes</p>
-      ${startNote ? `<p style="margin:4px 0;color:#5E6068">${esc(startNote)}</p>` : ''}
       ${note ? `<p style="margin:4px 0;color:#7A4B00">${esc(note)}</p>` : ''}
       <div style="margin:6px 0">${actions}</div>
       <p style="margin:8px 0 2px"><b>Make the mock backend misbehave</b> (applies to the next save):</p>

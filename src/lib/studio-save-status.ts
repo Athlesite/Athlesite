@@ -54,6 +54,8 @@ export type StudioSaveStatus = {
   pending: string[];
   /** Studio fields that have nowhere to be saved yet. */
   notStored: string[];
+  /** Problems found before sending, one sentence each, e.g. a film link that is not https. */
+  issues: string[];
 };
 
 const SHORT: Record<StudioSaveKind, string> = {
@@ -84,9 +86,10 @@ const names = (fields: Iterable<string>) => [...new Set([...fields].map(studioNa
 
 export function toStudioStatus(
   snapshot: AutosaveSnapshot | null,
-  options: { notStored?: string[]; mock?: boolean; noDraft?: boolean } = {}
+  options: { notStored?: string[]; mock?: boolean; noDraft?: boolean; issues?: string[] } = {}
 ): StudioSaveStatus {
   const notStored = options.notStored ?? [];
+  const issues = options.issues ?? [];
   const mock = options.mock ?? false;
   const where = mock ? " (mock: not on a server)" : "";
 
@@ -109,6 +112,7 @@ export function toStudioStatus(
     actions,
     pending,
     notStored,
+    issues,
   });
 
   if (options.noDraft) {
@@ -122,6 +126,18 @@ export function toStudioStatus(
     ...snapshot.unconfirmed,
   ]);
   const edits = pending.length === 1 ? "1 change is" : `${pending.length} changes are`;
+
+  // A problem the athlete has to fix is never "saved" or "unsaved", whatever else is going on.
+  if (issues.length > 0 && ["saved", "unsaved", "invalid"].includes(snapshot.phase)) {
+    return make(
+      "invalid",
+      "error",
+      "Some changes refused",
+      `These are kept here and not saved: ${issues.join(" ")} Fix them to save.`,
+      [],
+      pending
+    );
+  }
 
   switch (snapshot.phase) {
     case "closed":
@@ -164,7 +180,11 @@ export function toStudioStatus(
       const rest = notStored.length
         ? ` ${notStored.length} Studio field${notStored.length === 1 ? " has" : "s have"} nowhere to be saved yet: ${notStored.join(", ")}.`
         : "";
-      return make("saved", "saved", notStored.length ? `Draft saved${where}, with exceptions` : `Draft saved${where}`, `Everything this draft can hold is saved.${rest}`, [], [], true);
+      // The recruiting status "committed" is the one value that has a field but cannot be stored.
+      const committed = notStored.some((name) => name.startsWith("recruitingStatus"))
+        ? " The recruiting status \"committed\" cannot be saved yet. It stays here, and the saved draft keeps its earlier status."
+        : "";
+      return make("saved", "saved", notStored.length ? `Draft saved${where}, with exceptions` : `Draft saved${where}`, `Everything this draft can hold is saved.${rest}${committed}`, [], [], true);
     }
   }
 }

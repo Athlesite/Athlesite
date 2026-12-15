@@ -9,7 +9,10 @@
  *
  * Three rules:
  *   1. Values cross AS TYPED. Nothing is clamped or repaired here: a value the draft refuses
- *      must reach the session as typed, so the session can hold it and say so.
+ *      must reach the session as typed, so the session can hold it and say so. Two exceptions,
+ *      both explained where they happen: film links are sent as `{label, url}` only (the draft
+ *      accepts nothing else) with spaces trimmed, and a recruiting status the draft cannot hold
+ *      is not sent at all, and is reported.
  *   2. Whatever has nowhere to go is REPORTED, never dropped. `unsupported` lists every Studio
  *      field that has a value but no draft field (jersey number, stats, photos...), and every
  *      design key the contract does not know. The editor keeps them in the Studio's own memory
@@ -20,6 +23,7 @@
 
 import { parseDesignSettings } from "@/lib/design-settings";
 import type { DraftFields } from "@/lib/draft-fields";
+import { trimLink } from "@/lib/studio-link-check";
 
 export type StudioProfile = { data: Record<string, unknown>; design: Record<string, unknown> };
 
@@ -125,6 +129,39 @@ function withoutPaths(design: Record<string, unknown>, paths: readonly string[])
   return copy;
 }
 
+/** A recruiting status the Studio offers and a draft cannot hold yet (founders: approved, not built). */
+export const UNSTORABLE_RECRUITING_STATUS = "committed";
+
+/** The film link keys a draft stores. Anything else on a link is presentation only. */
+const LINK_KEYS = ["label", "url"];
+
+/**
+ * A film link as a draft takes it: `label` and `url` only, with spaces around the address trimmed.
+ * Whatever else the Studio keeps on a link (a poster, a focus point) stays in the Studio. Anything
+ * that is not a link is passed through untouched, so the draft refuses it and the athlete is told.
+ */
+function filmLinksForDraft(links: unknown): unknown {
+  if (!Array.isArray(links)) return links;
+  return links.map((link) => {
+    if (!isObject(link)) return link;
+    return { label: link.label ?? "", url: trimLink(link.url ?? "") };
+  });
+}
+
+/** Names of presentation-only link keys that hold something, e.g. `highlightLinks.poster`. */
+function linkMetadata(links: unknown): string[] {
+  if (!Array.isArray(links)) return [];
+  const found = new Set<string>();
+  for (const link of links) {
+    if (!isObject(link)) continue;
+    for (const [key, value] of Object.entries(link)) {
+      if (LINK_KEYS.includes(key)) continue;
+      if (value !== undefined && value !== null && value !== "") found.add(`highlightLinks.${key}`);
+    }
+  }
+  return [...found].sort();
+}
+
 /** Decides which design keys the contract does not know. Injectable so both answers can be tested. */
 export type DesignProbe = (design: unknown) => string[];
 
@@ -132,8 +169,15 @@ export function studioToDraft(profile: StudioProfile, probe: DesignProbe = unkno
   const data = isObject(profile.data) ? profile.data : {};
   const fields: Record<string, unknown> = {};
 
+  const held: string[] = [];
   for (const [studioKey, field] of DATA_FIELD_MAP) {
-    if (studioKey in data) fields[field] = data[studioKey];
+    if (!(studioKey in data)) continue;
+    const value = data[studioKey];
+    if (studioKey === "highlightLinks") fields[field] = filmLinksForDraft(value);
+    else if (studioKey === "recruitingStatus" && value === UNSTORABLE_RECRUITING_STATUS) {
+      // Not sent: the draft would refuse it, and refusing is not the same as keeping the old value.
+      held.push(`recruitingStatus (${UNSTORABLE_RECRUITING_STATUS})`);
+    } else fields[field] = value;
   }
   const social = isObject(data.social) ? data.social : {};
   for (const [studioKey, field] of SOCIAL_FIELD_MAP) {
@@ -148,9 +192,11 @@ export function studioToDraft(profile: StudioProfile, probe: DesignProbe = unkno
   return {
     fields: fields as Partial<DraftFields>,
     unsupported: {
-      data: Object.keys(data)
-        .filter((key) => !MAPPED_DATA_KEYS.has(key) && hasValue(data[key]))
-        .sort(),
+      data: [
+        ...Object.keys(data).filter((key) => !MAPPED_DATA_KEYS.has(key) && hasValue(data[key])),
+        ...linkMetadata(data.highlightLinks),
+        ...held,
+      ].sort(),
       design: designUnknown,
       social: Object.keys(social).filter((key) => !knownSocial.has(key) && hasValue(social[key])).sort(),
     },
@@ -183,7 +229,10 @@ export function diffFields(before: Partial<DraftFields>, after: Partial<DraftFie
 export function draftToStudio(fields: Partial<DraftFields>, base: StudioProfile): StudioProfile {
   const data: Record<string, unknown> = { ...base.data };
   for (const [studioKey, field] of DATA_FIELD_MAP) {
-    if (field in fields) data[studioKey] = structuredClone(fields[field]);
+    if (!(field in fields)) continue;
+    // A status the draft cannot hold stays as the Studio has it: the draft's value is only stale.
+    if (studioKey === "recruitingStatus" && base.data.recruitingStatus === UNSTORABLE_RECRUITING_STATUS) continue;
+    data[studioKey] = studioKey === "highlightLinks" ? linksWithMetadata(fields[field], base.data.highlightLinks) : structuredClone(fields[field]);
   }
   const social: Record<string, unknown> = isObject(base.data.social) ? { ...base.data.social } : {};
   for (const [studioKey, field] of SOCIAL_FIELD_MAP) {
@@ -199,6 +248,28 @@ export function draftToStudio(fields: Partial<DraftFields>, base: StudioProfile)
     }
   }
   return { data, design };
+}
+
+/**
+ * Film links from the draft, with the presentation-only keys (poster, focus) put back from the
+ * Studio's own links. A link gets them back only if the Studio has the very same label and
+ * address, so a different video never inherits another one's poster.
+ */
+function linksWithMetadata(stored: unknown, current: unknown): unknown {
+  if (!Array.isArray(stored)) return structuredClone(stored);
+  const mine = Array.isArray(current) ? current.filter(isObject) : [];
+  const used = new Set<number>();
+  return stored.map((link) => {
+    const copy = structuredClone(link);
+    if (!isObject(copy)) return copy;
+    const at = mine.findIndex(
+      (own, index) => !used.has(index) && own.label === copy.label && trimLink(own.url) === copy.url
+    );
+    if (at < 0) return copy;
+    used.add(at);
+    const extras = Object.fromEntries(Object.entries(mine[at]).filter(([key]) => !LINK_KEYS.includes(key)));
+    return { ...copy, ...structuredClone(extras) };
+  });
 }
 
 /** The Studio's own name for a draft field, for messages an athlete reads. */

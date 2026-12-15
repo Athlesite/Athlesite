@@ -41,6 +41,7 @@ import {
   type DesignProbe,
   type StudioProfile,
 } from "@/lib/studio-draft-mapping";
+import { linkIssues } from "@/lib/studio-link-check";
 import { toStudioStatus, type StudioSaveStatus } from "@/lib/studio-save-status";
 
 export type StudioDraftBridge = {
@@ -109,7 +110,7 @@ export async function openStudioDraft(options: BridgeOptions): Promise<BridgeOpe
 }
 
 function failedOpen(kind: StudioSaveStatus["kind"], mock: boolean, text: string, detail: string): StudioSaveStatus {
-  return { kind, studioState: "error", text, short: text, detail, confirmed: false, mock, actions: ["recheck"], pending: [], notStored: [] };
+  return { kind, studioState: "error", text, short: text, detail, confirmed: false, mock, actions: ["recheck"], pending: [], notStored: [], issues: [] };
 }
 
 class Bridge implements StudioDraftBridge {
@@ -119,6 +120,8 @@ class Bridge implements StudioDraftBridge {
   /** What the Studio looked like, as draft fields, when the bridge last heard from it. */
   private last: Partial<DraftFields>;
   private notStored: string[] = [];
+  /** Film links a draft would refuse, said in words. Found before anything is sent. */
+  private issues: string[] = [];
   private listeners = new Set<(status: StudioSaveStatus) => void>();
   private disposed = false;
   /** Counts replacements of the session, so an answer for an old one is ignored. */
@@ -132,6 +135,7 @@ class Bridge implements StudioDraftBridge {
     const mapped = studioToDraft(this.studio, options.designProbe);
     this.last = mapped.fields;
     this.notStored = unsupportedList(mapped.unsupported);
+    this.issues = linkIssues(this.studio.data.highlightLinks, "Video");
     this.session = openDraftSession(options.backend, options.ownerUserId, draft);
     this.autosave = this.makeAutosave();
     // The Studio as it was handed over may differ from the draft: those are edits like any other.
@@ -161,6 +165,7 @@ class Bridge implements StudioDraftBridge {
     if (this.autosave.snapshot().blocked === "account-changed") return;
     const mapped = studioToDraft(profile, this.options.designProbe);
     this.notStored = unsupportedList(mapped.unsupported);
+    this.issues = linkIssues(profile.data.highlightLinks, "Video");
     const changes = diffFields(this.last, mapped.fields);
     this.last = mapped.fields;
     if (Object.keys(changes).length > 0) this.autosave.edit(changes);
@@ -172,6 +177,7 @@ class Bridge implements StudioDraftBridge {
     return toStudioStatus(snapshot, {
       mock: this.options.mock,
       notStored: snapshot.blocked === "account-changed" ? [] : this.notStored,
+      issues: snapshot.blocked === "account-changed" ? [] : this.issues,
     });
   }
 
