@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
+import { loadExamples } from "@/dev/studio-lab/examples";
 import { assertDevelopment } from "@/dev/studio-lab/dev-guard";
 import { buildLabPage } from "@/dev/studio-lab/state";
 import { StudioLabView } from "@/dev/studio-lab/view";
@@ -18,5 +19,7 @@ export default async function StudioLabPage({
   assertDevelopment();
   const host = (await headers()).get("host") ?? "";
   if (!LOCAL_HOST.test(host)) notFound();
-  return <StudioLabView page={buildLabPage(await searchParams, "http://" + host)} />;
+  const examples = await loadExamples();
+  if (Object.keys(examples).length === 0) notFound();
+  return <StudioLabView page={buildLabPage(await searchParams, "http://" + host, examples)} />;
 }

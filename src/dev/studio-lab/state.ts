@@ -14,7 +14,7 @@ import {
   withLook,
   type LookId,
 } from "@/lib/studio-render/index";
-import { EXAMPLES } from "@/lib/studio-render/ported/mock-athletes";
+import type { Examples } from "@/dev/studio-lab/examples";
 import { toPreviewDocument } from "@/lib/studio-render/preview-document";
 
 export const DEVICES = {
@@ -33,17 +33,15 @@ export type LabState = {
   fonts: "fallback" | "google";
 };
 
-export const ATHLETE_SLUGS = Object.keys(EXAMPLES);
-
 type Raw = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
-export function parseState(raw: Raw): LabState {
+export function parseState(raw: Raw, slugs: string[]): LabState {
   const athlete = one(raw.athlete);
   const look = one(raw.look);
   const device = one(raw.device);
   return {
-    athlete: athlete && ATHLETE_SLUGS.includes(athlete) ? athlete : ATHLETE_SLUGS[0],
+    athlete: athlete && slugs.includes(athlete) ? athlete : slugs[0],
     look: look && isLookId(look) ? look : "own",
     device: device === "phone" ? "phone" : "desktop",
     view: one(raw.view) === "public" ? "public" : "full",
@@ -65,17 +63,18 @@ export function hrefFor(state: LabState, change: Partial<LabState> = {}): string
   return "/studio-lab?" + q.toString();
 }
 
-export type LabPage = { state: LabState; srcDoc: string; changes: ConstrainChange[] };
+export type LabPage = { state: LabState; slugs: string[]; srcDoc: string; changes: ConstrainChange[] };
 
-export function buildLabPage(raw: Raw, origin: string): LabPage {
-  const state = parseState(raw);
-  let profile = normalizeStudioProfile(EXAMPLES[state.athlete]);
+export function buildLabPage(raw: Raw, origin: string, examples: Examples): LabPage {
+  const slugs = Object.keys(examples);
+  const state = parseState(raw, slugs);
+  let profile = normalizeStudioProfile(examples[state.athlete]);
   if (state.look !== "own") profile = withLook(profile, state.look);
   const { value, changes } = constrainProfile(profile);
   let shown = normalizeStudioProfile(value);
   if (state.view === "public") shown = publicStudioView(shown, "adult");
   const html = renderStudioPage(shown, { base: origin + "/studio-lab/", intro: state.opening ? "always" : "never" });
-  return { state, srcDoc: toPreviewDocument(html, { origin, fonts: state.fonts }), changes };
+  return { state, slugs, srcDoc: toPreviewDocument(html, { origin, fonts: state.fonts }), changes };
 }
 
 export { LOOK_IDS };

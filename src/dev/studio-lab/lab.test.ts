@@ -10,9 +10,12 @@ import { GET as getStatic } from "@/app/(dev)/studio-lab/src/site/[file]/route";
 import StudioLabPage from "@/app/(dev)/studio-lab/page";
 import { assertDevelopment, isDevelopment } from "@/dev/studio-lab/dev-guard";
 import { serveAsset, serveStatic } from "@/dev/studio-lab/handlers";
-import { ATHLETE_SLUGS, buildLabPage, hrefFor, parseState } from "@/dev/studio-lab/state";
+import { loadExamples } from "@/dev/studio-lab/examples";
+import { buildLabPage, hrefFor, parseState } from "@/dev/studio-lab/state";
 import { LOOK_IDS } from "@/lib/studio-render/index";
 
+const examples = await loadExamples();
+const ATHLETE_SLUGS = Object.keys(examples);
 const original = process.env.NODE_ENV;
 const setEnv = (v: string | undefined) => {
   if (v === undefined) delete (process.env as Record<string, string | undefined>).NODE_ENV;
@@ -35,6 +38,13 @@ describe("development-only gate", () => {
     await assert.rejects(() => StudioLabPage({ searchParams: Promise.resolve({}) }), /notFound/);
     await assert.rejects(() => getStatic(new Request("http://localhost/x"), { params: Promise.resolve({ file: "site.js" }) }), /notFound/);
     await assert.rejects(() => getAsset(new Request("http://localhost/x"), { params: Promise.resolve({ path: ["img", "a.jpg"] }) }), /notFound/);
+  });
+
+  it("the example athletes are not loaded at all in production", async () => {
+    setEnv("production");
+    assert.deepEqual(await loadExamples(), {});
+    setEnv("development");
+    assert.equal(Object.keys(await loadExamples()).length, 15);
   });
 
   it("in development the static route serves the approved files", async () => {
@@ -80,7 +90,7 @@ describe("file serving", () => {
 
 describe("preview state", () => {
   it("only accepts values from fixed lists", () => {
-    const s = parseState({ athlete: "../../etc/passwd", look: "<script>", device: "tablet", view: "x", opening: "yes", fonts: "evil" });
+    const s = parseState({ athlete: "../../etc/passwd", look: "<script>", device: "tablet", view: "x", opening: "yes", fonts: "evil" }, ATHLETE_SLUGS);
     assert.equal(s.athlete, ATHLETE_SLUGS[0]);
     assert.equal(s.look, "own");
     assert.equal(s.device, "desktop");
@@ -90,15 +100,15 @@ describe("preview state", () => {
   });
 
   it("round-trips through its own address", () => {
-    const s = parseState({ athlete: ATHLETE_SLUGS[3], look: "portrait", device: "phone", view: "public", opening: "on", fonts: "google" });
+    const s = parseState({ athlete: ATHLETE_SLUGS[3], look: "portrait", device: "phone", view: "public", opening: "on", fonts: "google" }, ATHLETE_SLUGS);
     const q = Object.fromEntries(new URL("http://x" + hrefFor(s)).searchParams);
-    assert.deepEqual(parseState(q), s);
+    assert.deepEqual(parseState(q, ATHLETE_SLUGS), s);
   });
 
   it("builds a document for every athlete, look, device-independent, in both views", () => {
     let n = 0;
     for (const athlete of ATHLETE_SLUGS) for (const look of LOOK_IDS) for (const view of ["full", "public"]) {
-      const page = buildLabPage({ athlete, look, view }, "http://localhost:3000");
+      const page = buildLabPage({ athlete, look, view }, "http://localhost:3000", examples);
       assert.ok(page.srcDoc.includes('<body class="look-' + look));
       assert.deepEqual(page.changes, [], athlete + "/" + look + "/" + view);
       n++;

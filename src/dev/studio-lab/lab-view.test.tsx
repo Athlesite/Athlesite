@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { loadExamples } from "@/dev/studio-lab/examples";
 import { buildLabPage, DEVICES } from "@/dev/studio-lab/state";
 import { SANDBOX, StudioLabView } from "@/dev/studio-lab/view";
 import { render } from "@/test-support/render";
 
+const examples = await loadExamples();
 const ORIGIN = "http://localhost:3000";
 
 describe("preview page view", () => {
   it("isolates the frame: scripts only, no same-origin, popups, forms, top navigation or modals", async () => {
     assert.equal(SANDBOX, "allow-scripts");
-    const page = buildLabPage({ athlete: "aaliyah-grant", look: "editorial" }, ORIGIN);
+    const page = buildLabPage({ athlete: "aaliyah-grant", look: "editorial" }, ORIGIN, examples);
     const view = await render(<StudioLabView page={page} />);
     const frame = view.container.querySelector("iframe")!;
     assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
@@ -25,7 +27,7 @@ describe("preview page view", () => {
 
   it("Desktop and Phone set the frame width the page's own breakpoints react to", async () => {
     for (const device of ["desktop", "phone"] as const) {
-      const page = buildLabPage({ athlete: "aaliyah-grant", device }, ORIGIN);
+      const page = buildLabPage({ athlete: "aaliyah-grant", device }, ORIGIN, examples);
       const view = await render(<StudioLabView page={page} />);
       const frame = view.container.querySelector("iframe")!;
       assert.equal(frame.getAttribute("data-device"), device);
@@ -36,7 +38,7 @@ describe("preview page view", () => {
   });
 
   it("offers every look, both devices and both views, and marks the current ones", async () => {
-    const page = buildLabPage({ athlete: "aaliyah-grant", look: "prospect", device: "phone" }, ORIGIN);
+    const page = buildLabPage({ athlete: "aaliyah-grant", look: "prospect", device: "phone" }, ORIGIN, examples);
     const view = await render(<StudioLabView page={page} />);
     const links = [...view.container.querySelectorAll("a")];
     const current = links.filter((a) => a.getAttribute("aria-current") === "true").map((a) => a.textContent);

@@ -1,6 +1,6 @@
 import { lookName, type LookId } from "@/lib/studio-render/index";
 
-import { ATHLETE_SLUGS, DEVICES, LOOK_IDS, hrefFor, type DeviceId, type LabPage } from "@/dev/studio-lab/state";
+import { DEVICES, LOOK_IDS, hrefFor, type DeviceId, type LabPage } from "@/dev/studio-lab/state";
 
 /**
  * The preview page's content. Plain and synchronous so it can be rendered in a test.
@@ -65,7 +65,7 @@ export function StudioLabView({ page }: { page: LabPage }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="w-20 text-sm text-white/60">Athlete</span>
-          {ATHLETE_SLUGS.map((slug) => (
+          {page.slugs.map((slug) => (
             <Chip key={slug} href={hrefFor(state, { athlete: slug })} on={state.athlete === slug}>{slug}</Chip>
           ))}
         </div>
