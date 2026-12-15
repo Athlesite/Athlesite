@@ -13,6 +13,7 @@
  *   - Every sign-in check made through `backend`, and every sign-in report, is an
  *     observation. Checks are numbered when they are ISSUED; when a check actually looks at
  *     the browser is not known, only that it is after it was issued and before it answers.
+ *
  * Rules (see docs/proposals/editor-identity.md):
  * - An answer naming anyone but the reported account, or nobody, is put in force at once
  *   (fail closed), even if it is already in force: from then on no check issued before that
@@ -27,12 +28,10 @@
  *   yet): it asks for one fresh check, which restores the account if it finds it.
  * - A check that cannot be made (offline, no answer) is no observation. It neither hides
  *   nor confirms.
- *   So a stale check can never reopen a hidden draft, while any check, superseded or not,
- *   that finds another account hides it at once.
- *   - A check that cannot be made (offline, no answer) is no observation: it neither hides
- *     nor confirms anything. What is hidden stays hidden until a newer check answers.
- *   - The observation is applied before the caller sees the answer, so nothing acting on
- *     the answer can run ahead of it.
+ * - The observation is applied before the caller sees the answer, so nothing acting on
+ *   the answer can run ahead of it.
+ * So a stale check can never reopen a hidden draft, while any check, superseded or not,
+ * that finds another account hides it at once.
  *
  * What it cannot do: notice a switch before something looks. Between the browser changing
  * account and the next check or report there is always a window, as long as one round trip
