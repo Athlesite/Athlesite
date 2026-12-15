@@ -1,0 +1,13 @@
+{
+  "source": "design-v1.2 (3a1784aa6853e567a319923481862a5136ba73cf), studio-v1/src/site, copied unchanged",
+  "files": {
+    "base.css": "d38226931dd79aca332927d68241f8bac4b3d79a1ea669b534a626a89bc039fa",
+    "cinematic.css": "1975c471b45961e630a85de193d65ee4de5d90434cb25a56ec6cb10db620d62e",
+    "editorial.css": "b8ab80d5173212f290fe79315548a2189086408e19ff3202e6391b460c08842d",
+    "highlight.css": "f16287c91c8582fceba636d660e983ecde2871539b02579deb3733c25ef537d3",
+    "portrait.css": "aa66f4dd8499058181de4c18dcb39003e1fa48a020133b9e1f225685f45158a4",
+    "prospect.css": "3d5307525abbf3a1bb231f3432550bd80a54dbe9aa86381f3ce48bb5db250254",
+    "showcase.css": "2b91b308862491cdfdb42f689558ad741f43331a61a98eb15cd94cba409a3340",
+    "site.js": "6ac2136f6d822742e79d4cefa64fb525ffcc3922c19143d2c6bfaf7cbfd47e8f"
+  }
+}

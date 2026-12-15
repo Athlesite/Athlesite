@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Willy's approved look styles and script, copied unchanged and hash-checked
+    // (scripts/studio-lab/static-manifest.mjs). They are not edited to satisfy a linter.
+    "src/dev/studio-lab/static/**",
   ]),
 ]);
 

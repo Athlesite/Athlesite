@@ -1,0 +1,153 @@
+/**
+ * Presentation-layer constraint for the Studio preview. LOCAL DEVELOPMENT ONLY, NOT SECURITY-APPROVED.
+ *
+ * Whatever is about to be rendered is cleaned first, so the approved renderer never sees hidden
+ * direction-changing characters, oversized lists, odd value types, links a draft would refuse, or
+ * image references that point anywhere but the page's own photo folder. The renderer is not
+ * changed; this runs in front of it. The iframe sandbox and the page's own policy
+ * (`preview-document.ts`) are the real containment; this keeps the page honest and the output
+ * small and predictable.
+ *
+ * It is NOT the draft validator and does not change it. Whether the invisible-character rule
+ * should be shared is the open review item in docs/proposals/url-rule-invisible-characters.md.
+ * The character list below is written as numbers so no invisible character lives in this file.
+ */
+
+import { isAcceptableHighlightUrl } from "@/lib/highlight-url";
+
+export type ConstrainChange = { path: string; reason: string };
+export type ConstrainResult<T> = { value: T; changes: ConstrainChange[] };
+
+export const LIMITS = {
+  depth: 6,
+  keysPerObject: 80,
+  defaultArray: 60,
+  string: 6000,
+  arrays: {
+    gallery: 24,
+    highlightLinks: 8,
+    filmLinks: 8,
+    profileLinks: 10,
+    stats: 16,
+    milestones: 12,
+    results: 60,
+    nilOffers: 12,
+    nilAudience: 8,
+    nilPartners: 12,
+  } as Record<string, number>,
+};
+
+/** Code point ranges removed from every string. Not kept: they hide, reorder or smuggle text. */
+const REMOVED: Array<[number, number]> = [
+  [0x00, 0x08], [0x0b, 0x0c], [0x0e, 0x1f], [0x7f, 0x9f], // controls, except tab, newline, return
+  [0xad, 0xad], // soft hyphen
+  [0x34f, 0x34f], // combining grapheme joiner
+  [0x61c, 0x61c], // arabic letter mark
+  [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f], // fillers and mongolian selectors
+  [0x200b, 0x200b], // zero width space (ZWJ, ZWNJ, LRM and RLM are kept: real scripts need them)
+  [0x2028, 0x202e], // line and paragraph separators, bidi embeddings and overrides
+  [0x2060, 0x206f], // word joiner, invisible operators, deprecated format controls, bidi isolates
+  [0x3164, 0x3164], [0xfe00, 0xfe0f], // hangul filler, variation selectors
+  [0xfeff, 0xfeff], [0xffa0, 0xffa0], [0xfff9, 0xfffb], // byte order mark, halfwidth filler, annotation marks
+  [0xe0000, 0xe0fff], // tag characters and variation selector supplement
+];
+
+function rangeSource(): string {
+  const hex = (n: number) => (n > 0xffff ? "\\u{" + n.toString(16) + "}" : "\\u" + n.toString(16).padStart(4, "0"));
+  return REMOVED.map(([a, b]) => (a === b ? hex(a) : hex(a) + "-" + hex(b))).join("");
+}
+const REMOVED_RE = new RegExp("[" + rangeSource() + "]", "gu");
+const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Images may only be a relative path inside the page's own photo folder. */
+export function isAllowedImagePath(value: string): boolean {
+  if (!/^assets\/img\/[A-Za-z0-9._\-/]+$/.test(value)) return false;
+  if (value.split("/").some((part) => part === ".." || part === "." || part === "")) return false;
+  return /\.(jpe?g|png|webp|avif|gif)$/i.test(value);
+}
+
+const IMAGE_KEY = /(^src$|.Url$|.Src$)/;
+const LINK_KEY = /^(url|href|link)$/i;
+
+export function cleanText(value: string): string {
+  return value.normalize("NFC").replace(REMOVED_RE, "");
+}
+
+export function constrainProfile<T>(input: T): ConstrainResult<T> {
+  const changes: ConstrainChange[] = [];
+  const note = (path: string, reason: string) => {
+    if (changes.length < 200) changes.push({ path, reason });
+  };
+
+  function walk(value: unknown, path: string, key: string, depth: number): unknown {
+    if (value === null || value === undefined) return value === undefined ? undefined : null;
+    if (typeof value === "boolean") return value;
+    if (typeof value === "number") {
+      if (Number.isFinite(value)) return value;
+      note(path, "number was not finite");
+      return null;
+    }
+    if (typeof value === "string") {
+      let out = cleanText(value);
+      if (LINK_KEY.test(key) && out !== value.trim() && out !== value) {
+        // A link with hidden characters inside is refused whole, never silently repaired: the
+        // repaired address could be a different place than the one the athlete pasted.
+        note(path, "link had hidden characters inside it; removed");
+        return "";
+      }
+      if (out !== value) note(path, "removed hidden or direction-changing characters");
+      if (out.length > LIMITS.string) {
+        out = out.slice(0, LIMITS.string);
+        note(path, "text was too long and was cut");
+      }
+      if (out !== "" && LINK_KEY.test(key) && !isAcceptableHighlightUrl(out)) {
+        note(path, "link is not one a draft would accept; removed");
+        return "";
+      }
+      if (out !== "" && IMAGE_KEY.test(key) && !isAllowedImagePath(out)) {
+        note(path, "image is not inside the page's own photo folder; removed");
+        return "";
+      }
+      return out;
+    }
+    if (depth >= LIMITS.depth) {
+      note(path, "nested too deeply; removed");
+      return undefined;
+    }
+    if (Array.isArray(value)) {
+      const max = LIMITS.arrays[key] ?? LIMITS.defaultArray;
+      if (value.length > max) note(path, "list was too long and was cut to " + max);
+      const out: unknown[] = [];
+      for (const [i, item] of value.slice(0, max).entries()) {
+        const cleaned = walk(item, path + "[" + i + "]", key, depth + 1);
+        out.push(cleaned === undefined ? null : cleaned);
+      }
+      return out;
+    }
+    if (typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      let count = 0;
+      for (const k of Object.keys(value as object)) {
+        if (BLOCKED_KEYS.has(k)) {
+          note(path + "." + k, "key not allowed; removed");
+          continue;
+        }
+        if (++count > LIMITS.keysPerObject) {
+          note(path, "object had too many keys; the rest were removed");
+          break;
+        }
+        const cleanedKey = cleanText(k);
+        if (cleanedKey !== k) note(path + "." + k, "hidden characters in a key; removed from the name");
+        if (cleanedKey === "" || BLOCKED_KEYS.has(cleanedKey)) continue;
+        const v = walk((value as Record<string, unknown>)[k], path + "." + cleanedKey, cleanedKey, depth + 1);
+        if (v !== undefined) out[cleanedKey] = v;
+      }
+      return out;
+    }
+    note(path, "value type not allowed (" + typeof value + "); removed");
+    return undefined;
+  }
+
+  const value = walk(input, "$", "", 0) as T;
+  return { value, changes };
+}

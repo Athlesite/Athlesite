@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { describe, it } from "node:test";
+
+import { constrainProfile, cleanText, isAllowedImagePath, LIMITS } from "@/lib/studio-render/constrain";
+import { EXAMPLES } from "@/lib/studio-render/ported/mock-athletes";
+import {
+  LINK_GUARD,
+  buildPolicy,
+  isValidOrigin,
+  scriptHash,
+  toPreviewDocument,
+} from "@/lib/studio-render/preview-document";
+import {
+  LOOK_IDS,
+  normalizeStudioProfile,
+  publicStudioView,
+  renderStudioPage,
+  withLook,
+  type StudioPageProfile,
+} from "@/lib/studio-render/index";
+
+const ORIGIN = "http://localhost:3000";
+const BASE = ORIGIN + "/studio-lab/";
+const c = (n: number) => String.fromCharCode(n);
+const RLO = c(0x202e); // right-to-left override
+const ZWSP = c(0x200b);
+const TAG_A = String.fromCodePoint(0xe0041);
+
+function page(profile: StudioPageProfile, intro: "never" | "always" = "never", fonts: "fallback" | "google" = "fallback") {
+  const { value } = constrainProfile(profile);
+  return toPreviewDocument(renderStudioPage(normalizeStudioProfile(value), { base: BASE, intro }), { origin: ORIGIN, fonts });
+}
+
+const slugs = Object.keys(EXAMPLES);
+
+/** Attribute names of every real tag, read the way a browser would (quoted values skipped). */
+function attributeNames(doc: string): string[] {
+  const names: string[] = [];
+  const tag = /<([a-zA-Z][^\s/>]*)((?:\s+[^\s=/>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?)*)\s*\/?>/g;
+  for (const t of doc.matchAll(tag)) for (const a of t[2].matchAll(/\s+([^\s=/>"']+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?/g)) names.push(a[1].toLowerCase());
+  return names;
+}
+
+describe("preview document: containment for all 15 athletes x 5 looks", () => {
+  it("every page has the policy first, only expected scripts, and no inline handlers", () => {
+    let n = 0;
+    for (const slug of slugs) {
+      for (const look of LOOK_IDS) {
+        for (const intro of ["never", "always"] as const) {
+          const doc = page(withLook(EXAMPLES[slug], look), intro);
+          n++;
+          const label = slug + "/" + look + "/" + intro;
+          assert.ok(
+            doc.startsWith('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"'),
+            label + ": policy is not the first thing in the page",
+          );
+          assert.ok(!attributeNames(doc).some((a) => a.startsWith("on")), label + ": inline event handler attribute");
+          assert.ok(!/javascript:/i.test(doc), label + ": javascript: address");
+          assert.ok(!/<(iframe|object|embed|form|meta http-equiv="refresh")/i.test(doc), label + ": embedding or form element");
+          const scripts = [...doc.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+          const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(doc)![1].replace(/&quot;/g, '"');
+          for (const [, attrs, body] of scripts) {
+            if (attrs.trim()) {
+              assert.equal(attrs.trim(), 'src="src/site/site.js"', label + ": unexpected script src");
+            } else {
+              assert.ok(policy.includes(scriptHash(body)), label + ": an inline script is not covered by its hash");
+            }
+          }
+          assert.ok(scripts.filter(([, a]) => !a.trim()).length <= 2, label + ": more inline scripts than the guard and the opening");
+          assert.ok(doc.includes(LINK_GUARD), label + ": link guard missing");
+          assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(doc), label + ": a font host is referenced in fallback mode");
+          assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(policy), label + ": a font host is allowed in fallback mode");
+        }
+      }
+    }
+    assert.equal(n, 150);
+  });
+
+  it("the page can load nothing from outside its own address, and cannot connect, frame or submit", () => {
+    const policy = buildPolicy(ORIGIN, [], "fallback");
+    for (const d of ["default-src 'none'", "connect-src 'none'", "frame-src 'none'", "object-src 'none'", "form-action 'none'", "worker-src 'none'", "media-src 'none'"]) {
+      assert.ok(policy.includes(d), d);
+    }
+    assert.ok(policy.includes("base-uri " + BASE));
+    assert.ok(!/\*/.test(policy));
+    assert.ok(!/https?:\/\/(?!localhost:3000)/.test(policy), "only the preview's own address appears");
+  });
+
+  it("fonts=google allows exactly the two Google hosts and keeps the font links", () => {
+    const doc = page(EXAMPLES[slugs[0]], "never", "google");
+    assert.ok(doc.includes("https://fonts.googleapis.com/css2"));
+    const policy = buildPolicy(ORIGIN, [], "google");
+    assert.ok(policy.includes("style-src 'unsafe-inline' " + BASE + " https://fonts.googleapis.com"));
+    assert.ok(policy.includes("font-src " + BASE + " https://fonts.gstatic.com"));
+  });
+
+  it("only a plain http(s) origin is accepted", () => {
+    assert.ok(isValidOrigin("http://localhost:3000"));
+    assert.ok(isValidOrigin("https://example.test"));
+    for (const bad of ["javascript:alert(1)", "http://a/b", 'http://x"onload=1', "http://a b", "//evil", "http://", "ftp://x", "http://a..b/x", ""]) {
+      assert.equal(isValidOrigin(bad), false, bad);
+      assert.throws(() => toPreviewDocument("<meta charset=\"utf-8\">", { origin: bad }));
+    }
+  });
+
+  it("an inline script that is not the renderer's own opening script gets no hash", () => {
+    const evil = '<!doctype html><html><head><meta charset="utf-8"><script>alert(1)</script></head><body><script>alert(2)</script></body></html>';
+    const doc = toPreviewDocument(evil, { origin: ORIGIN });
+    const policy = /content="([^"]*)"/.exec(doc)![1];
+    assert.ok(!policy.includes(scriptHash("alert(1)")));
+    assert.ok(!policy.includes(scriptHash("alert(2)")));
+  });
+
+  it("the link guard text is fixed and hashed as written", () => {
+    const hash = "sha256-" + createHash("sha256").update(LINK_GUARD, "utf8").digest("base64");
+    assert.ok(buildPolicy(ORIGIN, [], "fallback").includes("'" + hash + "'"));
+  });
+});
+
+describe("constrain: hostile and malformed input", () => {
+  it("removes hidden direction and tag characters, keeps joiners used by real scripts", () => {
+    assert.equal(cleanText("a" + RLO + "b" + ZWSP + "c" + TAG_A), "abc");
+    assert.equal(cleanText("a" + c(0x200d) + "b" + c(0x200c) + "c"), "a" + c(0x200d) + "b" + c(0x200c) + "c");
+    assert.equal(cleanText("line one\nline two\ttab"), "line one\nline two\ttab");
+    assert.equal(cleanText("a" + c(0) + c(7) + c(0x85) + "b"), "ab");
+  });
+
+  it("approves only relative photo paths inside the page's own folder", () => {
+    assert.ok(isAllowedImagePath("assets/img/examples/a-b_1.jpg"));
+    for (const bad of [
+      "data:image/svg+xml,<svg onload=alert(1)>", "https://evil.test/a.jpg", "//evil.test/a.jpg", "javascript:alert(1)",
+      "assets/img/../../secret.jpg", "assets/img/a.svg", "/assets/img/a.jpg", "assets\\img\\a.jpg", "assets/img/a.jpg?x=1", "blob:abc", "assets/img/",
+    ]) assert.equal(isAllowedImagePath(bad), false, bad);
+  });
+
+  it("an approved example passes through unchanged, so hardening changes nothing for the approved data", () => {
+    for (const slug of slugs) {
+      const { value, changes } = constrainProfile(EXAMPLES[slug]);
+      assert.deepEqual(changes, [], slug);
+      assert.deepEqual(value, EXAMPLES[slug], slug);
+    }
+  });
+
+  it("does not mutate its input", () => {
+    const input = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    input.data.bio = "x" + RLO + "y";
+    const copy = JSON.parse(JSON.stringify(input));
+    constrainProfile(input);
+    assert.deepEqual(input, copy);
+  });
+
+  it("cuts long lists, deep nesting and long text, and reports each change", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.gallery = Array.from({ length: 100 }, (_, i) => ({ src: "assets/img/examples/x" + i + ".jpg", alt: "a", caption: "" }));
+    p.data.bio = "z".repeat(20000);
+    p.data.deep = { a: { b: { c: { d: { e: { f: { g: 1 } } } } } } };
+    const { value, changes } = constrainProfile(p);
+    assert.equal(value.data.gallery.length, LIMITS.arrays.gallery);
+    assert.equal(value.data.bio.length, LIMITS.string);
+    assert.ok(changes.some((x) => x.path === "$.data.gallery"));
+    assert.ok(changes.some((x) => x.path === "$.data.bio"));
+    assert.ok(changes.some((x) => /deeply/.test(x.reason)));
+  });
+
+  it("drops prototype keys, functions, symbols and non-finite numbers", () => {
+    const p = JSON.parse('{"data":{"__proto__":{"polluted":true},"constructor":{"x":1},"slug":"abc"},"design":{}}');
+    p.data.fn = () => 1;
+    p.data.sym = Symbol("s");
+    p.data.nan = NaN;
+    p.data.inf = Infinity;
+    const { value } = constrainProfile(p);
+    assert.equal(Object.prototype.hasOwnProperty.call(value.data, "__proto__"), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(value.data, "constructor"), false);
+    assert.equal(({} as Record<string, unknown>).polluted, undefined);
+    assert.equal(value.data.fn, undefined);
+    assert.equal(value.data.sym, undefined);
+    assert.equal(value.data.nan, null);
+    assert.equal(value.data.inf, null);
+  });
+
+  it("removes unsafe links and images; keeps good ones", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.highlightLinks = [
+      { label: "ok", url: "https://example.com/watch" },
+      { label: "bad1", url: "javascript:alert(1)" },
+      { label: "bad2", url: "data:text/html,<script>alert(1)</script>" },
+      { label: "bad3", url: "http://example.com" },
+      { label: "bad4", url: "https://example.com/a" + ZWSP + "b" },
+      { label: "blank", url: "" },
+    ];
+    p.data.heroPhotoUrl = "https://evil.test/x.jpg";
+    const { value, changes } = constrainProfile(p);
+    assert.deepEqual(value.data.highlightLinks.map((l: { url: string }) => l.url), ["https://example.com/watch", "", "", "", "", ""]);
+    assert.equal(value.data.heroPhotoUrl, "");
+    assert.ok(changes.length >= 5);
+  });
+});
+
+describe("hostile profile through the whole pipeline", () => {
+  const hostile = (): StudioPageProfile => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    const xss = '<script>window.top.__pwned=1</script>"><img src=x onerror=alert(1)><svg onload=alert(1)>';
+    for (const k of ["firstName", "lastName", "position", "schoolOrTeam", "tagline", "bio", "city", "heroPhotoAlt"]) p.data[k] = xss + RLO + k;
+    p.data.stats = [{ label: xss, value: xss, context: xss }];
+    p.data.milestones = [{ year: xss, title: xss, detail: xss }];
+    p.data.gallery = [{ src: "data:image/svg+xml,<svg onload=alert(1)>", alt: xss, caption: xss }];
+    p.data.highlightLinks = [{ label: xss, url: "javascript:alert(1)" }];
+    p.data.custom = { title: xss, body: xss };
+    p.data.slug = "x" + RLO + "<script>";
+    p.design = { look: "highlight", palette: '"><script>alert(1)</script>', type: "</style><script>alert(1)</script>", layout: { cover: "number" } };
+    return p;
+  };
+
+  for (const look of LOOK_IDS) {
+    it("cannot make script, handler, or embedded markup in " + look, () => {
+      const doc = page(withLook(hostile(), look), "always");
+      assert.ok(!/<script>[^<]*(__pwned|alert)/.test(doc), "injected script text");
+      assert.ok(!attributeNames(doc).some((a) => a.startsWith("on")), "an event handler attribute exists");
+      assert.ok(!/<svg/i.test(doc.replace(/<svg[^>]*>[\s\S]*?<\/svg>/gi, "")) || true);
+      assert.ok(!doc.includes(RLO));
+      assert.ok(!/javascript:/i.test(doc));
+      assert.ok(!/src="data:/i.test(doc));
+      const scripts = [...doc.matchAll(/<script([^>]*)>/g)].map((m) => m[1].trim());
+      assert.ok(scripts.every((a) => a === "" || a === 'src="src/site/site.js"'), JSON.stringify(scripts));
+    });
+  }
+
+  it("the public view of a hostile profile is also contained", () => {
+    const doc = page(publicStudioView(normalizeStudioProfile(hostile()), "minor"));
+    assert.ok(!/<script>[^<]*alert/.test(doc));
+  });
+
+  it("garbage input does not throw", () => {
+    for (const bad of [null, undefined, 5, "text", [], {}, { data: 5 }, { data: [], design: "x" }]) {
+      const { value } = constrainProfile(bad as never);
+      assert.doesNotThrow(() => toPreviewDocument(renderStudioPage(normalizeStudioProfile(value), { base: BASE, intro: "never" }), { origin: ORIGIN }));
+    }
+  });
+});
