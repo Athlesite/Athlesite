@@ -63,18 +63,19 @@ export function hrefFor(state: LabState, change: Partial<LabState> = {}): string
   return "/studio-lab?" + q.toString();
 }
 
-export type LabPage = { state: LabState; slugs: string[]; srcDoc: string; changes: ConstrainChange[] };
+export type LabPage = { state: LabState; slugs: string[]; srcDoc: string | null; changes: ConstrainChange[]; rejected: boolean };
 
 export function buildLabPage(raw: Raw, origin: string, examples: Examples): LabPage {
   const slugs = Object.keys(examples);
   const state = parseState(raw, slugs);
   // Bound and clean the raw data first; only then does the renderer's own normalising see it.
-  const { value, changes } = constrainProfile(examples[state.athlete]);
+  const { value, changes, rejected } = constrainProfile(examples[state.athlete]);
+  if (rejected) return { state, slugs, srcDoc: null, changes, rejected };
   let shown = normalizeStudioProfile(value);
   if (state.look !== "own") shown = withLook(shown, state.look);
   if (state.view === "public") shown = publicStudioView(shown, "adult");
   const html = renderStudioPage(shown, { base: origin + "/studio-lab/", intro: state.opening ? "always" : "never" });
-  return { state, slugs, srcDoc: toPreviewDocument(html, { origin, fonts: state.fonts }), changes };
+  return { state, slugs, srcDoc: toPreviewDocument(html, { origin, fonts: state.fonts }), changes, rejected };
 }
 
 export { LOOK_IDS };

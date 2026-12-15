@@ -64,6 +64,8 @@ const REMOVED_RE = new RegExp("[" + rangeSource() + "]", "gu");
 const DESIGN_CHOICES = new Set(["look", "palette", "type", "accent", "intro", "motion", "photo"]);
 /** Fields the renderer treats as text (it trims, splits and measures them). A number or flag is written out as text, anything else is emptied. */
 const TEXT_KEYS = new Set(["label", "title", "detail", "caption", "alt", "context", "value", "year", "body", "name"]);
+/** Numbers the renderer converts with Number(). Anything that is not a number or text of one is removed (the renderer then uses its default). */
+const NUMBER_KEYS = /^(heroPhoto(PositionX|PositionY|Zoom)|(position|focus)[XY]?|zoom)$/;
 const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** Images may only be a relative path inside the page's own photo folder. */
@@ -100,6 +102,10 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
     if ((LINK_KEY.test(key) || IMAGE_KEY.test(key)) && value !== null && value !== undefined && typeof value !== "string") {
       note(path, "a link or image must be text; removed");
       return "";
+    }
+    if (NUMBER_KEYS.test(key) && value !== null && value !== undefined && typeof value !== "number" && typeof value !== "string") {
+      note(path, "a number was expected; removed");
+      return undefined;
     }
     if (TEXT_KEYS.has(key) && value !== null && value !== undefined && typeof value !== "string") {
       if (typeof value === "number" || typeof value === "boolean") return walk(String(value), path, key, depth, inDesign);
@@ -179,7 +185,10 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
           continue;
         }
         if (++count > LIMITS.keysPerObject) {
-          note(path, "object had too many keys; the rest were removed");
+          // Cutting by key order could drop a recognised field (such as the hidden sections) in
+          // favour of unknown ones, so an object this wide makes the whole profile refused.
+          changes.push({ path, reason: "input was too large; object had too many keys" });
+          budget = -1;
           break;
         }
         const cleanedKey = cleanText(k);

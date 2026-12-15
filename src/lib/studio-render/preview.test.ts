@@ -378,6 +378,26 @@ describe("hostile profile through the whole pipeline", () => {
     assert.equal(constrainProfile(p).rejected, false);
   });
 
+  it("an object with too many keys refuses the whole profile instead of keeping the first ones", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.design = { ...Object.fromEntries(Array.from({ length: LIMITS.keysPerObject + 5 }, (_, i) => ["extra" + i, "x"])), ...p.design, hidden: ["stats"] };
+    const { rejected, value } = constrainProfile(p);
+    assert.equal(rejected, true);
+    assert.deepEqual(value, { data: {}, design: {} });
+  });
+
+  it("photo position and zoom must be numbers", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.heroPhotoPositionX = { toString: "x" };
+    p.data.heroPhotoZoom = ["a"];
+    p.data.heroPhotoPositionY = "0.4";
+    const { value } = constrainProfile(p);
+    assert.equal(value.data.heroPhotoPositionX, undefined);
+    assert.equal(value.data.heroPhotoZoom, undefined);
+    assert.equal(value.data.heroPhotoPositionY, "0.4");
+    assert.doesNotThrow(() => page(p));
+  });
+
   it("a lone surrogate or an oversized profile cannot make rendering throw or run long", () => {
     const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
     p.data.firstName = "A" + String.fromCharCode(0xd800) + "B";

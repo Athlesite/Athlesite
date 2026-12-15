@@ -163,11 +163,20 @@ describe("preview state", () => {
     let n = 0;
     for (const athlete of ATHLETE_SLUGS) for (const look of LOOK_IDS) for (const view of ["full", "public"]) {
       const page = buildLabPage({ athlete, look, view }, "http://localhost:3000", examples);
-      assert.ok(page.srcDoc.includes('<body class="look-' + look));
+      assert.ok(page.srcDoc!.includes('<body class="look-' + look));
       assert.deepEqual(page.changes, [], athlete + "/" + look + "/" + view);
       n++;
     }
     assert.equal(n, 150);
+  });
+});
+
+describe("refused input", () => {
+  it("a profile that is too large is refused by the page builder, with no document at all", () => {
+    const huge = { x: { data: { slug: "x", junk: Object.fromEntries(Array.from({ length: 200 }, (_, i) => ["k" + i, 1])) }, design: {} } };
+    const page = buildLabPage({ athlete: "x" }, "http://localhost:3000", huge);
+    assert.equal(page.rejected, true);
+    assert.equal(page.srcDoc, null);
   });
 });
 

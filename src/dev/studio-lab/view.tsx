@@ -77,6 +77,11 @@ export function StudioLabView({ page }: { page: LabPage }) {
           : "Input checks changed " + changes.length + " value(s): " + changes.slice(0, 5).map((c) => c.path).join(", ")}
       </p>
 
+      {srcDoc === null ? (
+        <p role="alert" className="rounded-lg border border-red-400/60 p-4 text-sm" data-testid="rejected">
+          This profile was too large to check, so nothing is shown.
+        </p>
+      ) : (
       <div className="flex justify-center overflow-auto rounded-lg border border-white/20 bg-neutral-900 p-3">
         <iframe
           title={"Preview of " + state.athlete}
@@ -89,6 +94,7 @@ export function StudioLabView({ page }: { page: LabPage }) {
           data-device={state.device}
         />
       </div>
+      )}
     </main>
   );
 }

@@ -25,6 +25,14 @@ describe("preview page view", () => {
     await view.unmount();
   });
 
+  it("a refused profile shows a plain message and no frame", async () => {
+    const huge = { x: { data: { slug: "x", junk: Object.fromEntries(Array.from({ length: 200 }, (_, i) => ["k" + i, 1])) }, design: {} } };
+    const view = await render(<StudioLabView page={buildLabPage({ athlete: "x" }, ORIGIN, huge)} />);
+    assert.ok(view.container.querySelector('[data-testid="rejected"]'));
+    assert.equal(view.container.querySelector("iframe"), null);
+    await view.unmount();
+  });
+
   it("Desktop and Phone set the frame width the page's own breakpoints react to", async () => {
     for (const device of ["desktop", "phone"] as const) {
       const page = buildLabPage({ athlete: "aaliyah-grant", device }, ORIGIN, examples);
