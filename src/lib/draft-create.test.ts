@@ -102,7 +102,7 @@ describe("creating a draft", () => {
     assert.equal(t.world.creations.get(ATHLETE_A)?.outcome?.status, "cancelled");
     const again = await open(t.world);
     assert.equal(again.form().entered.bio, "typed before creating");
-    assert.equal(again.form().problem, null);
+    assert.deepEqual(again.form().problem, { kind: "not-sent" }, "the athlete is told nothing was sent");
     again.editor.stop();
   });
 });

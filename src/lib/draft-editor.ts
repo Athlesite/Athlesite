@@ -19,8 +19,10 @@
  *   - typed input is dropped only when the stored draft holds it, or when `open` or
  *     leaving drops it. A draft found that does not is shown as "draft-exists".
  *
- * Requests already started are not cancelled by `stop` or a switch; their answers are
- * ignored, and each has a time limit.
+ * `stop`, a reload and any observed switch withdraw a create or save that has not yet left
+ * (draft-identity.ts): it is never sent. One already sent cannot be taken back; its answer is
+ * ignored or read back, and each request has a time limit. A withdrawn create keeps its
+ * input, and the next editor for the same account shows it with "not-sent".
  *
  * Who is signed in is kept in ONE place, draft-identity.ts. Every sign-in check made by any
  * layer for this editor (loads, saves, read-backs, creates, rechecks), current or not, and
@@ -111,7 +113,9 @@ export type CreateProblem =
   | { kind: "offline" }
   | { kind: "not-available" }
   /** It was sent, no answer came, and no draft is there. Creating again is safe. */
-  | { kind: "not-confirmed" };
+  | { kind: "not-confirmed" }
+  /** It was withdrawn before it left (the editor was left, reloaded, or the account changed). Nothing was sent. */
+  | { kind: "not-sent" };
 
 export type NoDraft = {
   status: "no-draft";
@@ -386,6 +390,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
         return { kind: outcome.status };
       case "unavailable":
         return { kind: "offline" };
+      case "cancelled":
+        return { kind: "not-sent" };
       default:
         return null;
     }

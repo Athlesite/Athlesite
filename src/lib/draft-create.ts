@@ -6,7 +6,8 @@
  * The database holds one draft for each athlete and answers a second create with
  * "exists", storing nothing. What this adds:
  *   - one request at a time for an athlete across the whole tab, so a remounted editor
- *     joins the request already out instead of sending another;
+ *     joins a request already out instead of sending another (a request not yet left when
+ *     its editor stopped is withdrawn instead, and its input kept, see below);
  *   - the request is sent only as the athlete it was typed by, and is withdrawn if it is
  *     no longer wanted at the moment it would leave;
  *   - an unknown outcome stays on record until a draft is actually found, whatever later
