@@ -30,6 +30,11 @@
  *   nor confirms.
  * - A request whose access token the Data API refuses is an answer of "nobody" for the
  *   check that token came from.
+ * - Every request made with a checked token carries a withdrawal signal that fires when
+ *   anyone but the reported account is observed, or the reported account changes. A request
+ *   still waiting to leave (the library waits for its token first) then never leaves, from
+ *   any operation, current, superseded or disposed. One already sent is not waited for, and
+ *   its outcome is unknown, as with any lost answer.
  * - The observation is applied before the caller sees the answer, so nothing acting on
  *   the answer can run ahead of it.
  * So a stale check can never reopen a hidden draft, while any check, superseded or not,
@@ -41,7 +46,7 @@
  * rechecks, and when the tab is shown again (`verify`).
  */
 
-import { isRejectedToken, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
+import { anyOf, isRejectedToken, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
 
 export type IdentityObserver = {
   /** The backend to use everywhere. Its sign-in checks are observations. */
@@ -71,10 +76,18 @@ export function createIdentityObserver(
   /** The number of the fresh check out to settle an answer that may be old news. */
   let settlingNumber: number | null = null;
 
-  function put(next: string | null) {
+  /** Fires when what is in force stops being an account requests may be sent for. */
+  let withdraw = new AbortController();
+
+  /** `restoring`: back to the reported account, which withdraws nothing. */
+  function put(next: string | null, restoring = false) {
     const before = current;
     current = next;
     if (next === reportedWho) trustedAt = issued;
+    if (before !== next && before !== undefined && !restoring) {
+      withdraw.abort();
+      withdraw = new AbortController();
+    }
     if (before !== next) onChange(next, before);
   }
 
@@ -86,7 +99,7 @@ export function createIdentityObserver(
       // Back to the reported account only on a check issued after every answer that said
       // otherwise had come in. Anything older could have looked before them.
       if (number <= awayAt) return;
-      if (found !== current) put(found);
+      if (found !== current) put(found, true);
       else trustedAt = issued;
       return;
     }
@@ -111,10 +124,12 @@ export function createIdentityObserver(
       if (isRejectedToken(answer.error?.code ?? undefined)) checked(number, null, true);
       return answer;
     };
+    // Taken when the request is made: an account seen after that withdraws it.
+    const withdrawn = (signal?: AbortSignal) => (signal ? anyOf(signal, withdraw.signal) : withdraw.signal);
     return {
       ...found,
-      rpc: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => watch(found.rpc(name, args, signal)),
-      draftRow: (columns: string) => watch(found.draftRow(columns)),
+      rpc: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => watch(found.rpc(name, args, withdrawn(signal))),
+      draftRow: (columns: string, signal?: AbortSignal) => watch(found.draftRow(columns, withdrawn(signal))),
     };
   }
 

@@ -53,9 +53,23 @@ export type DraftSignIn = {
    * after, the answer is not waited for (and what happened is unknown).
    */
   rpc(name: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<BackendResponse>;
-  /** The one draft row of this athlete, or null data when there is none. */
-  draftRow(columns: string): Promise<BackendResponse>;
+  /** The one draft row of this athlete, or null data when there is none. `signal` as for `rpc`. */
+  draftRow(columns: string, signal?: AbortSignal): Promise<BackendResponse>;
 };
+
+/**
+ * One signal that fires when either does. `AbortSignal.any` is missing from some supported
+ * browsers (Safari before 17.4), where using it would stop every request before it left.
+ */
+export function anyOf(first: AbortSignal, second: AbortSignal): AbortSignal {
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([first, second]);
+  const both = new AbortController();
+  const stop = () => both.abort();
+  if (first.aborted || second.aborted) both.abort();
+  first.addEventListener("abort", stop, { once: true });
+  second.addEventListener("abort", stop, { once: true });
+  return both.signal;
+}
 
 export type DraftBackend = {
   /** Null when nobody is signed in. Throws when that cannot be told. */

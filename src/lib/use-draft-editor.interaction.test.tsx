@@ -155,4 +155,28 @@ describe("useDraftEditor", () => {
     assert.equal(t.shown(), "signed-out");
     await t.harness.unmount();
   });
+
+  test("a hiding view is on the page in the same tick the check answers, not at React's next turn", async () => {
+    const world = draftWorld();
+    const real = world.backend.signIn;
+    const t = await mount(world);
+    assert.match(t.shown() ?? "", /bio of A/);
+    world.who = ATHLETE_B;
+    let seen: string | null = null;
+    let done!: () => void;
+    const captured = new Promise<void>((resolve) => (done = resolve));
+    world.backend.signIn = () => {
+      const answer = real();
+      // Registered before the editor's own reaction: it queues the capture after that reaction.
+      answer.then(() => queueMicrotask(() => ((seen = t.harness.text() ?? ""), done())));
+      return answer;
+    };
+    const event = new window.Event("pageshow") as Event & { persisted?: boolean };
+    Object.defineProperty(event, "persisted", { value: true });
+    window.dispatchEvent(event);
+    await captured;
+    assert.ok(seen !== null && !(seen as string).includes("bio of A"), "A's text was still on the page: " + seen);
+    await later();
+    await t.harness.unmount();
+  });
 });

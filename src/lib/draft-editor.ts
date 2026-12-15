@@ -505,19 +505,17 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       if (!current()) return;
       reading = true;
       restoredWhileReading = false;
-      try {
-        await read(owner, turn, current);
-      } finally {
-        if (turn === loads) {
-          reading = false;
-          const again = restoredWhileReading && !loaded && consistent() && (empty.status === "unavailable" || empty.status === "create-unconfirmed");
-          restoredWhileReading = false;
-          if (again) void startLoad();
-        }
-      }
+      await read(owner, turn, current);
     } catch {
-      if (!current()) return;
-      show(failed(owner));
+      if (current()) show(failed(owner));
+    }
+    if (turn === loads) {
+      reading = false;
+      // Decided after the outcome is known, a thrown check included.
+      const again =
+        restoredWhileReading && !loaded && consistent() && (empty.status === "unavailable" || empty.status === "create-unconfirmed");
+      restoredWhileReading = false;
+      if (again && !stopped) return void startLoad();
     }
     if (current()) emit();
   }

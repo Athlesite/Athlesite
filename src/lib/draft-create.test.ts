@@ -90,15 +90,20 @@ describe("creating a draft", () => {
     assert.equal(first.world.creates.length, 1);
   });
 
-  test("leaving before the request has left withdraws it", async () => {
+  test("leaving before the request has left withdraws it, and keeps the text for the same account", async () => {
     const t = await open();
     t.fill();
     const creating = t.form().create();
     t.editor.stop();
     await creating;
     await settled();
-    assert.equal(t.world.creates.length, 0);
-    assert.equal(t.world.creations.size, 0);
+    assert.equal(t.world.creates.length, 0, "nothing was sent");
+    // The input stays on record, never lost silently: the next editor for A gets it back.
+    assert.equal(t.world.creations.get(ATHLETE_A)?.outcome?.status, "cancelled");
+    const again = await open(t.world);
+    assert.equal(again.form().entered.bio, "typed before creating");
+    assert.equal(again.form().problem, null);
+    again.editor.stop();
   });
 });
 

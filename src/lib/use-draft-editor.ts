@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { supabaseDraftBackend } from "@/lib/draft-backend";
 import {
   createDraftEditor,
@@ -33,7 +34,13 @@ export function useDraftEditor(deps?: DraftEditorDeps): { draft: DraftView; relo
 
   useEffect(() => {
     // Made here, never during render: the server has no browser session.
-    const editor = createDraftEditor(given ?? { backend: supabaseDraftBackend(), auth: supabaseDraftAuth() }, setDraft);
+    // A view that hides is put on screen at once, not at React's next convenience: the
+    // previous account's draft must not stay rendered after a check has found another.
+    const publish = (view: DraftView) => {
+      if (view.status === "signed-out" || view.status === "account-changed") flushSync(() => setDraft(view));
+      else setDraft(view);
+    };
+    const editor = createDraftEditor(given ?? { backend: supabaseDraftBackend(), auth: supabaseDraftAuth() }, publish);
     editorRef.current = editor;
 
     const beforeUnload = (event: Event) => {

@@ -44,15 +44,30 @@ evidence about the browser, not about the operation that made it.
    state: ready, no-draft, creating, create-unconfirmed, draft-exists), `open()` (edits,
    flush, retry of a loaded draft) and `formOpen()` (typing and create on the no-draft
    form).
-4. **Sending stops at once.** A change of the account in force is told to the loaded
+4. **Requests are withdrawn.** Every request made with a checked token carries a withdrawal
+   signal from the observer. It fires when anyone but the reported account is observed, or the
+   reported account changes. A request still waiting to leave (the library first waits for its
+   token) never leaves, from any operation: current, superseded or disposed (saves, creates,
+   reads). One already sent is not waited for; its outcome is unknown and is read back, as with
+   any lost answer.
+5. **Sending stops at once.** A change of the account in force is told to the loaded
    autosave controller (`authChanged`), so nothing more is sent. A newer check that finds
    the owner again, while the browser reports the owner, resumes it. A kept form block is
    lifted only by such a newer check, and the form is then read afresh.
-5. **Creates.** The moment anyone but the reported account is observed, a create still on its
+6. **Creates.** The moment anyone but the reported account is observed, a create still on its
    way is withdrawn (its abort signal fires, and its last check before sending also asks the
    observer).
-6. **Missed reports.** `editor.verify()` makes one check. The React hook calls it when the
+7. **Missed reports.** `editor.verify()` makes one check. The React hook calls it when the
    tab is shown again and on a back-forward-cache restore. No timer, no polling.
+
+8. **Committed at once.** The React hook puts a hiding view on the page synchronously
+   (`flushSync`), so the previous account's draft is not left rendered until React's next turn.
+9. **No silent loss.** A create withdrawn before it left keeps its typed input on record for
+   the same account's next editor in this tab, shown only after that editor's own check.
+   Previously the record was dropped.
+10. **One hiding mechanism.** The editor's own per-operation form block is gone. A restore with
+    no draft open reads afresh; if a load is reading, it reads once more after it if it ends on
+    "could not be read" (a thrown check included).
 
 The per-layer checks are unchanged and still decide what is SENT (token pinning, owner
 checks, unknown outcomes, revisions, create records). The observer only decides what is

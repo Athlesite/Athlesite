@@ -21,27 +21,28 @@ const PRIVATE = "bio of A";
  */
 function checks(world: DraftWorld) {
   const real = world.backend.signIn;
-  const queue: { when: "before" | "after"; hold: ReturnType<typeof gate> }[] = [];
+  const queue: { when: "before" | "after" | "fail"; hold: ReturnType<typeof gate> }[] = [];
   let calls = 0;
   world.backend.signIn = async () => {
     calls += 1;
     const next = queue.shift();
-    if (next?.when === "before") await next.hold.wait;
+    if (next?.when === "before" || next?.when === "fail") await next.hold.wait;
+    if (next?.when === "fail") throw new Error("the check could not be made");
     const found = await real();
     if (next?.when === "after") await next.hold.wait;
     return found;
   };
-  const hold = (when: "before" | "after") => {
+  const hold = (when: "before" | "after" | "fail") => {
     const held = gate();
     queue.push({ when, hold: held });
     return held;
   };
-  return { holdBefore: () => hold("before"), holdAfter: () => hold("after"), calls: () => calls };
+  return { holdBefore: () => hold("before"), holdAfter: () => hold("after"), holdThenFail: () => hold("fail"), calls: () => calls };
 }
 
 async function open(world = draftWorld()) {
   const views: DraftView[] = [];
-  const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still }, (view) => views.push(view));
+  const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, (view) => views.push(view));
   await settled();
   const ready = (): ReadyDraft => {
     const view = editor.view();
@@ -475,7 +476,7 @@ describe("uncertain identity and recovery", () => {
     let timersSet = 0;
     const timers = { set: () => ((timersSet += 1), 0), clear: () => {} };
     const views: DraftView[] = [];
-    const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: { timers, recheckMs: [] } }, (v) => views.push(v));
+    const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: { timers, recheckMs: [] }, creations: world.creations }, (v) => views.push(v));
     await settled();
     const ready = editor.view() as ReadyDraft;
     ready.edit({ bio: "pending" });
@@ -531,6 +532,86 @@ describe("uncertain identity and recovery", () => {
     await creating;
     await settled();
     assert.equal(world.creates.length, 0);
+    t.editor.stop();
+  });
+
+  test("review 3: a save waiting inside the transport is withdrawn when a check finds B", async () => {
+    const world = draftWorld();
+    const real = world.backend.signIn;
+    const transport = gate();
+    const signals: (AbortSignal | undefined)[] = [];
+    world.backend.signIn = async () => {
+      const who = await real();
+      return who && {
+        ...who,
+        async rpc(name, args, signal) {
+          if (name === "save_profile_draft") {
+            signals.push(signal);
+            await transport.wait;
+            if (signal?.aborted) throw new Error("aborted");
+          }
+          return who.rpc(name, args, signal);
+        },
+      };
+    };
+    const t = await open(world);
+    t.ready().edit({ bio: "pending save" });
+    const flushing = t.ready().flush();
+    await settled();
+    assert.equal(signals.length, 1, "the save is in the transport");
+    assert.equal(signals[0]?.aborted, false);
+    world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(signals[0]?.aborted, true, "seeing B withdraws it");
+    transport.open();
+    await flushing;
+    await settled();
+    assert.equal(world.writes.length, 0, "nothing was written");
+    t.editor.stop();
+  });
+
+  test("review 3: a superseded load's read still in the transport is withdrawn too", async () => {
+    const world = draftWorld();
+    const real = world.backend.signIn;
+    const signals: (AbortSignal | undefined)[] = [];
+    world.backend.signIn = async () => {
+      const who = await real();
+      return who && { ...who, draftRow: (columns, signal) => (signals.push(signal), who.draftRow(columns, signal)) };
+    };
+    const held = gate();
+    world.holdReads = held.wait;
+    const t = await open(world);
+    assert.equal(signals.length, 1);
+    world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(signals[0]?.aborted, true);
+    held.open();
+    await settled();
+    assert.ok(!shows(t.editor.view(), PRIVATE));
+    t.editor.stop();
+  });
+
+  test("review 3: recovery is not stranded when the load's check throws", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const t = await open(world);
+    const form = t.editor.view();
+    if (form.status === "no-draft") form.edit({ bio: "typed by A" });
+    world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed");
+    const c = checks(world);
+    const held = c.holdThenFail();
+    t.editor.reload();
+    await tick();
+    world.who = ATHLETE_A;
+    await t.editor.verify();
+    held.open();
+    await settled();
+    await settled();
+    const view = t.editor.view();
+    assert.equal(view.status, "no-draft", "read once more after the failed check");
+    assert.equal(view.status === "no-draft" && view.entered.bio, "typed by A");
     t.editor.stop();
   });
 });

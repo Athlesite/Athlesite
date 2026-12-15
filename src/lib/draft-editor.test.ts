@@ -11,7 +11,7 @@ const still = { timers: { set: () => 0, clear: () => {} }, recheckMs: [] };
 
 async function open(world = draftWorld()) {
   const views: DraftView[] = [];
-  const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still }, (view) => views.push(view));
+  const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, (view) => views.push(view));
   await settled();
   const ready = (): ReadyDraft => {
     const view = editor.view();
