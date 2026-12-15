@@ -9,7 +9,7 @@ import { GET as getAsset } from "@/app/(dev)/studio-lab/assets/[...path]/route";
 import { GET as getStatic } from "@/app/(dev)/studio-lab/src/site/[file]/route";
 import StudioLabPage from "@/app/(dev)/studio-lab/page";
 import { assertDevelopment, isDevelopment } from "@/dev/studio-lab/dev-guard";
-import { serveAsset, serveStatic } from "@/dev/studio-lab/handlers";
+import { isInsideRoot, serveAsset, serveStatic } from "@/dev/studio-lab/handlers";
 import { loadExamples } from "@/dev/studio-lab/examples";
 import { buildLabPage, hrefFor, parseState } from "@/dev/studio-lab/state";
 import { LOOK_IDS } from "@/lib/studio-render/index";
@@ -168,6 +168,20 @@ describe("preview state", () => {
       n++;
     }
     assert.equal(n, 150);
+  });
+});
+
+describe("root boundary", () => {
+  it("compares real paths exactly: no case folding, no sibling prefix, no root itself", () => {
+    assert.equal(isInsideRoot("C:\\Root", "C:\\Root\\img\\a.jpg", "\\"), true);
+    assert.equal(isInsideRoot("C:\\Root\\", "C:\\Root\\a.jpg", "\\"), true);
+    assert.equal(isInsideRoot("C:\\Root", "C:\\root\\a.jpg", "\\"), false, "a differently-cased folder is a different folder");
+    assert.equal(isInsideRoot("C:\\Root", "C:\\Root2\\a.jpg", "\\"), false, "a sibling that starts with the same text");
+    assert.equal(isInsideRoot("C:\\Root", "C:\\Root", "\\"), false);
+    assert.equal(isInsideRoot("C:\\Root", "C:\\Root\\", "\\"), false);
+    assert.equal(isInsideRoot("/a/b", "/a/b/c", "/"), true);
+    assert.equal(isInsideRoot("/a/b", "/a/bc/d", "/"), false);
+    assert.equal(isInsideRoot("/", "/etc", "/"), true);
   });
 });
 

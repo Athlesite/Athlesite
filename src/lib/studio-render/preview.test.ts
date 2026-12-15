@@ -352,6 +352,32 @@ describe("hostile profile through the whole pipeline", () => {
     assert.ok(value.data.bio.length <= LIMITS.string);
   });
 
+  it("a label that is not text cannot reach the renderer's string handling, including in the film reel", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    p.data.highlightLinks = [
+      { label: { trim: 1 }, url: "https://example.com/a" },
+      { label: ["x"], url: "https://example.com/b" },
+      { label: 7, url: "https://example.com/c" },
+    ];
+    p.data.stats = [{ label: {}, value: 16.4, context: null }];
+    p.design.layout = { ...p.design.layout, film: "reel" };
+    const { value } = constrainProfile(p);
+    assert.deepEqual(value.data.highlightLinks.map((l: { label: string }) => l.label), ["", "", "7"]);
+    assert.equal(value.data.stats[0].value, "16.4");
+    for (const look of LOOK_IDS) assert.doesNotThrow(() => page(withLook(p, look)), look);
+  });
+
+  it("a profile that spends the whole input budget is refused, never half-read", () => {
+    const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
+    const wide = (d: number): unknown => (d === 0 ? 1 : Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["k" + i, wide(d - 1)])));
+    const data = { junk: wide(5), ...p.data };
+    const { value, rejected, changes } = constrainProfile({ data, design: { ...p.design, hidden: ["stats"] } });
+    assert.equal(rejected, true);
+    assert.deepEqual(value, { data: {}, design: {} });
+    assert.ok(changes.some((x) => /too large/.test(x.reason)));
+    assert.equal(constrainProfile(p).rejected, false);
+  });
+
   it("a lone surrogate or an oversized profile cannot make rendering throw or run long", () => {
     const p = JSON.parse(JSON.stringify(EXAMPLES[slugs[0]]));
     p.data.firstName = "A" + String.fromCharCode(0xd800) + "B";

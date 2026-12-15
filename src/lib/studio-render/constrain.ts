@@ -16,7 +16,8 @@
 import { isAcceptableHighlightUrl } from "@/lib/highlight-url";
 
 export type ConstrainChange = { path: string; reason: string };
-export type ConstrainResult<T> = { value: T; changes: ConstrainChange[] };
+/** `rejected` means the input was too large to check, so nothing of it is used. */
+export type ConstrainResult<T> = { value: T; changes: ConstrainChange[]; rejected: boolean };
 
 export const LIMITS = {
   depth: 6,
@@ -61,6 +62,8 @@ function rangeSource(): string {
 const REMOVED_RE = new RegExp("[" + rangeSource() + "]", "gu");
 /** Design choices the renderer looks up by name. They are plain values, never objects or lists. */
 const DESIGN_CHOICES = new Set(["look", "palette", "type", "accent", "intro", "motion", "photo"]);
+/** Fields the renderer treats as text (it trims, splits and measures them). A number or flag is written out as text, anything else is emptied. */
+const TEXT_KEYS = new Set(["label", "title", "detail", "caption", "alt", "context", "value", "year", "body", "name"]);
 const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 /** Images may only be a relative path inside the page's own photo folder. */
@@ -96,6 +99,11 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
     // Links and images are plain text. Anything else in their place is refused before it reaches the renderer.
     if ((LINK_KEY.test(key) || IMAGE_KEY.test(key)) && value !== null && value !== undefined && typeof value !== "string") {
       note(path, "a link or image must be text; removed");
+      return "";
+    }
+    if (TEXT_KEYS.has(key) && value !== null && value !== undefined && typeof value !== "string") {
+      if (typeof value === "number" || typeof value === "boolean") return walk(String(value), path, key, depth, inDesign);
+      note(path, "text was expected; removed");
       return "";
     }
     if (value === null || value === undefined) return value === undefined ? undefined : null;
@@ -186,6 +194,9 @@ export function constrainProfile<T>(input: T): ConstrainResult<T> {
     return undefined;
   }
 
-  const value = walk(input, "$", "", 0, false) as T;
-  return { value, changes };
+  const walked = walk(input, "$", "", 0, false) as T;
+  // A partly-read profile would be filled in with defaults (hidden sections could appear), so a
+  // profile that spent the whole budget is refused outright.
+  if (budget < 0) return { value: { data: {}, design: {} } as T, changes, rejected: true };
+  return { value: walked, changes, rejected: false };
 }

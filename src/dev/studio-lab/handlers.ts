@@ -6,7 +6,7 @@
  */
 
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { resolve, sep } from "node:path";
 
 import { isAllowedImagePath } from "@/lib/studio-render/constrain";
 
@@ -40,6 +40,17 @@ function notFoundResponse(): Response {
 }
 
 /**
+ * Whether `real` is a path strictly below `realRoot`. Both must already be canonical (real) paths,
+ * so this compares them exactly, case included: no case folding, which could equate two different
+ * folders on a case-sensitive Windows directory, and a separator-aware prefix, which refuses a
+ * sibling that merely starts with the same text.
+ */
+export function isInsideRoot(realRoot: string, real: string, separator: string = sep): boolean {
+  const prefix = realRoot.endsWith(separator) ? realRoot : realRoot + separator;
+  return real.length > prefix.length && real.startsWith(prefix);
+}
+
+/**
  * The real path of a regular file that really lives inside `root`, or null. Links and Windows
  * junctions are followed first and the result is checked, so a link cannot lead out of the root.
  */
@@ -47,8 +58,7 @@ function realFileInside(root: string, path: string): string | null {
   try {
     const realRoot = realpathSync.native(/*turbopackIgnore: true*/ root);
     const real = realpathSync.native(/*turbopackIgnore: true*/ path);
-    const rel = relative(realRoot, real);
-    if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return null;
+    if (!isInsideRoot(realRoot, real)) return null;
     return statSync(real).isFile() ? real : null;
   } catch {
     return null;
