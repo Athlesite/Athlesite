@@ -1,8 +1,11 @@
 # NOW — Athlesite current state
 
-Checkpoint updated: 2026-10-14 · repository base `main` @
-`a2752f2e97bbd24b2409f0422767b3d77cec8bc7` (Phase 2 production readiness merged;
-runtime acceptance remains pending). Live Phase 1b checkpoint below is unchanged.
+Checkpoint updated: 2026-12-15 · repository base `main` @
+`cf2ad48111583101ff01632b635de2df662a8dab` (PR #47, M1 slice 2, merged). **This update covers
+the M1 private-draft work, its hosted gate results and the closeout of the test environment only**
+(first entry under "In flight"), and the migration counts, last read on 2026-12-13 and, for Runtime
+Acceptance, 2026-12-15. Everything else was last
+reconciled on 2026-10-14 at `a2752f2`.
 
 Refreshed for the **Phase 1b live checkpoint reconciliation**, using the founder's
 production handoff. **Phase 1a — LIVE + HEALTHY. Phase 1b — LIVE + STRUCTURALLY VERIFIED.**
@@ -49,6 +52,60 @@ refreshed these docs. Merged branches have since been deleted.
 
 ## In flight
 
+- **M1 private drafts — SQL MERGED, NOTHING DEPLOYED.** Invited adults edit a private draft;
+  publishing is a separate step. All M1 SQL is in `db/m1/`, which no tool deploys; start with
+  its `README.md`. No app code uses it and today's editor is unchanged.
+  - **On `main`:** field rules (PR #45), PostgreSQL 17 tests in CI (PR #46), invitations,
+    eligibility, the draft table and the create and save functions (PR #47).
+  - **Open drafts:** PR #40, the governing specification, cutover requirements and the design
+    for ending unclaimed invitations; PR #42, the H0/H1 test plan, runner and results.
+  - **Founder decisions, 2026-12-13:** 18+ invited pilot; athletes lose direct writes to
+    `athlete_profiles` when M1 is applied; text-only drafts are fine in development, but
+    photo upload and display must work before the first athlete-facing pilot; opening an
+    account deletion must also end an unclaimed invitation (later slice).
+  - **Hosted gates, run 2026-12-14 on a disposable Free project** (full record:
+    `docs/proposals/h0-h1-results.md` in PR #42). Earlier runs failed and are kept in the record.
+
+    | Gate | Result |
+    | --- | --- |
+    | H0, limits of the publisher role | **CONDITIONAL**: image resizing, GraphQL and H0-15 open |
+    | H1, published photo bucket | **CONDITIONAL**: image resizing untested |
+    | H0-14, revoked signing key refused | **PASS for the requests sent**, after one inconclusive run |
+    | H0-15, renewing the publisher's credential | **UNRESOLVED**: no production credential may be created |
+
+    This is not production authorization.
+  - **Founder decision, 2026-12-14:** published photos are served by signed link only, never by
+    direct download. Hosted Storage did not send the download operation name it documents.
+  - **Known risks:** whoever makes a signed link chooses its lifetime, and unpublishing does not
+    cancel links already made. Old links end at expiry, or when the file is gone for good; cached
+    copies may outlast both. **Draft photo security is untested.**
+  - **Not run or not built:** H1-D, H1-R, H2 to H6, the publisher, the new editor and photo
+    handling. H0-15 options are in PR #42; founders decided not to contact Supabase support.
+  - **H0/H1 testing is finished and the disposable project is deleted** (confirmed 2026-12-15: its
+    addresses no longer exist). The run reports are kept, with a hash-checked copy, on a founder's
+    machine and are not in the repository.
+  - **Runtime Acceptance is restored.** Reported by a founder from a check ChatGPT made through
+    connected Supabase tools on 2026-12-15, and not rechecked from this repository:
+    status `ACTIVE_HEALTHY`; exactly 23 migrations, ending `20261019000001`; `authenticator` has
+    `pgrst.db_pre_request=public.data_api_pre_request`; that function exists. **So the guardian
+    hook is on there.** The same check saw Athlete production healthy and Ops paused.
+  - **Launch blockers for the first athlete pilot:**
+    1. H0-15, renewing the publisher's credential: unresolved, so no production credential exists.
+    2. Signed photo links: the maker chooses the lifetime, and unpublishing does not cancel them.
+    3. Photo deletion: when old links stop, with caches and re-uploads, is unmeasured (H2 to H4).
+    4. Draft photo security: untested (H1-D, H1-R). The pilot requires working photos.
+    5. Image resizing and GraphQL: untested.
+    6. Editor integration: today's editor writes `athlete_profiles` directly, which M1 forbids, and
+       does not know the draft functions or `not_invited`.
+    7. Also open: the publisher, M1 as a migration (H5, H6), ending unclaimed invitations, the
+       deletion tool, approved attestation, Terms and Privacy wording, and legal review.
+  - **Next, not started:** the draft-save client in the app, local only: call the create and save
+    functions, handle a stale save, and add `not_invited`. No screen changes, no hosted project.
+  - **Do not apply M1 on its own.** It needs publishing, the new editor and the later gates,
+    released together (`private-draft-cutover.md` in PR #40).
+  - **Migrations, read live 2026-12-13:** production 11 (unchanged), Ops 2, Runtime
+    Acceptance 23. Never release from a checkout of this repository: it also holds four
+    guardian files that production lacks.
 - **Phase 2 production readiness — MERGED, NOTHING DEPLOYED.** Current repository
   base is `main` @ `a2752f2`; runtime-gap acceptance patch is on
   `codex/phase2-runtime-acceptance-gaps` from that exact commit. The readiness package,
