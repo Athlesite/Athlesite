@@ -73,11 +73,17 @@ const STATUSES: readonly string[] = [
 /** Null when it cannot be told. That is not the same as "absent". */
 export async function getDraftParticipation(backend: DraftBackend): Promise<DraftParticipationStatus | null> {
   const who = await signedIn(backend);
-  return typeof who === "string" ? null : participationOf(who);
+  if (typeof who === "string") return null;
+  const answer = await participationOf(who);
+  return answer === "signed-out" ? null : answer;
 }
 
-async function participationOf(who: DraftSignIn): Promise<DraftParticipationStatus | null> {
+/** The token was rejected before anything ran: a sign-out, not an outage. */
+const isRejectedToken = (code: string | undefined) => code === "PGRST301" || code === "PGRST303";
+
+async function participationOf(who: DraftSignIn): Promise<DraftParticipationStatus | "signed-out" | null> {
   const response = await ask(() => who.rpc("participation_status"));
+  if (isRejectedToken(response.error?.code)) return "signed-out";
   return !response.error && typeof response.data === "string" && STATUSES.includes(response.data)
     ? (response.data as DraftParticipationStatus)
     : null;
@@ -102,9 +108,7 @@ export async function fetchDraft(backend: DraftBackend): Promise<FetchDraftResul
 async function readDraft(who: DraftSignIn): Promise<FetchDraftResult> {
   const response = await ask(() => who.draftRow(DRAFT_COLUMNS));
   if (response.error) {
-    // An expired or rejected token is a sign-out, not an outage.
-    const { code } = response.error;
-    return { status: code === "PGRST301" || code === "PGRST303" ? "signed-out" : "unavailable" };
+    return { status: isRejectedToken(response.error.code) ? "signed-out" : "unavailable" };
   }
   if (response.data === null) return { status: "none", ownerUserId: who.userId };
 
@@ -537,10 +541,12 @@ async function refusal(who: DraftSignIn, response: BackendResponse) {
   const code = response.error?.code;
   if (code === "42501") {
     // Normally eligibility. The status says which, if it is that.
-    return { status: "not-eligible" as const, participation: await participationOf(who) };
+    const participation = await participationOf(who);
+    return participation === "signed-out"
+      ? { status: "signed-out" as const }
+      : { status: "not-eligible" as const, participation };
   }
-  // The token was rejected before anything ran.
-  if (code === "PGRST301" || code === "PGRST303") return { status: "signed-out" as const };
+  if (isRejectedToken(code)) return { status: "signed-out" as const };
   // The Data API knows no such function: usually a database without M1.
   if (code === "PGRST202") return { status: "not-available" as const };
   if (code === "23514") return { status: "invalid" as const, violations: fieldViolations(response) };

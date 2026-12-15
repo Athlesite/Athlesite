@@ -539,6 +539,18 @@ describe("a read-back that finds nobody signed in", () => {
   });
 });
 
+describe("a token rejected while asking why a save was refused", () => {
+  test("blocks as signed out, not as ineligible, and keeps the edit", async () => {
+    for (const code of ["PGRST301", "PGRST303"]) {
+      const t = setup({ rpc: [failed("42501"), failed(code)] });
+      t.autosave.edit({ bio: "mine" });
+      await t.advance(1000);
+      const shown = t.autosave.snapshot();
+      assert.deepEqual([shown.blocked, shown.unsaved], ["signed-out", { bio: "mine" }], code);
+    }
+  });
+});
+
 describe("leaving", () => {
   test("flush sends now", async () => {
     const t = setup({ rpc: [saved(4)] });
