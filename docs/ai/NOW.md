@@ -1,9 +1,10 @@
 # NOW — Athlesite current state
 
-Checkpoint updated: 2026-12-14 · repository base `main` @
+Checkpoint updated: 2026-12-15 · repository base `main` @
 `cf2ad48111583101ff01632b635de2df662a8dab` (PR #47, M1 slice 2, merged). **This update covers
-the M1 private-draft work and its hosted gate results only** (first entry under "In flight") and
-the migration counts, which a founder read live on 2026-12-13. Everything else was last
+the M1 private-draft work, its hosted gate results and the closeout of the test environment only**
+(first entry under "In flight"), and the migration counts, last read on 2026-12-13 and, for Runtime
+Acceptance, 2026-12-15. Everything else was last
 reconciled on 2026-10-14 at `a2752f2`.
 
 Refreshed for the **Phase 1b live checkpoint reconciliation**, using the founder's
@@ -80,9 +81,26 @@ refreshed these docs. Merged branches have since been deleted.
     copies may outlast both. **Draft photo security is untested.**
   - **Not run or not built:** H1-D, H1-R, H2 to H6, the publisher, the new editor and photo
     handling. H0-15 options are in PR #42; founders decided not to contact Supabase support.
-  - **Next:** founders close out the disposable project and resume Runtime Acceptance, which was
-    paused to free a free-plan slot. Check it lists 23 migrations. Then decide on the publisher
-    and editor, built locally; nothing is deployed or applied without approval.
+  - **H0/H1 testing is finished and the disposable project is deleted** (confirmed 2026-12-15: its
+    addresses no longer exist). The run reports are kept, with a hash-checked copy, on a founder's
+    machine and are not in the repository.
+  - **Runtime Acceptance is restored.** Reported by a founder from a check ChatGPT made through
+    connected Supabase tools on 2026-12-15, and not rechecked from this repository:
+    status `ACTIVE_HEALTHY`; exactly 23 migrations, ending `20261019000001`; `authenticator` has
+    `pgrst.db_pre_request=public.data_api_pre_request`; that function exists. **So the guardian
+    hook is on there.** The same check saw Athlete production healthy and Ops paused.
+  - **Launch blockers for the first athlete pilot:**
+    1. H0-15, renewing the publisher's credential: unresolved, so no production credential exists.
+    2. Signed photo links: the maker chooses the lifetime, and unpublishing does not cancel them.
+    3. Photo deletion: when old links stop, with caches and re-uploads, is unmeasured (H2 to H4).
+    4. Draft photo security: untested (H1-D, H1-R). The pilot requires working photos.
+    5. Image resizing and GraphQL: untested.
+    6. Editor integration: today's editor writes `athlete_profiles` directly, which M1 forbids, and
+       does not know the draft functions or `not_invited`.
+    7. Also open: the publisher, M1 as a migration (H5, H6), ending unclaimed invitations, the
+       deletion tool, approved attestation, Terms and Privacy wording, and legal review.
+  - **Next, not started:** the draft-save client in the app, local only: call the create and save
+    functions, handle a stale save, and add `not_invited`. No screen changes, no hosted project.
   - **Do not apply M1 on its own.** It needs publishing, the new editor and the later gates,
     released together (`private-draft-cutover.md` in PR #40).
   - **Migrations, read live 2026-12-13:** production 11 (unchanged), Ops 2, Runtime
