@@ -13,7 +13,7 @@
       { id: 'velocity', label: 'Velocity', note: 'Slanted, fast, athletic', fonts: 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,800&family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap', vars: { '--display': '"Barlow Condensed",Impact,sans-serif', '--d-weight': '800', '--d-style': 'italic', '--d-scale': '1' } },
       { id: 'premiere', label: 'Premiere', note: 'Serif credits, red-carpet', fonts: 'https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap', vars: { '--display': '"DM Serif Display",Georgia,serif', '--d-weight': '400', '--d-scale': '.74' } },
     ],
-    covers: [{ id: 'left', label: 'Left-aligned', mirror: 'subject-left' }, { id: 'center', label: 'Center stage' }, { id: 'split', label: 'Split screen', mirror: 'always' }], // cover layouts; the first is the default
+    covers: [{ id: 'left', label: 'Left-aligned', mirror: 'subject-left', shade: true }, { id: 'center', label: 'Center stage', shade: true }, { id: 'split', label: 'Split screen', mirror: 'always' }], // cover layouts; the first is the default
     order: ['film', 'stats', 'story', 'milestones', 'gallery', 'details'],
     filmLayout: 'reel', // with two or more videos, Film opens as the cinema reel (src/render.js filmReel)
     palettes: [

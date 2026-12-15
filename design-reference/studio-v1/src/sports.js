@@ -250,9 +250,9 @@
 
     // Not one of the twelve set up deeply; a sensible generic start.
     golf: { label: 'Golf', number: false, words: { stats: 'Scoring', film: 'Swing' }, positions: [], details: [{ key: 'handicap', label: 'Handicap index' }], stats: [s('scoring_avg', 'Scoring average', all, every), s('best_round', 'Best round', all, every)], measurables: [s('club_speed', 'Driver club speed', all)], links: [{ key: 'jgs', label: 'Junior Golf Scoreboard', top: true, level: 'hs' }], results: { title: 'Tournament results', columns: ['Tournament', 'Score', 'Place', 'Date'], key: 1, examples: ['Junior Invitational', '71 (−1)', 'T3', 'Jun 2026'] } },
-    tennis: { label: 'Tennis', number: false, words: { stats: 'Record', film: 'Match play', position: 'Event', ask: 'Singles or doubles?' }, positions: [{ id: 'singles', label: 'Singles' }, { id: 'doubles', label: 'Doubles' }], details: [{ key: 'hand', label: 'Plays', options: ['Right-handed', 'Left-handed'] }], stats: [s('utr', 'UTR rating', all, every), s('record', 'Record (W-L)', all, every)], measurables: [], links: [{ key: 'utr', label: 'UTR', top: true }] },
+    tennis: { label: 'Tennis', number: false, words: { stats: 'Record', film: 'Match play', position: 'Event', ask: 'Singles, doubles or both?' }, positions: [{ id: 'singles', label: 'Singles' }, { id: 'doubles', label: 'Doubles' }], details: [{ key: 'hand', label: 'Plays', options: ['Right-handed', 'Left-handed'] }], stats: [s('utr', 'UTR rating', all, every), s('record', 'Record (W-L)', all, every)], measurables: [], links: [{ key: 'utr', label: 'UTR', top: true }] },
     // Added session 4 (Willy). DUPR is the rating players, clubs and college teams go by.
-    pickleball: { label: 'Pickleball', number: false, words: { stats: 'Ratings', film: 'Match play', position: 'Event', ask: 'Singles or doubles?' }, positions: [{ id: 'singles', label: 'Singles' }, { id: 'doubles', label: 'Doubles' }, { id: 'mixed', label: 'Mixed doubles' }], details: [{ key: 'hand', label: 'Plays', options: ['Right-handed', 'Left-handed'] }, { key: 'club', label: 'Club' }], stats: [s('dupr', 'DUPR rating', all, every), s('record', 'Record (W-L)', all, every), s('medals', 'Tournament medals', all)], measurables: [], links: [{ key: 'dupr', label: 'DUPR', top: true }], results: { title: 'Tournament results', columns: ['Tournament', 'Division', 'Place', 'Date'], key: 2, examples: ['State Games', '4.0 mixed', 'Gold', 'Jul 2026'] } },
+    pickleball: { label: 'Pickleball', number: false, words: { stats: 'Ratings', film: 'Match play', position: 'Event', ask: 'Singles, doubles or both?' }, positions: [{ id: 'singles', label: 'Singles' }, { id: 'doubles', label: 'Doubles' }, { id: 'mixed', label: 'Mixed doubles' }], details: [{ key: 'hand', label: 'Plays', options: ['Right-handed', 'Left-handed'] }, { key: 'club', label: 'Club' }], stats: [s('dupr', 'DUPR rating', all, every), s('record', 'Record (W-L)', all, every), s('medals', 'Tournament medals', all)], measurables: [], links: [{ key: 'dupr', label: 'DUPR', top: true }], results: { title: 'Tournament results', columns: ['Tournament', 'Division', 'Place', 'Date'], key: 2, examples: ['State Games', '4.0 mixed', 'Gold', 'Jul 2026'] } },
     // Judged and timed sports from the wider examples (session 9): events, disciplines and styles in place of positions.
     gymnastics: {
       label: 'Gymnastics', number: false, words: { stats: 'Scores', film: 'Routines', position: 'Event', ask: 'Which events?' },
@@ -335,13 +335,45 @@
   const suits = (entry, pos) => !pos || entry.for === '*' || (Array.isArray(entry.for) && entry.for.includes(pos));
   const ticked = (entry, pos) => entry.top === '*' || (Array.isArray(entry.top) && (entry.top.includes('*') || (pos && entry.top.includes(pos))));
 
-  /** Find a position by id or by its label (the profile stores the label). */
+  /** Find a position by id or by its label (the profile stores the label). With several
+   *  positions ("Defender & Midfielder") the first one the catalog knows is the main one. */
   function positionOf(sportKey, value) {
     const sport = CATALOG[sportKey];
     if (!sport || !value) return null;
-    const v = String(value).toLowerCase().trim();
-    return sport.positions.find((p) => p.id === v || p.label.toLowerCase() === v) || null;
+    for (const part of [String(value), ...splitPositions(value)]) {
+      const v = part.toLowerCase().trim();
+      const hit = sport.positions.find((p) => p.id === v || p.label.toLowerCase() === v);
+      if (hit) return hit;
+    }
+    return null;
   }
+
+  /*
+   * Several positions live in the one position field as plain words ("Defender & Midfielder",
+   * "Singles, Doubles & Mixed doubles"), so the published field stays one short line of text.
+   * Up to three, and the whole line keeps to 50 characters: every pair and the usual trios fit
+   * ("Quarterback, Running back & Wide receiver"), and covers on small phones stay calm
+   * (60 was tested: nothing broke, but 320px covers got busy).
+   */
+  const POSITION_MAX = 50, POSITION_PICKS = 3;
+  function splitPositions(value) {
+    // Commas and & only: catalog labels use slashes ("Kicker / Punter").
+    return String(value || '').split(/\s*[,&]\s*/).map((x) => x.trim()).filter(Boolean);
+  }
+  function joinPositions(list) {
+    const l = list.filter(Boolean);
+    return l.length < 3 ? l.join(' & ') : l.slice(0, -1).join(', ') + ' & ' + l[l.length - 1];
+  }
+  /** The line with this position added or taken out; null when adding it won't fit. */
+  function togglePosition(value, label) {
+    const parts = splitPositions(value);
+    const at = parts.findIndex((x) => x.toLowerCase() === label.toLowerCase());
+    if (at >= 0) { parts.splice(at, 1); return joinPositions(parts); }
+    if (parts.length >= POSITION_PICKS) return null;
+    const next = joinPositions([...parts, label]);
+    return next.length > POSITION_MAX ? null : next;
+  }
+  const hasPosition = (value, label) => splitPositions(value).some((x) => x.toLowerCase() === label.toLowerCase());
 
   /**
    * The checklist for a sport + position: every suitable item, with the common ones ticked.
@@ -378,5 +410,6 @@
   A.HS_ONLY_DETAILS = new Set(['club']);
   A.LEVELS = LEVELS;
   A.suggestFor = suggest;
+  A.positions = { split: splitPositions, join: joinPositions, toggle: togglePosition, has: hasPosition, MAX: POSITION_MAX, PICKS: POSITION_PICKS };
   A.positionOf = positionOf;
 })();

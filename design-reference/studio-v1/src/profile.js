@@ -100,10 +100,11 @@
         accent: '',           // optional custom accent hex, overrides the palette's (kept readable)
         type: '',             // font pairing id within the look; '' = the look's first
         photo: '',            // 'color' | 'mono' | 'duotone'; '' = the look's default
-        layout: { cover: '', stats: '', gallery: '', film: '', mirror: false }, // variation ids ('' = the look's default); mirror flips the cover
+        layout: { cover: '', stats: '', gallery: '', film: '', mirror: false, shade: true }, // variation ids ('' = the look's default); mirror flips the cover; shade darkens the cover photo behind the words
         order: null,          // null = the look's own order; an array once the athlete rearranges
         hidden: [],           // section keys the athlete turned off
         intro: true,          // the look's opening animation on each visit
+        motion: 'full',       // 'full' | 'calm' (soft fades, no scroll effects) | 'off' (nothing moves, no opening)
       },
     };
   }
@@ -158,9 +159,11 @@
     }
     g.hidden = Array.isArray(g.hidden) ? g.hidden.filter((k) => k in SECTIONS) : [];
     g.intro = g.intro !== false;
+    if (!['full', 'calm', 'off'].includes(g.motion)) g.motion = 'full';
     g.layout = Object.assign({}, base.design.layout, g.layout || {});
     for (const k of Object.keys(g.layout)) if (!(k in base.design.layout)) delete g.layout[k];
     g.layout.mirror = g.layout.mirror === true;
+    g.layout.shade = g.layout.shade !== false;
     if (!['', 'color', 'mono', 'duotone'].includes(g.photo)) g.photo = '';
     if (typeof g.type !== 'string') g.type = '';
     return { data: d, design: g };

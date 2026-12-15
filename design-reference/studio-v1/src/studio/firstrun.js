@@ -314,12 +314,17 @@
         const sport = A.SPORT_CATALOG[st.sport];
         const positions = sport ? sport.positions : [];
         const number = !sport || sport.number;
-        const custom = st.position && !positions.some((p) => p.label === st.position);
-        const el = h(`<div class="fr-step">${head(3, (sport && sport.words.ask) || (positions.length ? 'What position?' : 'Position, event or weight class?'), 'Optional. Leave anything blank you’d rather add later.')}
+        // Several positions are fine: chips toggle, their own words join the end, and the page gets one
+        // line ("Defender & Midfielder"). The first one picked leads (it chooses the stat ideas).
+        const P = A.positions;
+        const isPick = (x) => positions.some((p) => p.label.toLowerCase() === x.toLowerCase());
+        let picks = P.split(st.position).filter(isPick);
+        let own = P.join(P.split(st.position).filter((x) => !isPick(x)));
+        const el = h(`<div class="fr-step">${head(3, (sport && sport.words.ask) || (positions.length ? 'What position?' : 'Position, event or weight class?'), positions.length ? 'Pick all that fit, up to three. Optional: leave it blank if you’d rather add it later.' : 'Optional. Leave anything blank you’d rather add later.')}
           <form class="fr-form" novalidate>
-            ${positions.length ? `<div class="fr-chips fr-pos" role="group" aria-label="${esc((sport && sport.words.position) || 'Positions')}">${positions.map((p) => `<button type="button" class="fr-chip${st.position === p.label ? ' is-on' : ''}" data-v="${esc(p.label)}" aria-pressed="${st.position === p.label}">${esc(p.label)}</button>`).join('')}</div>` : ''}
+            ${positions.length ? `<div class="fr-chips fr-pos" role="group" aria-label="${esc((sport && sport.words.position) || 'Positions')}">${positions.map((p) => `<button type="button" class="fr-chip" data-v="${esc(p.label)}" aria-pressed="false">${esc(p.label)}</button>`).join('')}</div><p class="fr-pos-note" aria-live="polite"></p>` : ''}
             <div class="field-row">
-              <label class="field"><span class="field-label">${positions.length ? 'Or in your own words' : esc((sport && sport.words.position) || 'Position or event')}</span><input name="pos" maxlength="40" autocomplete="off" value="${custom ? esc(st.position) : ''}" placeholder="${positions.length ? 'However you’d put it' : 'e.g. 400m, 152 lb, goalie'}"></label>
+              <label class="field"><span class="field-label">${positions.length ? 'Or add your own' : esc((sport && sport.words.position) || 'Position or event')}</span><input name="pos" maxlength="50" autocomplete="off" value="${esc(own)}" placeholder="${positions.length ? 'However you’d put it' : 'e.g. 400m, 152 lb, goalie'}"></label>
               ${number ? `<label class="field is-short"><span class="field-label">Number</span><input name="num" inputmode="numeric" autocomplete="off" maxlength="3" value="${esc(st.number)}" placeholder="14"></label>` : ''}
             </div>
             <div class="fr-actions"><button type="submit" class="btn btn-go">Continue</button><button type="button" class="fr-skip">Skip</button></div>
@@ -327,18 +332,33 @@
         </div>`);
         const f = el.querySelector('form');
         const chips = el.querySelector('.fr-pos');
+        const fits = (list) => list.length <= P.PICKS && P.join(list).length <= P.MAX;
+        const sync = () => {
+          const ownParts = own.trim() ? [own.trim()] : [];
+          st.position = P.join([...picks, ...ownParts]);
+          if (chips) chips.querySelectorAll('[data-v]').forEach((x) => {
+            const on = picks.includes(x.dataset.v);
+            x.classList.toggle('is-on', on);
+            x.setAttribute('aria-pressed', String(on));
+            x.disabled = !on && !fits([...picks, x.dataset.v, ...ownParts]);
+          });
+          const note = el.querySelector('.fr-pos-note');
+          if (note) {
+            const blocked = chips && [...chips.querySelectorAll('[data-v]')].some((x) => x.disabled);
+            note.textContent = picks.length + ownParts.length >= P.PICKS ? 'That’s three, the most your page shows.'
+              : blocked ? 'The greyed ones won’t fit on one line with what you have. Take one off to make room.' : '';
+          }
+          // Their own words get whatever room the picked positions leave.
+          f.pos.maxLength = Math.max(0, P.MAX - (picks.length ? P.join(picks).length + 3 : 0));
+        };
         if (chips) chips.addEventListener('click', (e) => {
           const b = e.target.closest('[data-v]');
-          if (!b) return;
-          const on = st.position !== b.dataset.v;
-          st.position = on ? b.dataset.v : '';
-          f.pos.value = '';
-          chips.querySelectorAll('[data-v]').forEach((x) => { x.classList.toggle('is-on', on && x === b); x.setAttribute('aria-pressed', String(on && x === b)); });
+          if (!b || b.disabled) return;
+          picks = picks.includes(b.dataset.v) ? picks.filter((x) => x !== b.dataset.v) : [...picks, b.dataset.v];
+          sync();
         });
-        f.pos.addEventListener('input', () => {
-          st.position = f.pos.value;
-          if (chips) chips.querySelectorAll('[data-v]').forEach((x) => { x.classList.remove('is-on'); x.setAttribute('aria-pressed', 'false'); });
-        });
+        f.pos.addEventListener('input', () => { own = f.pos.value; sync(); });
+        sync();
         if (f.num) f.num.addEventListener('input', () => { f.num.value = f.num.value.replace(/[^0-9]/g, '').slice(0, 3); st.number = f.num.value; });
         f.addEventListener('submit', (e) => { e.preventDefault(); to(4); });
         el.querySelector('.fr-skip').addEventListener('click', () => { st.position = ''; st.number = ''; to(4); });

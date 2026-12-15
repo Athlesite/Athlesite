@@ -26,7 +26,7 @@
       { id: 'warm', label: 'Warm', note: 'Soft, friendly serif', fonts: 'https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;1,400&family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap', vars: { '--serif': '"Fraunces",Georgia,serif', '--d-scale': '.84', '--name-lh': '1.02' } },
       { id: 'classic', label: 'Classic', note: 'Glossy, high-contrast serif', fonts: 'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;1,400&family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap', vars: { '--serif': '"Playfair Display",Georgia,serif', '--d-scale': '.8', '--name-lh': '1.05' } },
     ],
-    covers: [{ id: 'split', label: 'Split', mirror: 'always' }, { id: 'cover', label: 'Magazine cover', mirror: 'subject-left' }, { id: 'stacked', label: 'Headline', mirror: 'always' }], // cover layouts; the first is the default
+    covers: [{ id: 'split', label: 'Split', mirror: 'always' }, { id: 'cover', label: 'Magazine cover', mirror: 'subject-left', shade: true }, { id: 'stacked', label: 'Headline', mirror: 'always' }], // cover layouts; the first is the default
     order: ['story', 'stats', 'film', 'gallery', 'milestones', 'details'],
     titles: (d) => ({ story: d.firstName ? `About ${d.firstName}` : 'About', stats: 'By the numbers', details: 'The details' }),
     palettes: [

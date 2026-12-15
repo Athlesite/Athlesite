@@ -203,3 +203,8 @@
 .look-highlight .res-table tr.is-pb > :first-child{box-shadow:inset 4px 0 0 var(--accent)}
 @media (max-width:640px){.look-highlight .res-table tbody tr{padding-left:16px}.look-highlight .res-table tbody tr > :first-child{padding-left:0}.look-highlight .res-table tr.is-pb{box-shadow:inset 4px 0 0 var(--accent)}.look-highlight .res-table tr.is-pb > :first-child{box-shadow:none}}
 .look-highlight .res-meta{text-transform:none;letter-spacing:0;font-weight:400}
+
+/* ── "Darken the photo" off (layout.shade = false): the photo as shot, a short fade at the bottom only,
+   and a soft shadow of the page colour on the words. The stat tiles keep their own solid backs. ── */
+.look-highlight.shade-off .hero-shade.hero-shade{background:linear-gradient(0deg,color-mix(in srgb,var(--bg) 85%,transparent) 0%,transparent 28%)}
+.look-highlight.shade-off .hero-inner :is(.hero-tag,.hero-name,.hero-tagline){text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 60%,transparent),0 2px 28px color-mix(in srgb,var(--bg) 70%,transparent)}

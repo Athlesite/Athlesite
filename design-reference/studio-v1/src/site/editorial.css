@@ -169,3 +169,7 @@
 /* Results: a magazine's results box — serif events and marks, hairline rules */
 .look-editorial .res-table{--res-key-font:var(--serif);--res-key-weight:400;--res-key-style:var(--d-style,normal);--res-key-size:calc(var(--d-scale,1) * clamp(28px,2.8vw,38px))}
 .look-editorial .res-table tbody th{font:400 calc(var(--d-scale,1) * 21px)/1.3 var(--serif)}
+
+/* ── "Darken the photo" off on the Magazine cover: a lighter fade behind the words only. ── */
+.look-editorial.cover-cover.shade-off .hero-figure::after{background:linear-gradient(0deg,rgba(8,8,8,.5) 0%,rgba(8,8,8,.14) 30%,transparent 48%)}
+.look-editorial.cover-cover.shade-off .hero-copy{text-shadow:0 1px 2px rgba(8,8,8,.5),0 2px 24px rgba(8,8,8,.55)}

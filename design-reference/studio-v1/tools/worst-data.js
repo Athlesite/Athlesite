@@ -7,7 +7,7 @@
   const worst = {
     data: {
       slug: 'marycatherinewisniewskakowalczyk', firstName: 'Mary-Catherine', lastName: 'Wiśniewska-Kowalczyk', sport: 'football',
-      position: 'Defensive back / special teams gunner', jerseyNumber: '100', level: 'college', academicYear: 'Graduate', redshirt: true,
+      position: 'Wide receiver, Cornerback & Kickoff/punt returners', jerseyNumber: '100', level: 'college', academicYear: 'Graduate', redshirt: true,
       eligibility: '1 year', division: 'NCAA Division I FCS', conference: 'Southwestern Athletic Conference',
       schoolOrTeam: 'St. Mary’s Preparatory Academy of the Sacred Heart', city: 'Rancho Santa Margarita', state: 'California',
       heightIn: 79, weightLb: 285, tagline: 'First one in, last one out. Every rep counts, every snap matters, every single day.',

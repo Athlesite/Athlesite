@@ -26,6 +26,15 @@
     return { el, sync: (p, ch) => controls.forEach((c) => c.sync && c.sync(p, ch)) };
   }
   /** Controls side by side (they wrap on a narrow panel). */
+  /** Under the Position box: what the chips allow, and why one is greyed out. */
+  function positionNote(p, value) {
+    const P = A.positions, parts = P.split(value);
+    if (parts.length >= P.PICKS) return 'That’s three, the most your page shows. Tap one to take it off.';
+    const blocked = sportOf(p).positions.some((x) => !P.has(value, x.label) && P.toggle(value, x.label) == null);
+    if (blocked) return 'The greyed ones won’t fit on one line with what you have. Take one off to make room.';
+    return 'Up to three. The first one leads.';
+  }
+
   function row(controls) {
     const el = h('<div class="field-row"></div>');
     controls.forEach((c) => el.appendChild(c.el));
@@ -284,7 +293,7 @@
         ]),
         Sel({ label: 'Sport', path: 'data.sport', options: sportOptions, hint: 'Sets the words on your page and the ideas in Stats and Details. It never adds anything for you.' }),
         row([
-          T({ label: 'Position', path: 'data.position', max: 40, placeholder: 'Pick one or type your own', suggest: (p) => sportOf(p).positions.map((x) => x.label) }),
+          T({ label: 'Position', path: 'data.position', max: 50, placeholder: 'Tap below or type your own', picksLabel: 'Positions to add', picks: (p) => sportOf(p).positions.map((x) => x.label), note: positionNote }),
           when((p) => sportOf(p).number !== false, T({ label: 'Number', path: 'data.jerseyNumber', field: 'number', short: true, max: 3, inputmode: 'numeric', spell: false })),
         ]),
         when((p) => isPrivate('jerseyNumber') && sportOf(p).number !== false, note('Your number is private for now. Published pages don’t show it yet.')),

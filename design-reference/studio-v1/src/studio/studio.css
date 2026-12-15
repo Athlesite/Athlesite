@@ -254,7 +254,7 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 
 /* — Content fields (step 2) — */
 .block-body>.field,.block-body>.field-row,.block-body>.list-field,.block-body>.checklist,.block-body>.sport-details,.block-body>.chip-suggest{justify-self:stretch}
-.field{display:grid;gap:5px;min-width:0;border-radius:10px}
+.field{display:grid;gap:5px;align-content:start;min-width:0;border-radius:10px}
 .field-label{margin:0;font-size:12.5px;font-weight:500;color:var(--ink)}
 .field input,.field textarea,.field select{width:100%;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;font:400 14px/1.4 Geist,system-ui,sans-serif;color:var(--ink);transition:border-color .2s,box-shadow .2s}
 .field textarea{resize:vertical;min-height:84px;line-height:1.5}
@@ -299,6 +299,14 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 .chip-add input{flex:1}
 .chip-suggest{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
 .chip-suggest:empty{display:none}
+/* Position picks under the Position box: toggles, several can be on. */
+.field-picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.field-picks[hidden]{display:none}
+.pick{padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--paper);font-size:13px;font-weight:500;color:var(--ink);transition:border-color .2s,background .2s,color .2s,transform .18s var(--ease)}
+@media (hover:hover) and (pointer:fine){.pick:hover:not(:disabled):not([aria-pressed=true]){border-color:#B9B3A8}}
+.pick:active:not(:disabled){transform:scale(.97)}
+.pick[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.pick:disabled{opacity:.4;cursor:default}
 .chip-idea{padding:5px 10px;border:1px dashed var(--line);border-radius:999px;font-size:12.5px;color:var(--ink);transition:border-color .2s,background .2s}
 @media (hover:hover) and (pointer:fine){.chip-idea:hover{border-style:solid;border-color:var(--ink);background:#fff}}
 
@@ -398,6 +406,9 @@ a.btn{text-decoration:none}
 @media (hover:hover) and (pointer:fine){.fr-chip:hover{border-color:#B9B3A8}}
 .fr-chip:active{transform:scale(.97)}
 .fr-chip.is-on{background:var(--ink);border-color:var(--ink);color:#fff}
+.fr-chip:disabled{opacity:.4;cursor:default}
+.fr-pos-note{margin:-4px 0 0;font-size:13.5px;color:var(--muted)}
+.fr-pos-note:empty{display:none}
 .fr-form{display:grid;gap:18px;margin-top:30px}
 .fr-form .field input{padding:12px 14px;border-radius:11px;font-size:16px}
 .fr-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:30px}

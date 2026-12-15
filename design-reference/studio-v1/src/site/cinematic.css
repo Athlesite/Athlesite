@@ -203,3 +203,9 @@
 /* Results: marks in the display face, like the cover's numbers */
 .look-cinematic .res-table{--res-key-font:var(--display);--res-key-weight:var(--d-weight,400);--res-key-style:var(--d-style,normal);--res-key-size:calc(var(--d-scale,1) * clamp(28px,2.8vw,40px))}
 .look-cinematic .res-table thead th{color:var(--accent-text)}
+
+/* ── "Darken the photo" off (layout.shade = false): the photo as shot. Only a short fade stays at the
+   bottom for the stats strip; the words carry a soft shadow of the page colour so they still read.
+   .hero-shade doubled to outrank the cover and mirror shades above. ── */
+.look-cinematic.shade-off .hero-shade.hero-shade{background:linear-gradient(0deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 45%,transparent) 14%,transparent 30%)}
+.look-cinematic.shade-off .hero-inner :is(.hero-kicker,.hero-name,.hero-meta,.hero-tagline){text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 60%,transparent),0 2px 28px color-mix(in srgb,var(--bg) 70%,transparent)}

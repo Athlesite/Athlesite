@@ -432,7 +432,7 @@
     const EX_ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'rhys-calloway', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'dane-kovac', 'naomi-sutton', 'tyler-brooks'];
     // What "use this style" copies: the whole design (the same keys "Start with this style" copies), never
     // the example's words, photos or hidden sections.
-    const STYLE_KEYS = ['look', 'palette', 'accent', 'type', 'photo', 'layout', 'order', 'intro'];
+    const STYLE_KEYS = ['look', 'palette', 'accent', 'type', 'photo', 'layout', 'order', 'intro', 'motion'];
     function buildDesign() {
       const el = h('<div></div>');
 
@@ -533,7 +533,19 @@
       const b5 = block('Opening', 'Plays once per visit and skips on any tap.');
       b5.querySelector('.block-body').append(intro.el, play);
 
-      el.append(...[bStyles, b1, b2, b3, b4, b5].filter(Boolean));
+      // Motion: how much the page moves for visitors. A visitor's own "reduce motion" setting always wins.
+      const MOTION_NOTES = {
+        full: 'Everything moves: the opening, fade-ins and each look’s scroll moments.',
+        calm: 'Soft fade-ins only. No scroll effects, nothing that moves with the page.',
+        off: 'Nothing moves, and the opening doesn’t play. Visitors who ask their phone for less motion always get this.',
+      };
+      const motion = Seg({ label: 'Motion', onPick: (v) => store.commit((p) => { p.design.motion = v; }, { kind: 'design', key: 'motion' }) });
+      motion.items([{ id: 'full', label: 'Full' }, { id: 'calm', label: 'Calm' }, { id: 'off', label: 'Off' }]);
+      const motionNote = h('<p class="hint"></p>');
+      const b6 = block('Motion', 'How much your page moves for visitors.');
+      b6.querySelector('.block-body').append(motion.el, motionNote);
+
+      el.append(...[bStyles, b1, b2, b3, b4, b5, b6].filter(Boolean));
 
       return {
         el, title: 'Design', kicker: '',
@@ -550,7 +562,11 @@
           const lookTone = { color: 'Color', mono: 'B&W', duotone: 'Duotone' }[look.photo || 'color'];
           photo.items([{ id: '', label: `Look default (${lookTone})` }, { id: 'color', label: 'Color' }, { id: 'mono', label: 'B&W' }, { id: 'duotone', label: 'Duotone' }]);
           photo.set(p.design.photo || '');
-          intro.set(p.design.intro);
+          intro.set(p.design.intro && p.design.motion !== 'off');
+          intro.disable(p.design.motion === 'off');
+          play.disabled = p.design.motion === 'off';
+          motion.set(p.design.motion || 'full');
+          motionNote.textContent = MOTION_NOTES[p.design.motion] || MOTION_NOTES.full;
           // Accent: the athlete's color, nudged to stay readable; say so when it was.
           const pal = look.palettes.find((x) => x.id === p.design.palette) || look.palettes[0];
           const a = p.design.accent;
@@ -584,8 +600,11 @@
         const cover = Seg({ label: 'Cover layout', wrap: true, onPick: (v) => store.commit((p) => { p.design.layout.cover = v; }, { kind: 'design', key: 'cover' }) });
         const mirror = Switch({ label: 'Mirror: swap the sides', onToggle: (on) => store.commit((p) => { p.design.layout.mirror = on; }, { kind: 'design', key: 'mirror' }) });
         const mirrorNote = h('<p class="hint"></p>');
+        // Covers that put words over the photo darken it so the words read; athletes can turn that off.
+        const shade = Switch({ label: 'Darken the photo behind your words', onToggle: (on) => store.commit((p) => { p.design.layout.shade = on; }, { kind: 'design', key: 'shade' }) });
+        const shadeNote = h('<p class="hint"></p>');
         const b = block('Layout', 'Three ways to open your page in this look.');
-        b.querySelector('.block-body').append(cover.el, mirror.el, mirrorNote);
+        b.querySelector('.block-body').append(cover.el, mirror.el, mirrorNote, shade.el, shadeNote);
         parts.push(b);
         screen.sync = (p) => {
           const look = lookOf(p), covers = look.covers || [];
@@ -599,6 +618,13 @@
           mirrorNote.textContent = !c || !c.mirror ? 'This cover has no left and right sides to swap.'
             : c.mirror === 'subject-left' && !applies ? 'This cover puts text over your photo, so Mirror only applies when you stand on the left of it (it never covers you).'
             : 'Swaps the photo and text sides on wider screens (phones stack the cover). Your photo itself is never flipped.';
+          shade.set(p.design.layout.shade !== false);
+          const shades = !!(c && c.shade && p.data.heroPhotoUrl);
+          shade.disable(!shades);
+          shadeNote.textContent = !p.data.heroPhotoUrl ? 'Add a cover photo first.'
+            : !c || !c.shade ? 'This cover keeps your words off the photo, so there’s nothing to darken.'
+            : p.design.layout.shade === false ? 'Your photo shows as shot. Check that your name reads clearly over it, on a phone too.'
+            : 'Keeps your words easy to read over a busy photo. Turn it off to show your photo as shot.';
           screen.title = 'Cover';
           screen.kicker = '';
         };

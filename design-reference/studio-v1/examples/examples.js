@@ -1592,7 +1592,8 @@
    "type": "arena",
    "layout": {
     "cover": "center",
-    "stats": "ledger"
+    "stats": "ledger",
+    "shade": false
    }
   }
  },

@@ -244,6 +244,8 @@
      * Nav: the athlete's mark, the sections in one capsule with a marker that slides to the
      * section you're in (site.js), and Contact as the one solid button. On phones the sections
      * fold into a Menu sheet. Looks that sign with the full name set navMark: 'name'.
+     * With no contact button (published pages at launch), that one button is the athlete's film instead:
+     * a coach finds it on the first screen and on every screen after, in every look.
      */
     nav(c) {
       const links = c.sections.map((k) => `<a href="#${k}">${esc(c.navTitles[k])}</a>`).join('');
@@ -254,7 +256,8 @@
         ${byName ? '' : `<span class="nav-name" aria-hidden="true">${esc(c.name)}</span>`}
         ${links ? `<nav class="nav-links" aria-label="Sections"><span class="nav-ind" aria-hidden="true"></span>${links}</nav>` : ''}
         ${links ? `<button class="nav-menu" type="button" aria-expanded="false" aria-controls="nav-sheet"><span class="nav-menu-icon" aria-hidden="true"></span>Menu</button>` : ''}
-        ${c.contact ? `<a class="nav-cta" href="${esc(c.contact)}">Contact${arrow}</a>` : ''}
+        ${c.contact ? `<a class="nav-cta" href="${esc(c.contact)}">Contact${arrow}</a>`
+          : c.sections.includes('film') ? `<a class="nav-cta nav-cta-film" href="#film"><svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span class="cta-long">Watch ${esc(c.titles.film.toLowerCase())}</span><span class="cta-short">${esc(c.navTitles.film)}</span></a>` : ''}
       </header>
       ${links ? `<div class="nav-sheet" id="nav-sheet" role="dialog" aria-modal="true" aria-label="Sections" hidden>
         <button class="nav-close" type="button" aria-label="Close menu"></button>
@@ -590,7 +593,7 @@
    * into the real headline.
    */
   function introParts(c, mode) {
-    if (!c.design.intro || mode === 'never' || !c.look.intro) return { head: '', body: '' };
+    if (!c.design.intro || c.design.motion === 'off' || mode === 'never' || !c.look.intro) return { head: '', body: '' };
     const key = JSON.stringify(`athlesite-intro-${c.d.slug || c.name}`).replace(/</g, '\\u003c');
     const head = `<script>(function(){var m=${JSON.stringify(mode)},k=${key},d=document.documentElement;
 if(matchMedia('(prefers-reduced-motion: reduce)').matches||location.hash||/[?&]static=1/.test(location.search))return;
@@ -643,7 +646,7 @@ d.classList.add('intro-running')})()</script>`;
     const lookTone = L.photo || 'color', tone = ['color', 'mono', 'duotone'].includes(c.design.photo) ? c.design.photo : lookTone;
     const activeCover = cover || (L.covers || [])[0];
     const mirrorable = activeCover && (activeCover.mirror === 'always' || (activeCover.mirror === 'subject-left' && (!c.photo || c.d.heroPhotoPositionX < 0.45)));
-    const choices = [activeCover ? `cover-${activeCover.id}` : '', layout.mirror && mirrorable ? 'mirror' : '', tone !== lookTone ? `photo-${tone}` : ''].filter(Boolean).join(' ');
+    const choices = [activeCover ? `cover-${activeCover.id}` : '', layout.mirror && mirrorable ? 'mirror' : '', layout.shade === false && activeCover && activeCover.shade ? 'shade-off' : '', tone !== lookTone ? `photo-${tone}` : ''].filter(Boolean).join(' ');
     const base = opts.base || '';
     const body = [
       // Keyboard users jump past the nav; hidden until it has focus.
@@ -661,7 +664,7 @@ d.classList.add('intro-running')})()</script>`;
       `</main>`,
       part('footer'),
     ].join('\n');
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${esc(c.palette.bg)}"><meta name="color-scheme" content="${c.palette.dark ? 'dark' : 'light'}">
+    return `<!doctype html><html lang="en"${c.design.motion === 'calm' || c.design.motion === 'off' ? ` data-motion="${c.design.motion}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${esc(c.palette.bg)}"><meta name="color-scheme" content="${c.palette.dark ? 'dark' : 'light'}">
 <title>${esc(c.name)}${c.d.position ? ' · ' + esc(c.d.position) : ''}</title>
 ${base ? `<base href="${esc(base)}">` : ''}
 <link rel="icon" href="${favicon(c)}">

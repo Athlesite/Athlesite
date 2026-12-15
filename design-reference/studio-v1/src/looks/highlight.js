@@ -12,13 +12,13 @@
       { id: 'stadium', label: 'Stadium', note: 'Squared-off, digital', fonts: 'https://fonts.googleapis.com/css2?family=Teko:wght@600&family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap', vars: { '--display': '"Teko",Impact,sans-serif', '--d-weight': '600', '--d-scale': '1.06' } },
       { id: 'arena', label: 'Arena', note: 'Wide signage letters', fonts: 'https://fonts.googleapis.com/css2?family=Bungee&family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap', vars: { '--display': '"Bungee",Impact,sans-serif', '--d-weight': '400', '--d-scale': '.56' } },
     ],
-    covers: [{ id: 'number', label: 'Big number' }, { id: 'block', label: 'Color block', mirror: 'always' }, { id: 'center', label: 'Center poster' }], // cover layouts; the first is the default
+    covers: [{ id: 'number', label: 'Big number', shade: true }, { id: 'block', label: 'Color block', mirror: 'always' }, { id: 'center', label: 'Center poster', shade: true }], // cover layouts; the first is the default
     order: ['stats', 'film', 'milestones', 'gallery', 'story', 'details'],
     palettes: [
       { id: 'blaze',    label: 'Blaze',    dark: true, bg: '#0B0B0C', surface: '#161618', ink: '#FFFFFF', muted: '#9A9AA0', line: '#2A2A2E', accent: '#FF5A1F', onAccent: '#0B0B0C' },
       { id: 'volt',     label: 'Volt',     dark: true, bg: '#0A0B08', surface: '#151711', ink: '#FFFFFF', muted: '#9A9D92', line: '#272A22', accent: '#D4FF3A', onAccent: '#0A0B08' },
       { id: 'electric', label: 'Electric', dark: true, bg: '#05070F', surface: '#0E1220', ink: '#FFFFFF', muted: '#8F96AA', line: '#1E2436', accent: '#3D6BFF', onAccent: '#FFFFFF' },
-      { id: 'crimson',  label: 'Crimson',  dark: true, bg: '#0C0809', surface: '#181012', ink: '#FFFFFF', muted: '#A39195', line: '#2C1F22', accent: '#F0284A', onAccent: '#FFFFFF' },
+      { id: 'crimson',  label: 'Crimson',  dark: true, bg: '#0C0809', surface: '#181012', ink: '#FFFFFF', muted: '#A39195', line: '#2C1F22', accent: '#E5202E', onAccent: '#FFFFFF' },
       { id: 'daylight', label: 'Daylight', bg: '#EFEDE6', surface: '#FFFFFF', ink: '#0B0B0C', muted: '#6A6A66', line: '#D6D3CA', accent: '#FF5A1F', onAccent: '#0B0B0C' },
     ],
 

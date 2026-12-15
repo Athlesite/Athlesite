@@ -31,6 +31,8 @@
    * Text box or text area.
    * opts: label, path, placeholder, hint, note(p) → dynamic hint, multiline, rows, type, inputmode,
    * max (maxlength), field (focus key), read(p) / write(p, value) to map other shapes, wide.
+   * picks(p) → labels shown as toggle chips under the box, each one added to or taken out of the
+   * box's line ("Defender & Midfielder", A.positions); the box itself stays free to edit.
    */
   function Text(o) {
     const fid = id('f');
@@ -40,16 +42,34 @@
       <label class="field-label" for="${fid}">${esc(o.label)}</label>
       ${tag} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''} autocomplete="${o.autocomplete || 'off'}" spellcheck="${o.spell === false ? 'false' : 'true'}"${o.multiline ? '></textarea>' : '>'}
       ${lid ? `<datalist id="${lid}"></datalist>` : ''}
+      ${o.picks ? `<div class="field-picks" role="group" aria-label="${esc(o.picksLabel || o.label)}"></div>` : ''}
       <small class="field-hint"${o.hint ? '' : ' hidden'}>${esc(o.hint || '')}</small>
     </div>`);
     const input = el.querySelector('input,textarea'), hint = el.querySelector('.field-hint'), dl = el.querySelector('datalist');
-    let dsig = '';
+    const picks = el.querySelector('.field-picks');
+    let dsig = '', psig = '';
     const read = o.read || ((p) => get(p, o.path) ?? '');
     const write = o.write || ((p, v) => set(p, o.path, v));
     input.addEventListener('input', () => commit(o.path, (p) => write(p, input.value)));
     // Text areas grow with what's written (no inner scroll bars in the panel).
     const grow = () => { if (!o.multiline) return; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight + 2, 520) + 'px'; };
     input.addEventListener('input', grow);
+    if (picks) picks.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-v]');
+      if (!b || b.disabled) return;
+      const next = A.positions.toggle(String(read(store.get()) ?? ''), b.dataset.v);
+      if (next != null) store.commit((p) => write(p, next), { kind: 'content' } /* no key: each pick is its own undo step */);
+    });
+    function syncPicks(p) {
+      const list = o.picks(p) || [], next = list.join('|');
+      if (next !== psig) { psig = next; picks.innerHTML = list.map((x) => `<button type="button" class="pick" data-v="${esc(x)}" aria-pressed="false">${esc(x)}</button>`).join(''); picks.hidden = !list.length; }
+      const v = String(read(p) ?? '');
+      picks.querySelectorAll('[data-v]').forEach((b) => {
+        const on = A.positions.has(v, b.dataset.v);
+        b.setAttribute('aria-pressed', String(on));
+        b.disabled = !on && A.positions.toggle(v, b.dataset.v) == null;
+      });
+    }
     return {
       el, input,
       sync(p, change) {
@@ -57,6 +77,7 @@
         if (!own(input, change) && input.value !== v) { input.value = v; requestAnimationFrame(grow); }
         if (o.note) { const n = o.note(p, input.value); hint.textContent = n || o.hint || ''; hint.hidden = !hint.textContent; }
         if (dl) { const list = o.suggest(p) || [], next = list.join('|'); if (next !== dsig) { dsig = next; dl.innerHTML = list.map((x) => `<option value="${esc(x)}">`).join(''); } }
+        if (picks) syncPicks(p);
         if (o.placeholderFor) input.placeholder = o.placeholderFor(p) || '';
       },
     };

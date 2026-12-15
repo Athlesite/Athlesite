@@ -1,12 +1,12 @@
 # 04 · Technical handoff: frontend → backend
 
-For CFul, answering his five questions (2026-12-12). Updated 2026-12-13 for `design-v1.1` (§6).
+For CFul, answering his five questions (2026-12-12). Updated 2026-12-14 for `design-v1.2` (§7).
 
 ## 1. Source of truth
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.1`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy's design lab @ `0783016`. |
+| Latest approved frontend | tag **`design-v1.2`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `93f77ec`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -156,3 +156,31 @@ a short, listed change on top (a new tag, `design-v1.1` and so on), never a sile
 - `localStorage`/IndexedDB storage (§4.5).
 
 "Start a new page…" stays a product question: should an account have one page or several?
+
+## 7. `design-v1.2`: your feedback and the competitive plan (2026-12-14)
+
+The full reasoning is in `studio-v1/DECISIONS-SESSION-10.md`.
+
+**Changes:**
+
+| Change | Data impact |
+| --- | --- |
+| **Several positions** (your note). Up to three, picked in setup or the editor: "Defender & Midfielder", "Singles, Doubles & Mixed doubles". The first one leads. | None. One line in the existing `position` field. The line keeps to 50 characters, well inside your validator's 500. |
+| **Film button on every published page.** With Contact hidden at launch, the nav's button becomes "▶ Watch film" ("▶ Film" on phones), in every look. A coach reaches film in one tap from any screen. | None |
+| **"Darken the photo behind your words"** (Cover panel). Off shows the cover photo as shot. This is the plan's "no-tint hero". | New `design.layout.shade`: boolean, default `true` |
+| **Motion: Full / Calm / Off** (Design screen). Calm = soft fade-ins only. Off = the same as reduce-motion, and no opening. A visitor's own reduce-motion setting always wins. | New `design.motion`: `"full" \| "calm" \| "off"`, default `"full"` |
+| **Crimson is a true red** (`#E5202E`, was pink-leaning `#F0284A`). | None. Palette ids are unchanged. |
+
+**Contract work for you:** `design-settings.ts` needs the two new keys above. Your parser rejects unknown keys, so
+until they're added, saves that include them would be refused. Both have defaults that leave every existing page
+unchanged, so `normalizeDesignSettings` can fill them for older rows.
+
+**On the plan's asks:**
+- **We keep all five looks.** The plan's "Momentum" is our Highlight. The competitor samples (The Athlete Page,
+  SportsPage, ShowcaseMe, ProspectMade) nearly all share one cover pattern, so five truly different looks is
+  our edge.
+- **Stats on the cover already exist** in Cinematic, Highlight and Prospect. At launch, stats are private, so a
+  public cover falls back to height alone. Making stats public for adults at launch is the single biggest
+  improvement for a coach's first look. It's your call.
+- **Done in the design:** the colour accents (a true crimson, a yellow), reduced motion, the mobile preview, and
+  section show/hide and order.

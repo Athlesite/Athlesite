@@ -76,6 +76,14 @@ button{font:inherit;color:inherit}
 .nav.is-compact .nav-menu{display:inline-flex}
 @media (max-width:820px){.nav-links,.nav-name{display:none}.nav-menu{display:inline-flex}.nav-cta{padding:12px 15px}}
 @media (max-width:360px){.nav-cta svg{display:none}}
+/* Film in the button slot (no contact button): play icon filled, the short label on phones. */
+.nav-cta svg.play{fill:currentColor;stroke:none;width:11px;height:11px}
+@media (hover:hover) and (pointer:fine){.nav-cta:hover svg.play{transform:none}}
+.nav-cta-film{max-width:min(46vw,260px)}
+.nav-cta-film span{overflow:hidden;text-overflow:ellipsis}
+.nav-cta-film .cta-short{display:none}
+@media (max-width:820px){.nav-cta-film .cta-long{display:none}.nav-cta-film .cta-short{display:inline}}
+@media (max-width:360px){.nav-cta svg.play{display:block}}
 
 /* The Menu sheet (phones, or when the sections don't fit) */
 .nav-sheet{overscroll-behavior:contain;position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:center;gap:clamp(28px,6svh,52px);padding:96px var(--gutter) calc(40px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);overflow-y:auto}
@@ -208,6 +216,12 @@ button{font:inherit;color:inherit}
   .js [data-reveal]{opacity:1;transform:none;transition:none}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+/* The athlete's Motion: Off, the same as a visitor's reduce-motion setting. */
+html[data-motion=off]{scroll-behavior:auto}
+html[data-motion=off].js [data-reveal]{opacity:1;transform:none;transition:none}
+html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+/* Calm: reveals are a plain fade, no rise. */
+html[data-motion=calm].js [data-reveal]{transform:none}
 /* Once the name is landing, no look-specific clipping may cut its edges. */
 .intro.is-out .intro-name{clip-path:none!important}
 .intro-name *{transition:color .45s}

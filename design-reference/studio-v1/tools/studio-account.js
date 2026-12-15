@@ -59,8 +59,9 @@ module.exports = async (t) => {
   // — Visitor view and Publish, on a full example page —
   await t.ev(`localStorage.clear(); setTimeout(() => location.href = location.pathname + '?ex=aaliyah-grant', 30); return 1`); await t.sleep(3500);
   await t.ev(`document.querySelector('[data-v=visitor]').click(); return 1`); await t.sleep(2200);
-  const vis = await t.ev(`const f = document.querySelector('#canvas iframe.is-front') || document.querySelector('#canvas iframe'); const d = f.contentDocument; return { stats: !!d.querySelector('[data-section=stats]'), contact: !!d.querySelector('.nav-cta'), hero: !!d.querySelector('[data-section=hero]') }`);
+  const vis = await t.ev(`const f = document.querySelector('#canvas iframe.is-front') || document.querySelector('#canvas iframe'); const d = f.contentDocument; return { stats: !!d.querySelector('[data-section=stats]'), contact: !!d.querySelector('.nav-cta:not(.nav-cta-film)'), film: !!d.querySelector('.nav-cta-film'), hero: !!d.querySelector('[data-section=hero]') }`);
   expect('visitor view: only what a published page shows', vis.hero && !vis.stats && !vis.contact, vis);
+  expect('visitor view: the nav button is the film (no contact at launch)', vis.film, vis);
   await t.ev(`document.querySelector('[data-v=edit]').click(); return 1`); await t.sleep(800);
   await t.clickSel('#publish-btn'); await t.sleep(700);
   const slug = (v) => t.ev(`const i = document.querySelector('#pub-slug'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return { v: i.value, msg: document.querySelector('.pub-check').textContent, go: !document.querySelector('.pub-go').disabled }`);

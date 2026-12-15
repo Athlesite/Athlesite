@@ -2,7 +2,10 @@
 (function () {
   const root = document.documentElement;
   root.classList.add('js');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The athlete's Motion setting (data-motion on <html>): 'off' behaves exactly like a visitor's reduce-motion
+  // setting; 'calm' keeps the soft fade-ins but drops the scroll moments (see `still` below).
+  const motion = root.dataset.motion || 'full';
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || motion === 'off';
 
   // Reveal: stagger siblings that enter together.
   const items = [...document.querySelectorAll('[data-reveal]')];
@@ -500,7 +503,7 @@
    */
   const look = (document.body.className.match(/\blook-(\w+)/) || [])[1];
   // data-still: set by test tools that render pages into frames (no URL to carry static=1).
-  const still = reduced || /[?&]static=1/.test(location.search) || root.hasAttribute('data-still');
+  const still = reduced || motion === 'calm' || /[?&]static=1/.test(location.search) || root.hasAttribute('data-still');
   const clamp01 = (n) => Math.max(0, Math.min(1, n));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const scrubbers = [];
