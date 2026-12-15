@@ -164,7 +164,6 @@ export function startCreation(
       if (outcome.status !== "created" && outcome.status !== "exists") stop.abort();
       if (outcome.status === "unknown") entry.unconfirmed = true;
       if (outcome.status === "created" || outcome.status === "exists") entry.unconfirmed = false;
-      // Nothing was sent, and whoever wanted it sent has gone.
       // A withdrawn create keeps its input on record for the same account's next editor: it is
       // shown only after that editor's own check has confirmed the account.
       return outcome;

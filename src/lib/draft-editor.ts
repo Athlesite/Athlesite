@@ -22,7 +22,9 @@
  * `stop`, a reload and any observed switch withdraw a create or save that has not yet left
  * (draft-identity.ts): it is never sent. One already sent cannot be taken back; its answer is
  * ignored or read back, and each request has a time limit. A withdrawn create keeps its
- * input, and the next editor for the same account shows it with "not-sent".
+ * input, and the next editor for the same account that may claim it (one without input of
+ * its own) shows it with "not-sent", or "not-confirmed" if an earlier attempt's outcome is
+ * still unknown.
  *
  * Who is signed in is kept in ONE place, draft-identity.ts. Every sign-in check made by any
  * layer for this editor (loads, saves, read-backs, creates, rechecks), current or not, and

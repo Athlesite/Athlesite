@@ -148,12 +148,35 @@ describe("withdrawn creates (independent review)", () => {
   });
 
   test("a create aborted after it left is unknown, never not-sent", async () => {
-    const t = await open();
+    const world = newcomer();
+    const real = world.backend.signIn;
+    let left = 0;
+    world.backend.signIn = async () => {
+      const who = await real();
+      return who && {
+        ...who,
+        rpc(name, args, signal) {
+          if (name !== "create_profile_draft") return who.rpc(name, args, signal);
+          // It has left: the server may store it. Then the answer never comes, until aborted.
+          left += 1;
+          return new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+        },
+      };
+    };
+    const t = await open(world);
     t.fill();
-    t.world.createFault = "lose-answer";
-    await t.form().create();
+    const creating = t.form().create();
     await settled();
-    assert.notEqual(t.editor.view().status === "no-draft" && t.form().problem?.kind, "not-sent");
+    assert.equal(left, 1, "the request left");
+    t.editor.stop();
+    await creating;
+    await settled();
+    const record = world.creations.get(ATHLETE_A);
+    assert.equal(record?.outcome?.status, "unknown", "aborted after leaving: unknown, not cancelled");
+    assert.equal(record?.unconfirmed, true);
+    const again = await open(world);
+    assert.equal(again.form().problem?.kind, "not-confirmed");
+    again.editor.stop();
   });
 });
 
