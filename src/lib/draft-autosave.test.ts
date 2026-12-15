@@ -551,6 +551,47 @@ describe("a token rejected while asking why a save was refused", () => {
   });
 });
 
+describe("review findings", () => {
+  test("a block found behind a sign-out is not lifted by a retry asked for before it", async () => {
+    const read = deferred();
+    const t = setup({ rpc: [lost, saved(4)], rows: [read.answer] });
+    t.autosave.edit({ bio: "mine" });
+    await t.advance(1000);
+    t.autosave.authChanged(null);
+    const retrying = t.autosave.retry();
+    read.release(row(3));
+    await retrying;
+    t.autosave.authChanged(OWNER);
+    await t.advance(60_000);
+    assert.equal(t.autosave.snapshot().blocked, "not-confirmed");
+    assert.equal(t.sent.length, 1);
+  });
+
+  test("every refused field keeps its input, past the reporting limit", async () => {
+    const t = setup();
+    const names = Object.keys(FIELDS).filter((name) => name !== "design_settings");
+    assert.ok(names.length > 20);
+    t.autosave.edit(Object.fromEntries(names.map((name) => [name, { not: "allowed" }])));
+    assert.deepEqual(Object.keys(t.autosave.snapshot().held).sort(), names.sort());
+  });
+
+  test("an undefined value releases nothing", async () => {
+    const t = setup();
+    t.autosave.edit({ design_settings: { intro: "unfinished" } });
+    const before = t.autosave.snapshot();
+    for (const nothing of [
+      { design_settings: { intro: undefined } },
+      { design_settings: { layout: { cover: undefined } } },
+      { design_settings: undefined },
+    ]) {
+      t.autosave.edit(nothing);
+      const shown = t.autosave.snapshot();
+      assert.deepEqual([shown.phase, shown.held, shown.problems], ["invalid", before.held, before.problems]);
+    }
+    assert.equal(t.sent.length, 0);
+  });
+});
+
 describe("leaving", () => {
   test("flush sends now", async () => {
     const t = setup({ rpc: [saved(4)] });

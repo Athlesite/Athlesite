@@ -234,6 +234,21 @@ export type DraftSession = {
   reconcile(): Promise<ReconcileResult>;
 };
 
+/**
+ * An edit as it will be read once written as JSON, which leaves out `undefined` and
+ * functions. Undefined when that leaves nothing said.
+ */
+export function said(value: unknown): unknown {
+  if (value === undefined || typeof value === "function" || typeof value === "symbol") return undefined;
+  if (!isPlainObject(value)) return value;
+  const all = Object.entries(value);
+  const kept = all.flatMap(([name, item]) => {
+    const read = said(item);
+    return read === undefined ? [] : [[name, read] as const];
+  });
+  return all.length > 0 && kept.length === 0 ? undefined : Object.fromEntries(kept);
+}
+
 /** One editing session on one athlete's draft, started from a fetched draft. */
 export function openDraftSession(backend: DraftBackend, ownerUserId: string, draft: StoredDraft): DraftSession {
   let stored = draft;
@@ -284,7 +299,7 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     const usable: Record<string, unknown> = {};
     if (!isPlainObject(input)) return [{ field: "", code: "wrong-type" }];
     for (const [name, given] of Object.entries(input)) {
-      const value: unknown = given;
+      const value = said(given);
       if (value === undefined) continue;
       // What may be kept for the athlete: the input without a part that is not controls.
       let holdable = value;
@@ -327,10 +342,10 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     }
 
     intended = patch.value;
-    const refused = new Set(patch.rejected.map((violation) => violation.field.split(/[.[]/)[0]));
+    const refused = new Set(patch.rejectedPaths.map((path) => path.split(/[.[]/)[0]));
     for (const name of Object.keys(usable)) {
       if (name === "design_settings") {
-        const controls = heldControls(held[name], kept(name), patch.rejected);
+        const controls = heldControls(held[name], kept(name), patch.rejectedPaths);
         if (controls === undefined) delete held[name];
         else held[name] = controls;
       } else if (refused.has(name)) held[name] = usable[name];
@@ -617,10 +632,10 @@ function mergeControls(older: unknown, newer: unknown): unknown {
  * What stays held after a design change: the controls it could not apply are added, and
  * only the controls it did apply are let go.
  */
-function heldControls(held: unknown, input: unknown, rejected: DraftViolation[]): unknown {
+function heldControls(held: unknown, input: unknown, rejected: string[]): unknown {
   const paths = rejected
-    .filter((violation) => violation.field.split(/[.[]/)[0] === "design_settings")
-    .map((violation) => violation.field.slice("design_settings.".length).split("[")[0]);
+    .filter((path) => path.split(/[.[]/)[0] === "design_settings")
+    .map((path) => path.slice("design_settings.".length).split("[")[0]);
   // The change as a whole could not be read.
   if (!isPlainObject(input) || paths.includes("")) return paths.length > 0 ? mergeControls(held, input) : held;
 

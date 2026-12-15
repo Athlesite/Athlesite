@@ -20,7 +20,7 @@
  * unless the editor keeps it.
  */
 
-import type { DraftParticipationStatus, DraftSession, Outstanding, SaveDraftResult } from "@/lib/draft-client";
+import { said, type DraftParticipationStatus, type DraftSession, type Outstanding, type SaveDraftResult } from "@/lib/draft-client";
 import type { DraftViolation } from "@/lib/draft-fields";
 
 export type AutosavePhase =
@@ -123,6 +123,8 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
   // owner is back by the time it would leave.
   let departures = 0;
   let closed = false;
+  // Counts every block raised, so that a retry can tell one found after it was asked for.
+  let raised = 0;
   let running: Promise<void> | null = null;
   let checks = 0;
   let pause: unknown = null;
@@ -138,6 +140,12 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     if (recheck !== null) timers.clear(recheck);
     recheck = null;
   };
+
+  function halt(reason: AutosaveBlock) {
+    if (reason === "signed-out") signedOut = true;
+    else block = reason;
+    raised += 1;
+  }
 
   const waiting = () => Object.keys(session.outstanding().unsaved).length > 0;
   const stopped = (): AutosaveBlock | null => (signedOut ? "signed-out" : block);
@@ -217,7 +225,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     running = work()
       .catch(() => {
         // The session reports its failures as results. Anything else stops sending.
-        block = "offline";
+        halt("offline");
       })
       .finally(() => {
         running = null;
@@ -250,26 +258,26 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
       case "refused":
         note([], result.violations);
         // An earlier save is still unconfirmed. Writing again is the athlete's choice.
-        if (session.unconfirmed().length > 0) block = "not-confirmed";
+        if (session.unconfirmed().length > 0) halt("not-confirmed");
         break;
       case "uncertain":
         checks = 0;
         break;
       case "not-eligible":
-        block = "not-eligible";
+        halt("not-eligible");
         participation = result.participation;
         break;
       case "signed-out":
-        signedOut = true;
+        halt("signed-out");
         break;
       case "account-changed":
         foreign = true;
         break;
       case "unavailable":
-        block = "offline";
+        halt("offline");
         break;
       case "not-available":
-        block = "not-available";
+        halt("not-available");
         break;
     }
   }
@@ -281,11 +289,11 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
       const news = authNews;
       const result = await session.reconcile();
       if (result.status === "account-changed" && news === authNews) foreign = true;
-      if (result.status === "signed-out" && news === authNews) signedOut = true;
+      if (result.status === "signed-out" && news === authNews) halt("signed-out");
       if (result.status === "saved") block = null;
       // A read that could not be made leaves the outcome unknown; the next one is scheduled.
       // Not found. Sending it again is for the athlete to decide.
-      else if (result.status === "not-saved") block = "not-confirmed";
+      else if (result.status === "not-saved") halt("not-confirmed");
     });
   }
 
@@ -297,7 +305,8 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
       if (closed || foreign) return;
       const violations = session.edit(changes);
       // Only an edit answers a problem with the input as a whole (field "").
-      note(["", ...Object.keys(Object(changes))], violations);
+      const given = Object.entries(Object(changes)).filter(([, value]) => said(value) !== undefined);
+      note(["", ...given.map(([name]) => name)], violations);
       if (waiting()) scheduleSave();
       else stopSaveTimers();
       scheduleRecheck();
@@ -312,11 +321,11 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
     },
 
     async retry() {
-      const asked = stopped();
+      const seen = raised;
       await running;
-      // Asking lifts only what stood in the way at the time, never something that the
-      // request still out has found since.
-      if (closed || foreign || (stopped() !== null && stopped() !== asked)) return snapshot();
+      // Asking lifts only what stood in the way at the time, never something found since,
+      // even behind a block that was already there.
+      if (closed || foreign || raised !== seen) return snapshot();
       block = null;
       signedOut = false;
       participation = null;
@@ -339,7 +348,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
       } else {
         stopTimers();
         departures += 1;
-        if (userId === null) signedOut = true;
+        if (userId === null) halt("signed-out");
         else foreign = true;
       }
       emit();
