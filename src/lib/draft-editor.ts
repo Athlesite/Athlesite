@@ -21,6 +21,13 @@
  *
  * Requests already started are not cancelled by `stop` or a switch; their answers are
  * ignored, and each has a time limit.
+ *
+ * Who is signed in is kept in ONE place, draft-identity.ts. Every sign-in check made by any
+ * layer for this editor (loads, saves, read-backs, creates, rechecks), current or not, and
+ * every sign-in report, is an observation there. Nothing private is shown, and no input is
+ * taken, unless the latest observation is the account the browser last reported. That gate
+ * is in `view`, `open` and `formOpen`; the checks below each layer makes for itself stay as
+ * they were, and decide what is SENT.
  */
 
 import { createAutosave, type AutosaveOptions, type AutosaveSnapshot } from "@/lib/draft-autosave";
@@ -45,6 +52,7 @@ import {
   type Creations,
 } from "@/lib/draft-create";
 import { DRAFT_FIELD_NAMES, type DraftFields, type DraftViolation } from "@/lib/draft-fields";
+import { createIdentityObserver } from "@/lib/draft-identity";
 import { createClient } from "@/lib/supabase/client";
 
 /** Who is signed in, as the browser has it. Every request still checks for itself. */
@@ -157,6 +165,11 @@ export type DraftEditor = {
   hasUnsavedWork(): boolean;
   /** As `ReadyDraft.flush`. */
   flush(): Promise<boolean>;
+  /**
+   * Checks who is signed in once, now. For when a sign-in report may have been missed, such as
+   * the tab being shown again. Never throws.
+   */
+  verify(): Promise<void>;
   /** For good: stops listening, stops timers and drops what was not saved. */
   stop(): void;
 };
@@ -183,11 +196,6 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   let loaded: Loaded | null = null;
   let empty: Empty = { status: "loading" };
   let loads = 0;
-  /**
-   * Only the latest check of the sign-in counts, and none outlives a sign-in report or a
-   * newly found block.
-   */
-  let verifications = 0;
   let loadTimer: ReturnType<typeof setTimeout> | undefined;
   let wake: (() => void) | undefined;
   /** Drops a load not yet started, and lets whoever awaits it go on. */
@@ -198,6 +206,12 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   let stopped = false;
   /** Aborted when this turn is over (a reload, a switch, a stop), to withdraw a create still on its way. */
   let turnEnds = new AbortController();
+
+  /** Every sign-in check for this editor goes through `backend`, and so is observed. */
+  const identity = createIdentityObserver(deps.backend, (next) => identityChanged(next));
+  const backend = identity.backend;
+  /** The latest observation is the account the browser last reported. */
+  const consistent = () => userId !== undefined && userId !== null && identity.who() === userId;
 
   const creations = deps.creations ?? tabCreations;
   /** What each account typed where there was no draft yet. In memory only. */
@@ -234,7 +248,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   const mine = (draft: Loaded) => !stopped && loaded === draft && userId === draft.owner;
   /** Whether this draft may be shown and typed into now. */
   const open = (draft: Loaded) => {
-    if (!mine(draft)) return false;
+    if (!mine(draft) || !consistent()) return false;
     const { blocked } = draft.autosave.snapshot();
     return blocked !== "signed-out" && blocked !== "account-changed";
   };
@@ -242,20 +256,46 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   /** `draft`, `turn` and `at` are what was hidden when the action was given out. */
   async function recheck(draft: Loaded | null, turn: number, at: number) {
     const stillHidden = () =>
-      draft ? mine(draft) && !open(draft) : !stopped && !loaded && !!blockFor(userId) && turn === loads && at === step;
+      draft
+        ? mine(draft) && !open(draft)
+        : !stopped && !loaded && (!!blockFor(userId) || !consistent()) && turn === loads && at === step;
     if (!stillHidden()) return;
     const owner = draft ? draft.owner : userId;
-    const check = (verifications += 1);
-    const who = await deps.backend.signIn().catch(() => null);
-    if (check !== verifications || !stillHidden() || !owner || who?.userId !== owner) return;
-    if (!draft) return startLoad();
-    draft.autosave.authChanged(draft.owner);
+    const formWasBlocked = !draft && !!blockFor(owner);
+    // What the check finds is put in force by `identity` before this goes on. It acts only if
+    // its answer is still the latest word, so a recheck that answers late reopens nothing.
+    const who = await backend.signIn().catch(() => undefined);
+    if (stopped || !owner || who?.userId !== owner || userId !== owner || identity.who() !== owner) return;
+    if (draft) {
+      // Hidden by what a save found, with nothing observed since: the check clears it.
+      if (mine(draft) && !open(draft)) draft.autosave.authChanged(owner);
+      return emit();
+    }
+    if (formWasBlocked && !loaded && turn === loads) return startLoad();
+    emit();
+  }
+
+  /** The account in force changed. Applied wherever this editor is now, whatever found it. */
+  function identityChanged(next: string | null) {
+    if (stopped) return;
+    if (loaded) {
+      const { blocked } = loaded.autosave.snapshot();
+      const away = blocked === "signed-out" || blocked === "account-changed";
+      // Stops sending at once. Back to the owner, while reported, sending resumes.
+      if (next !== loaded.owner) loaded.autosave.authChanged(next);
+      else if (away && userId === next) loaded.autosave.authChanged(next);
+    }
+    // A newer check confirms the account a block was kept for: the form is read afresh.
+    if (next !== null && formBlock?.owner === next && userId === next) {
+      formBlock = null;
+      if (!loaded) return void startLoad();
+    }
     emit();
   }
 
   /** Whether an action given out for this load and state may still act. */
   const formOpen = (owner: string, turn: number, at: number) =>
-    !stopped && turn === loads && at === step && userId === owner && !loaded && !blockFor(owner);
+    !stopped && turn === loads && at === step && userId === owner && !loaded && !blockFor(owner) && consistent();
 
   function emptyView(owner: string): DraftView {
     const turn = loads;
@@ -350,7 +390,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     const attemptsBefore = creations.get(owner)?.attempts ?? 0;
     const running = startCreation(
       creations,
-      deps.backend,
+      backend,
       owner,
       typed.get(owner) ?? {},
       () => !stopped && turn === loads && userId === owner,
@@ -374,7 +414,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     // A draft may be there now. Reading it decides, like any other load.
     if (mayBeStored(outcome)) return startLoad();
     // The form comes back with the athlete's text, so who is signed in is checked first.
-    const who = await deps.backend.signIn().catch(() => undefined);
+    const who = await backend.signIn().catch(() => undefined);
     if (stopped) return;
     // Only a sign-in that is found to be somebody else's, or nobody's, holds the form back. A
     // check that cannot be made (offline) is no evidence of a switch, and the form stays. What
@@ -410,6 +450,9 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       return { status, keepingChanges: hasUnsavedWork(), recheck: () => recheck(draft, turn, at) };
     };
     if (userId === null) return hidden("signed-out");
+    // The one gate: nothing private while the latest observation is not the reported account.
+    const seenNow = identity.who();
+    if (userId !== undefined && seenNow !== userId) return hidden(seenNow === null ? "signed-out" : "account-changed");
     if (!loaded) {
       const block = blockFor(userId);
       if (block) return hidden(block.kind);
@@ -455,7 +498,6 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     drop();
     show({ status: "loading" });
     participation = null;
-    verifications += 1;
     emit();
     if (!owner) return;
     const current = () => !stopped && turn === loads;
@@ -517,7 +559,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       }
     }
     // One sign-in for everything read here, so that every answer is about one account.
-    const who = await deps.backend.signIn();
+    const who = await backend.signIn();
     // Including an answer for an account the browser has not yet reported.
     if (who?.userId !== owner) block(who ? "account-changed" : "signed-out");
     if (!current()) return;
@@ -529,7 +571,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
 
     /** The last look at who is signed in, made with nothing awaited between it and what is shown. */
     const confirmed = async () => {
-      const again = await deps.backend.signIn();
+      const again = await backend.signIn();
       if (!current()) return false;
       if (again?.userId === owner) return true;
       block(again ? "account-changed" : "signed-out");
@@ -548,22 +590,21 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       const input = typed.get(owner);
       if (input && !holds(result.draft.fields, input, owner)) return show({ status: "draft-exists" });
       typed.delete(owner);
-      const session = openDraftSession(deps.backend, owner, result.draft);
-      let identityBlock: string | null = null;
+      const session = openDraftSession(backend, owner, result.draft);
       loaded = {
         key: turn,
         owner,
         session,
         autosave: createAutosave(session, owner, {
           ...deps.autosave,
-          onChange: ({ blocked }) => {
-            const found = blocked === "signed-out" || blocked === "account-changed" ? blocked : null;
-            if (found && found !== identityBlock) verifications += 1;
-            identityBlock = found;
+          onChange: () => {
             if (current()) emit();
           },
         }),
       };
+      // Something observed since the last check of this load is not this account: it is told.
+      const seenNow = identity.who();
+      if (seenNow !== undefined && seenNow !== owner) loaded.autosave.authChanged(seenNow);
     } else if (result.status === "none") {
       const found = await lookUpDraftParticipation(pinned);
       if (!current()) return;
@@ -587,7 +628,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (stopped) return;
     const changed = next !== userId;
     userId = next;
-    verifications += 1;
+    // A report is an observation too, newer than any check still out.
+    identity.reported(next);
     if (!loaded && !changed && blockFor(next)) return startLoad();
     if (loaded) {
       // Sign-in events repeat. Passing each on would put off the pending save, so only a
@@ -608,6 +650,9 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     },
     hasUnsavedWork,
     flush: async () => (loaded ? flush(loaded) : !hasUnsavedWork()),
+    async verify() {
+      if (!stopped) await identity.verify();
+    },
     stop() {
       stopped = true;
       turnEnds.abort();

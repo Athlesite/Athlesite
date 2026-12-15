@@ -90,7 +90,8 @@ describe("loading", () => {
     report(ATHLETE_A);
     held.open();
     await settled();
-    assert.deepEqual(editor.view(), { status: "unavailable" });
+    // The load's check found B: hidden as another account's, whatever was reported.
+    assert.equal(editor.view().status, "account-changed");
     assert.ok(!views.some((view) => shows(view, "bio of B")));
   });
 });
@@ -226,7 +227,8 @@ describe("evidence that arrives before the sign-in report", () => {
     assert.equal(t.editor.view().status, "signed-out");
     t.world.who = ATHLETE_B;
     await view.recheck();
-    assert.equal(t.editor.view().status, "signed-out");
+    // Still hidden; the check found B, so it now says so.
+    assert.equal(t.editor.view().status, "account-changed");
     t.world.who = ATHLETE_A;
     await view.recheck();
     assert.equal(t.ready().values.bio, "private edit");
@@ -258,7 +260,8 @@ describe("evidence that arrives before the sign-in report", () => {
       } else t.world.signInAs(null);
       slow.open();
       await older;
-      assert.equal(t.editor.view().status, "signed-out", newer);
+      // Still hidden: the older answer (A) never reopens. A newer check found B, a report nobody.
+      assert.equal(t.editor.view().status, newer === "check" ? "account-changed" : "signed-out", newer);
       t.editor.stop();
     }
   });
@@ -387,7 +390,7 @@ describe("evidence that arrives before the sign-in report", () => {
     // A's answer is not shown at all, and nothing is asked about B.
     assert.equal(asked, ATHLETE_B, "the last check sees the real sign-in");
     assert.deepEqual(world.asked, [ATHLETE_A], "participation was asked only as the account the read began with");
-    assert.equal(t.editor.view().status, "unavailable");
+    assert.equal(t.editor.view().status, "account-changed");
   });
 
   test("through the real adapter, a reported switch takes effect at once", async () => {

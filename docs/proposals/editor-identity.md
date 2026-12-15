@@ -1,0 +1,87 @@
+# Editor identity: one observer for who is signed in
+
+Status: local, not connected, not pushed. Branch `claude/m1-editor-identity`, on top of
+`claude/m1-draft-create` (`088becb`).
+
+## Root cause
+
+Every layer of the private-draft editor checks the sign-in before it acts: the draft session
+before a save or a read-back (`draft-client.ts`), a create before it sends
+(`draft-create.ts`), the editor before it shows a draft (`draft-editor.ts`). Each check's
+answer stayed with the operation that made it. When that operation was no longer current (a
+superseded load, a recheck that answered late, an autosave already disposed), its guards
+threw the answer away, including an answer that found ANOTHER account. Seven rounds of
+review kept finding one more such operation. The flaw was structural: a sign-in check is
+evidence about the browser, not about the operation that made it.
+
+## Design
+
+`src/lib/draft-identity.ts` holds, for one editor, the account in force.
+
+1. **Every check is observed.** The editor wraps its backend once. Every sign-in check made
+   through it (loads, saves, read-backs, creates, rechecks, `verify`), and every sign-in
+   report from the auth library, is an observation. The observation is applied before the
+   caller sees the answer.
+2. **Ordering.** Checks are numbered when issued. When a check actually looks at the browser
+   is not known: only that it is after it was issued and before it answers.
+   - A report, or a check issued after the account in force last changed, is put in force.
+   - A check issued before the last change may be old news. It can never RESTORE: an answer
+     naming the reported account is ignored. An answer naming another account, or nobody,
+     is put in force at once (fail closed) and one fresh check is made to settle it.
+   - A check that cannot be made (offline, no answer) is no observation. It neither hides
+     nor confirms.
+3. **One gate.** Nothing private is shown and no input is taken unless the latest
+   observation is the account the browser last reported. The gate is in `view()` (every
+   state: ready, no-draft, creating, create-unconfirmed, draft-exists), `open()` (edits,
+   flush, retry of a loaded draft) and `formOpen()` (typing and create on the no-draft
+   form).
+4. **Sending stops at once.** A change of the account in force is told to the loaded
+   autosave controller (`authChanged`), so nothing more is sent. A newer check that finds
+   the owner again, while the browser reports the owner, resumes it. A kept form block is
+   lifted only by such a newer check, and the form is then read afresh.
+5. **Missed reports.** `editor.verify()` makes one check. The React hook calls it when the
+   tab is shown again and on a back-forward-cache restore. No timer, no polling.
+
+The per-layer checks are unchanged and still decide what is SENT (token pinning, owner
+checks, unknown outcomes, revisions, create records). The observer only decides what is
+SHOWN, and stops sending sooner.
+
+## Asynchronous paths that can show or restore private data
+
+| Path | Where | Now |
+| --- | --- | --- |
+| Load: draft found, form with typed input, draft-exists, create-unconfirmed | `read()` | gated in `view()`; its checks are observations |
+| Take-over of a create record on remount | `read()` | input taken only after a check made after the wait; gated |
+| Create answer brings the form back | `create()` | check observed; gated |
+| Autosave save and read-back sign-in checks, including after `dispose` | `draft-client.ts` via the observed backend | observed; a mismatch hides the CURRENT draft |
+| Recheck | `recheck()` | acts only if its answer is still the account in force |
+| Sign-in reports | `subscribe` | observations; newest |
+| Tab shown, page restored | `use-draft-editor.ts` | `verify()` |
+
+## What can and cannot be guaranteed
+
+- A request is sent only with the token of the account that was checked (unchanged).
+- Once any check made for the editor, current or not, finds a different account or nobody,
+  nothing of the previous account is shown or accepted until a NEWER check or report finds
+  the reported account again.
+- A stale check never restores.
+- Not guaranteed: noticing a switch before anything looks. Between a session switch in the
+  browser and the next check or report there is a window as long as one check round trip
+  (`getSession` + `getUser`). The editor checks on every load, save, create and recheck, and
+  when the tab is shown again; the auth library reports switches made in other tabs.
+- A check that cannot be made is not treated as a switch (offline editing keeps working),
+  and never lifts a hide.
+
+## Cost
+
+No polling. Extra checks: one when the tab is shown again, one on a back-forward restore, and
+one to settle an older answer that hid (rare). Sign-in checks the layers already make are
+observed, not repeated.
+
+## Tests
+
+`src/lib/draft-identity.test.ts`: observer ordering; silent switches through a superseded
+load, a late recheck and a disposed autosave (the three round-7 findings, which fail on
+`088becb`); hidden typed input; missed reports; refused edits while hidden; silent sign-out;
+uncertain identity; stale checks; recovery with kept edits and resumed saving; no polling.
+`src/lib/use-draft-editor.interaction.test.tsx`: tab shown and back-forward restore.

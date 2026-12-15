@@ -8,6 +8,10 @@
  * `deps` are read when the component mounts; remount it (with a `key`) to change them.
  * Leaving the component drops what was not saved, so before moving on within the app,
  * await `flush` and stay if it answers false. Closing or reloading the tab asks first, and hiding the tab sends early.
+ *
+ * Showing the tab again, or returning to the page from the back-forward cache, checks who is
+ * signed in once: a switch made in another tab while this one was hidden may not have been
+ * reported. That is one check per return to the page, never a timer.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -37,12 +41,18 @@ export function useDraftEditor(deps?: DraftEditorDeps): { draft: DraftView; relo
     };
     const hidden = () => {
       if (document.visibilityState === "hidden") void editor.flush();
+      else if (document.visibilityState === "visible") void editor.verify();
+    };
+    const restored = (event: Event) => {
+      if ((event as PageTransitionEvent).persisted) void editor.verify();
     };
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pageshow", restored);
     return () => {
       window.removeEventListener("beforeunload", beforeUnload);
       document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pageshow", restored);
       editor.stop();
       editorRef.current = null;
     };

@@ -1,0 +1,317 @@
+/**
+ * One identity for the whole editor: every sign-in check, made by any layer for any
+ * operation (current, superseded or disposed), is evidence about the browser now.
+ */
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { createDraftEditor, type DraftView, type ReadyDraft } from "@/lib/draft-editor";
+import { createIdentityObserver } from "@/lib/draft-identity";
+import type { DraftBackend } from "@/lib/draft-client";
+import { ATHLETE_A, ATHLETE_B, draftWorld, gate, type DraftWorld } from "@/test-support/draft-editor-world";
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settled = () => tick().then(tick).then(tick);
+const still = { timers: { set: () => 0, clear: () => {} }, recheckMs: [] };
+const shows = (view: DraftView, text: string) => JSON.stringify(view).includes(text);
+const PRIVATE = "bio of A";
+
+/**
+ * Sign-in checks that can be held. `before` holds a check before it looks at the browser (it
+ * then sees whoever is signed in when released); `after` holds it once it has looked.
+ */
+function checks(world: DraftWorld) {
+  const real = world.backend.signIn;
+  const queue: { when: "before" | "after"; hold: ReturnType<typeof gate> }[] = [];
+  let calls = 0;
+  world.backend.signIn = async () => {
+    calls += 1;
+    const next = queue.shift();
+    if (next?.when === "before") await next.hold.wait;
+    const found = await real();
+    if (next?.when === "after") await next.hold.wait;
+    return found;
+  };
+  const hold = (when: "before" | "after") => {
+    const held = gate();
+    queue.push({ when, hold: held });
+    return held;
+  };
+  return { holdBefore: () => hold("before"), holdAfter: () => hold("after"), calls: () => calls };
+}
+
+async function open(world = draftWorld()) {
+  const views: DraftView[] = [];
+  const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still }, (view) => views.push(view));
+  await settled();
+  const ready = (): ReadyDraft => {
+    const view = editor.view();
+    assert.equal(view.status, "ready");
+    return view as ReadyDraft;
+  };
+  /** Everything given to the screen from now on, and what it shows now. */
+  const watch = () => {
+    const from = views.length;
+    return () => [...views.slice(from), editor.view()];
+  };
+  return { world, editor, views, ready, watch };
+}
+
+describe("the identity observer", () => {
+  function backendAs(answers: (string | null | Error)[], holds: Promise<void>[] = []): DraftBackend {
+    let n = 0;
+    return {
+      async signIn() {
+        const i = n++;
+        await holds[i];
+        const answer = answers[i];
+        if (answer instanceof Error) throw answer;
+        return answer === null ? null : { userId: answer, rpc: async () => ({ data: null, error: null }), draftRow: async () => ({ data: null, error: null }) };
+      },
+    };
+  }
+
+  test("an older check that may be old news cannot undo a newer one", async () => {
+    const first = gate();
+    const changes: (string | null | undefined)[] = [];
+    const id = createIdentityObserver(backendAs([ATHLETE_A, ATHLETE_B], [first.wait]), (next) => changes.push(next));
+    id.reported(ATHLETE_A);
+    const older = id.backend.signIn();
+    await id.backend.signIn();
+    assert.equal(id.who(), ATHLETE_B);
+    first.open();
+    await older;
+    assert.equal(id.who(), ATHLETE_B, "an older check answering late cannot restore A");
+    assert.deepEqual(changes, [ATHLETE_A, ATHLETE_B]);
+  });
+
+  test("an older check that finds another account hides at once, and one fresh check settles it", async () => {
+    const first = gate();
+    const id = createIdentityObserver(backendAs([ATHLETE_B, ATHLETE_A, ATHLETE_B], [first.wait]), () => {});
+    id.reported(ATHLETE_A);
+    const older = id.backend.signIn();
+    await id.backend.signIn();
+    assert.equal(id.who(), ATHLETE_A);
+    first.open();
+    await older;
+    assert.equal(id.who(), ATHLETE_B, "it hides at once");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(id.who(), ATHLETE_B, "the fresh check found B too");
+  });
+
+  test("when the fresh check finds the reported account, the older answer is set aside", async () => {
+    const first = gate();
+    const C = "c0c0c0c0-0000-4000-8000-000000000000";
+    const id = createIdentityObserver(backendAs([ATHLETE_B, C], [first.wait]), () => {});
+    id.reported(ATHLETE_A);
+    const older = id.backend.signIn();
+    id.reported(C);
+    first.open();
+    await older;
+    assert.equal(id.who(), ATHLETE_B, "an older answer naming another account hides at once");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(id.who(), C, "the fresh check, newer, finds the reported account again");
+  });
+
+  test("a report is an observation too, newer than any check already out", async () => {
+    const first = gate();
+    const id = createIdentityObserver(backendAs([ATHLETE_A, ATHLETE_B], [first.wait]), () => {});
+    id.reported(ATHLETE_A);
+    const out = id.backend.signIn();
+    id.reported(ATHLETE_B);
+    first.open();
+    await out;
+    // A is not the reported account, so it hides; the fresh check then finds B.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(id.who(), ATHLETE_B);
+  });
+
+  test("a check that cannot be made changes nothing and confirms nothing", async () => {
+    const id = createIdentityObserver(backendAs([ATHLETE_B, new Error("offline")]), () => {});
+    await id.backend.signIn();
+    await assert.rejects(() => id.backend.signIn());
+    assert.equal(id.who(), ATHLETE_B);
+  });
+
+  test("the observation is applied before the caller gets the answer", async () => {
+    let seenFirst: string | null | undefined;
+    const id = createIdentityObserver(backendAs([ATHLETE_B]), (next) => (seenFirst = next));
+    const found = await id.backend.signIn();
+    assert.equal(found?.userId, ATHLETE_B);
+    assert.equal(seenFirst, ATHLETE_B);
+  });
+});
+
+describe("silent account switches (no sign-in report arrives)", () => {
+  test("a superseded load whose check finds B hides the draft a newer load opened", async () => {
+    const t = await open();
+    const c = checks(t.world);
+    const held = c.holdBefore();
+    t.editor.reload();
+    await settled();
+    t.editor.reload();
+    await settled();
+    assert.equal(t.ready().fields.bio, PRIVATE);
+    t.world.who = ATHLETE_B;
+    const after = t.watch();
+    held.open();
+    await settled();
+    for (const view of after()) assert.ok(!shows(view, PRIVATE), "A's draft is not shown once B is seen");
+    assert.equal(t.editor.view().status, "account-changed");
+    t.editor.stop();
+  });
+
+  test("a late recheck that finds B hides the draft a reload opened since", async () => {
+    const t = await open();
+    const c = checks(t.world);
+    // Hidden by a save that found B.
+    t.ready().edit({ bio: "edit" });
+    t.world.who = ATHLETE_B;
+    await t.ready().flush();
+    const hiddenView = t.editor.view();
+    assert.equal(hiddenView.status, "account-changed");
+    // Back to A; a recheck is asked for and held; a reload opens A's draft meanwhile.
+    t.world.who = ATHLETE_A;
+    const held = c.holdBefore();
+    const late = hiddenView.status === "account-changed" ? hiddenView.recheck() : Promise.resolve();
+    await tick();
+    t.editor.reload();
+    await settled();
+    assert.equal(t.editor.view().status, "ready");
+    t.world.who = ATHLETE_B;
+    const after = t.watch();
+    held.open();
+    await late;
+    await settled();
+    for (const view of after()) assert.ok(!shows(view, PRIVATE));
+    assert.equal(t.editor.view().status, "account-changed");
+    t.editor.stop();
+  });
+
+  test("a disposed autosave's check that finds B hides the draft that replaced it", async () => {
+    const t = await open();
+    const c = checks(t.world);
+    t.ready().edit({ bio: "edit before reload" });
+    const held = c.holdBefore();
+    const flushing = t.ready().flush();
+    await tick();
+    t.editor.reload();
+    await settled();
+    assert.equal(t.ready().fields.bio, PRIVATE);
+    t.world.who = ATHLETE_B;
+    const after = t.watch();
+    held.open();
+    await flushing;
+    await settled();
+    for (const view of after()) assert.ok(!shows(view, PRIVATE));
+    assert.equal(t.editor.view().status, "account-changed");
+    assert.equal(t.world.writes.filter((w) => w.userId === ATHLETE_B).length, 0, "nothing was written as B");
+    t.editor.stop();
+  });
+
+  test("a check that finds B hides typed input on the no-draft form too", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const t = await open(world);
+    const form = t.editor.view();
+    assert.equal(form.status, "no-draft");
+    if (form.status === "no-draft") form.edit({ bio: "typed by A" });
+    world.who = ATHLETE_B;
+    const after = t.watch();
+    await t.editor.verify();
+    for (const view of after()) assert.ok(!shows(view, "typed by A"));
+    assert.equal(t.editor.view().status, "account-changed");
+    t.editor.stop();
+  });
+
+  test("a missed report is caught by verify, which the hook runs when the tab is shown", async () => {
+    const t = await open();
+    t.world.who = ATHLETE_B;
+    const after = t.watch();
+    await t.editor.verify();
+    for (const view of after()) assert.ok(!shows(view, PRIVATE));
+    assert.equal(t.editor.view().status, "account-changed");
+    t.editor.stop();
+  });
+
+  test("while hidden by an observation, edits are refused", async () => {
+    const t = await open();
+    const ready = t.ready();
+    t.world.who = ATHLETE_B;
+    await t.editor.verify();
+    ready.edit({ bio: "typed while B is signed in" });
+    t.world.who = ATHLETE_A;
+    await t.editor.verify();
+    assert.equal(t.ready().values.bio, PRIVATE, "the edit made while hidden was not taken");
+    t.editor.stop();
+  });
+
+  test("signing out silently hides as signed-out", async () => {
+    const t = await open();
+    t.world.who = null;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "signed-out");
+    t.editor.stop();
+  });
+});
+
+describe("uncertain identity and recovery", () => {
+  test("a check that cannot be made never shows a hidden draft again", async () => {
+    const t = await open();
+    t.world.who = ATHLETE_B;
+    await t.editor.verify();
+    t.world.who = ATHLETE_A;
+    t.world.offline = true;
+    const view = t.editor.view();
+    if (view.status === "account-changed") await view.recheck();
+    await settled();
+    assert.equal(t.editor.view().status, "account-changed");
+    t.editor.stop();
+  });
+
+  test("an older check that saw A cannot reopen what a newer one hid", async () => {
+    const t = await open();
+    const c = checks(t.world);
+    const held = c.holdAfter();
+    const older = t.editor.verify();
+    await tick();
+    t.world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed");
+    held.open();
+    await older;
+    await settled();
+    assert.equal(t.editor.view().status, "account-changed", "the older answer does not count");
+    t.editor.stop();
+  });
+
+  test("a newer check that finds A again shows the draft, with its kept edit, and saving resumes", async () => {
+    const t = await open();
+    t.ready().edit({ bio: "kept through the switch" });
+    t.world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "account-changed");
+    t.world.who = ATHLETE_A;
+    const view = t.editor.view();
+    if (view.status === "account-changed") await view.recheck();
+    await settled();
+    assert.equal(t.ready().values.bio, "kept through the switch");
+    await t.ready().flush();
+    assert.equal(t.world.rows.get(ATHLETE_A)?.bio, "kept through the switch");
+    assert.equal(t.world.writes.every((w) => w.userId === ATHLETE_A), true);
+    t.editor.stop();
+  });
+
+  test("a report of B, then of A, ends in A's draft without any extra check", async () => {
+    const t = await open();
+    const c = checks(t.world);
+    t.world.signInAs(ATHLETE_B);
+    await settled();
+    t.world.signInAs(ATHLETE_A);
+    await settled();
+    t.editor.reload();
+    await settled();
+    assert.equal(t.ready().fields.bio, PRIVATE);
+    assert.ok(c.calls() <= 3, "no polling: only the loads' own checks");
+    t.editor.stop();
+  });
+});

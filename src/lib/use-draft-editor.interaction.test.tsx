@@ -49,12 +49,23 @@ async function mount(world = draftWorld(), strict = false) {
     window.dispatchEvent(event);
     return event.defaultPrevented;
   };
+  const show = async () => {
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    await harness.interact(() => void document.dispatchEvent(new window.Event("visibilitychange")));
+    await later();
+  };
+  const restore = async () => {
+    const event = new window.Event("pageshow") as Event & { persisted?: boolean };
+    Object.defineProperty(event, "persisted", { value: true });
+    await harness.interact(() => void window.dispatchEvent(event));
+    await later();
+  };
   const hide = async () => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     await harness.interact(() => void document.dispatchEvent(new window.Event("visibilitychange")));
     await later();
   };
-  return { world, harness, time, press, shown, unload, hide };
+  return { world, harness, time, press, shown, unload, hide, show, restore };
 }
 
 describe("useDraftEditor", () => {
@@ -120,6 +131,28 @@ describe("useDraftEditor", () => {
     await later();
     assert.equal(t.shown(), "saved:bio of B");
     assert.equal(t.world.writes.length, 0);
+    await t.harness.unmount();
+  });
+
+  test("a switch made while the tab was hidden is caught when it is shown again, with no report", async () => {
+    const t = await mount();
+    assert.match(t.shown() ?? "", /bio of A/);
+    await t.hide();
+    t.world.who = ATHLETE_B;
+    await t.show();
+    assert.equal(t.shown(), "account-changed");
+    assert.ok(!(t.harness.text() ?? "").includes("bio of A"));
+    t.world.who = ATHLETE_A;
+    await t.show();
+    assert.match(t.shown() ?? "", /bio of A/, "a newer check finds A again");
+    await t.harness.unmount();
+  });
+
+  test("returning from the back-forward cache checks too", async () => {
+    const t = await mount();
+    t.world.who = null;
+    await t.restore();
+    assert.equal(t.shown(), "signed-out");
     await t.harness.unmount();
   });
 });

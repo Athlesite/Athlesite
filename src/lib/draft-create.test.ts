@@ -870,7 +870,7 @@ describe("third review findings", () => {
     held.open();
     await settled();
     for (const view of [...seen, editor.view()]) assert.ok(!shows(view, "bio of A"), "A's draft is not shown");
-    assert.equal(editor.view().status, "unavailable");
+    assert.equal(editor.view().status, "account-changed");
     editor.stop();
   });
 
