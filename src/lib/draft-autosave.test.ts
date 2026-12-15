@@ -519,6 +519,26 @@ describe("a retry pressed while a request is out", () => {
   });
 });
 
+describe("a read-back that finds nobody signed in", () => {
+  test("blocks as signed out, keeps the edit, and reads again when the owner returns", async () => {
+    for (const how of ["no session", "rejected token"]) {
+      const rows = how === "no session" ? [row(4, { bio: "mine" })] : [failed("PGRST303"), row(4, { bio: "mine" })];
+      const t = setup({ rpc: [lost], rows }, { recheckMs: [500] });
+      t.autosave.edit({ bio: "mine" });
+      await t.advance(1000);
+      if (how === "no session") t.who.id = null;
+      await t.advance(500);
+      const shown = t.autosave.snapshot();
+      assert.deepEqual([shown.blocked, shown.unconfirmed], ["signed-out", ["bio"]], how);
+      t.who.id = OWNER;
+      t.autosave.authChanged(OWNER);
+      await t.advance(500);
+      assert.equal(t.autosave.snapshot().phase, "saved", how);
+      assert.equal(t.sent.length, 1);
+    }
+  });
+});
+
 describe("leaving", () => {
   test("flush sends now", async () => {
     const t = setup({ rpc: [saved(4)] });

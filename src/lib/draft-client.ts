@@ -101,7 +101,11 @@ export async function fetchDraft(backend: DraftBackend): Promise<FetchDraftResul
 
 async function readDraft(who: DraftSignIn): Promise<FetchDraftResult> {
   const response = await ask(() => who.draftRow(DRAFT_COLUMNS));
-  if (response.error) return { status: "unavailable" };
+  if (response.error) {
+    // An expired or rejected token is a sign-out, not an outage.
+    const { code } = response.error;
+    return { status: code === "PGRST301" || code === "PGRST303" ? "signed-out" : "unavailable" };
+  }
   if (response.data === null) return { status: "none", ownerUserId: who.userId };
 
   const draft = toStoredDraft(response.data);
@@ -205,6 +209,8 @@ export type ReconcileResult =
   | ({ status: "stale" } & Outstanding)
   /** Still unknown. Try reading again. */
   | ({ status: "uncertain" } & Outstanding)
+  /** Nobody is signed in. Still unknown, and the editor must hide the draft. */
+  | ({ status: "signed-out" } & Outstanding)
   /** Somebody else is signed in. Still unknown, and the editor must hide the draft. */
   | ({ status: "account-changed" } & Outstanding);
 
@@ -472,13 +478,13 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     if (state !== "uncertain" || !pending) return { status: "nothing-to-reconcile", ...outstanding() };
     const { fields, changed } = pending;
     const who = await signedIn(backend);
-    if (typeof who === "string") return { status: "uncertain", ...outstanding() };
+    if (who === "signed-out") return { status: "signed-out", ...outstanding() };
+    if (who === "unavailable") return { status: "uncertain", ...outstanding() };
     // Checked before reading, so that it is reported even when the read then fails.
     if (who.userId !== ownerUserId) return { status: "account-changed", ...outstanding() };
     const read = await readDraft(who);
-    if (read.status === "unavailable" || read.status === "signed-out") {
-      return { status: "uncertain", ...outstanding() };
-    }
+    if (read.status === "signed-out") return { status: "signed-out", ...outstanding() };
+    if (read.status === "unavailable") return { status: "uncertain", ...outstanding() };
     const replaced = read.status === "none" || read.draft.draftId !== stored.draftId;
     const verdict = replaced
       ? { status: "conflict" as const }

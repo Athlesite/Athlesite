@@ -281,6 +281,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
       const news = authNews;
       const result = await session.reconcile();
       if (result.status === "account-changed" && news === authNews) foreign = true;
+      if (result.status === "signed-out" && news === authNews) signedOut = true;
       if (result.status === "saved") block = null;
       // A read that could not be made leaves the outcome unknown; the next one is scheduled.
       // Not found. Sending it again is for the athlete to decide.
