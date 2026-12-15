@@ -1022,4 +1022,49 @@ describe("third review findings", () => {
     for (const view of [...t.views, t.editor.view()]) assert.ok(!shows(view, "typed before creating"), "no text once the check says B");
     t.editor.stop();
   });
+
+  test("a late check that finds B also hides a draft a reload has opened since", async () => {
+    const world = newcomer();
+    const real = world.backend;
+    let gated: ReturnType<typeof gate> | null = null;
+    world.backend = {
+      async signIn() {
+        if (gated) {
+          const hold = gated;
+          gated = null;
+          await hold.wait;
+        }
+        return real.signIn();
+      },
+    };
+    const t = await open(world);
+    t.fill();
+    world.createFault = "delay";
+    await t.form().create();
+    await settled();
+    world.createFault = "23505";
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    const retry = t.form().create();
+    await tick();
+    gated = gate();
+    const answer = gated;
+    hold.open();
+    await tick();
+    await tick();
+    // The first create lands, and a reload opens the stored draft as A.
+    world.arrive?.();
+    t.editor.reload();
+    await settled();
+    assert.equal(t.status(), "ready");
+    // B signs in; the editor has not been told; the held check now answers.
+    world.who = ATHLETE_B;
+    t.views.length = 0;
+    answer.open();
+    await retry;
+    await settled();
+    assert.equal(t.status(), "account-changed");
+    for (const view of [...t.views, t.editor.view()]) assert.ok(!shows(view, "typed before creating"), "A's draft is hidden");
+    t.editor.stop();
+  });
 });

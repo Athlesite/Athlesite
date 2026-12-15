@@ -380,7 +380,11 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     // check that cannot be made (offline) is no evidence of a switch, and the form stays. What
     // the check found counts even when something newer is on screen, like any other finding.
     const switched = who !== undefined && who?.userId !== owner;
-    if (switched && typed.has(owner) && userId === owner) formBlock = { owner, kind: who ? "account-changed" : "signed-out" };
+    if (switched && userId === owner) {
+      // A draft that a reload has opened since is told, like any other report of a switch.
+      if (loaded?.owner === owner) loaded.autosave.authChanged(who ? who.userId : null);
+      else if (typed.has(owner)) formBlock = { owner, kind: who ? "account-changed" : "signed-out" };
+    }
     if (turn !== loads) return switched ? emit() : undefined;
     if (switched) {
       show(failed(owner));
