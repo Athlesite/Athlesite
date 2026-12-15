@@ -375,11 +375,14 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (mayBeStored(outcome)) return startLoad();
     // The form comes back with the athlete's text, so who is signed in is checked first.
     const who = await deps.backend.signIn().catch(() => undefined);
-    if (stopped || turn !== loads) return;
+    if (stopped) return;
     // Only a sign-in that is found to be somebody else's, or nobody's, holds the form back. A
-    // check that cannot be made (offline) is no evidence of a switch, and the form stays.
-    if (who !== undefined && who?.userId !== owner) {
-      if (typed.has(owner) && userId === owner) formBlock = { owner, kind: who ? "account-changed" : "signed-out" };
+    // check that cannot be made (offline) is no evidence of a switch, and the form stays. What
+    // the check found counts even when something newer is on screen, like any other finding.
+    const switched = who !== undefined && who?.userId !== owner;
+    if (switched && typed.has(owner) && userId === owner) formBlock = { owner, kind: who ? "account-changed" : "signed-out" };
+    if (turn !== loads) return switched ? emit() : undefined;
+    if (switched) {
       show(failed(owner));
       return emit();
     }

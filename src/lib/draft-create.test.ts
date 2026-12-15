@@ -978,4 +978,48 @@ describe("third review findings", () => {
     await settled();
     one.editor.stop();
   });
+
+  test("what a check finds counts even when a reload has put something newer on screen", async () => {
+    const world = newcomer();
+    const real = world.backend;
+    let gated: ReturnType<typeof gate> | null = null;
+    world.backend = {
+      async signIn() {
+        if (gated) {
+          const hold = gated;
+          gated = null;
+          await hold.wait;
+        }
+        return real.signIn();
+      },
+    };
+    const t = await open(world);
+    t.fill();
+    world.createFault = "delay";
+    await t.form().create();
+    await settled();
+    assert.equal(t.form().problem?.kind, "not-confirmed");
+    // The retry is refused; the check that follows is held, and the browser is B's by the time it answers.
+    world.createFault = "23505";
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    const retry = t.form().create();
+    await tick();
+    gated = gate();
+    const answer = gated;
+    hold.open();
+    await tick();
+    await tick();
+    world.offline = true;
+    t.editor.reload();
+    await settled();
+    world.offline = false;
+    world.who = ATHLETE_B;
+    t.views.length = 0;
+    answer.open();
+    await retry;
+    await settled();
+    for (const view of [...t.views, t.editor.view()]) assert.ok(!shows(view, "typed before creating"), "no text once the check says B");
+    t.editor.stop();
+  });
 });
