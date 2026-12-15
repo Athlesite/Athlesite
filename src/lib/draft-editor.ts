@@ -35,7 +35,9 @@ import {
 import {
   draftFound,
   holds,
+  seen,
   startCreation,
+  unchanged,
   tabCreations,
   taken,
   type CreationOutcome,
@@ -193,6 +195,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     wake?.();
   };
   let stopped = false;
+  /** Aborted when this turn is over (a reload, a switch, a stop), to withdraw a create still on its way. */
+  let turnEnds = new AbortController();
 
   const creations = deps.creations ?? tabCreations;
   /** What each account typed where there was no draft yet. In memory only. */
@@ -337,7 +341,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       deps.backend,
       owner,
       typed.get(owner) ?? {},
-      () => !stopped && turn === loads && userId === owner
+      () => !stopped && turn === loads && userId === owner,
+      turnEnds.signal
     );
     show({ status: "creating" });
     emit();
@@ -413,6 +418,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   async function load() {
     const owner = userId;
     const turn = (loads += 1);
+    turnEnds.abort();
+    turnEnds = new AbortController();
     drop();
     show({ status: "loading" });
     participation = null;
@@ -444,8 +451,24 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   async function read(owner: string, turn: number, current: () => boolean) {
     // A create from before a remount or a switch: its input is taken on, and if it is
     // still out it is waited for, not repeated.
-    const earlier = creations.get(owner);
+    const before = seen(creations, owner);
+    const earlier = before.entry;
     let answer: CreationOutcome | null = null;
+    /** Hides a form holding input once a read finds the sign-in is not this account's. */
+    const block = (found: "signed-out" | "account-changed") => {
+      if (typed.has(owner) && userId === owner) formBlock = { owner, kind: found };
+    };
+    // Whose sign-in this really is comes first. Nothing an earlier editor typed is taken on, or
+    // shown, until it is known to be this account's, whatever the last report said.
+    if (earlier) {
+      const first = await deps.backend.signIn();
+      if (!current()) return;
+      if (first?.userId !== owner) {
+        block(first ? "account-changed" : "signed-out");
+        show(failed(owner));
+        return;
+      }
+    }
     if (earlier) {
       const mineToo = !discarded.has(owner);
       if (mineToo) {
@@ -468,10 +491,6 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       }
     }
     // One sign-in for everything read here, so that every answer is about one account.
-    /** Hides a form holding input once a read finds the sign-in is not this account's. */
-    const block = (found: "signed-out" | "account-changed") => {
-      if (typed.has(owner) && userId === owner) formBlock = { owner, kind: found };
-    };
     const who = await deps.backend.signIn();
     // Including an answer for an account the browser has not yet reported.
     if (who?.userId !== owner) block(who ? "account-changed" : "signed-out");
@@ -486,7 +505,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (result.status === "signed-out") return block("signed-out");
     if (result.status === "found") {
       sent.delete(owner);
-      draftFound(creations, owner);
+      // Only the record this read began with. A create made since is somebody else's to take.
+      if (unchanged(creations, owner, before)) draftFound(creations, owner);
       const input = typed.get(owner);
       if (input && !holds(result.draft.fields, input, owner)) return show({ status: "draft-exists" });
       typed.delete(owner);
@@ -518,7 +538,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
         status: "no-draft",
         problem: problem ?? (creations.get(owner)?.unconfirmed ? { kind: "not-confirmed" } : null),
       });
-      if (typed.has(owner)) taken(creations, owner);
+      if (typed.has(owner) && unchanged(creations, owner, before)) taken(creations, owner);
     }
   }
 
@@ -551,6 +571,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     flush: async () => (loaded ? flush(loaded) : !hasUnsavedWork()),
     stop() {
       stopped = true;
+      turnEnds.abort();
       cancelWait();
       unsubscribe();
       drop();

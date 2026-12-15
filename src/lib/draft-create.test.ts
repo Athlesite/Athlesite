@@ -604,3 +604,181 @@ describe("third review findings", () => {
     }
   });
 });
+
+describe("third review findings", () => {
+  /** A backend whose create waits, like the library does for an access token, and records its signal. */
+  function slowCreates(world: ReturnType<typeof newcomer>) {
+    const real = world.backend;
+    const token = gate();
+    const signals: (AbortSignal | undefined)[] = [];
+    const left: string[] = [];
+    world.backend = {
+      async signIn() {
+        const who = await real.signIn();
+        if (!who) return who;
+        return {
+          ...who,
+          async rpc(name, args, signal) {
+            if (name === "create_profile_draft") {
+              signals.push(signal);
+              await token.wait;
+              if (signal?.aborted) throw new Error("aborted before it left");
+              left.push(name);
+            }
+            return who.rpc(name, args, signal);
+          },
+        };
+      },
+    };
+    return { token, signals, left };
+  }
+
+  test("another account's input is never shown on a remount, whatever the last report said", async () => {
+    const first = await open();
+    first.fill("a-slug");
+    const hold = gate();
+    first.world.holdWrites = hold.wait;
+    const creating = first.form().create();
+    await tick();
+    first.editor.stop();
+    // Control: the same remount as the right account does take the input on.
+    const control = createDraftEditor(
+      { backend: first.world.backend, auth: first.world.auth, autosave: still, creations: first.world.creations },
+      () => {}
+    );
+    await settled();
+    assert.equal(entered(control.view())?.bio, "typed before creating", "as the right account the input is there");
+    control.stop();
+    // The browser holds B's session, but the last report to this editor still says A.
+    first.world.who = ATHLETE_B;
+    const stale = { subscribe: (listener: (id: string | null) => void) => (queueMicrotask(() => listener(ATHLETE_A)), () => {}) };
+    const seen: DraftView[] = [];
+    const editor = createDraftEditor(
+      { backend: first.world.backend, auth: stale, autosave: still, creations: first.world.creations },
+      (view) => seen.push(view)
+    );
+    await settled();
+    for (const view of [...seen, editor.view()]) assert.ok(!shows(view, "typed before creating"), "while the create is out");
+    hold.open();
+    await creating;
+    await settled();
+    for (const view of [...seen, editor.view()]) assert.ok(!shows(view, "typed before creating"), "after it answers");
+    assert.ok(first.world.creations.get(ATHLETE_A), "A's record is kept for A");
+    editor.stop();
+  });
+
+  test("a create withdrawn while the library waits for its token never leaves", async () => {
+    const world = newcomer();
+    const slow = slowCreates(world);
+    const t = await open(world);
+    t.fill();
+    const creating = t.form().create();
+    await tick();
+    assert.equal(slow.signals.length, 1);
+    assert.equal(slow.signals[0]?.aborted, false);
+    t.editor.stop();
+    assert.equal(slow.signals[0]?.aborted, true, "stopping the editor withdraws the request");
+    slow.token.open();
+    await creating;
+    await settled();
+    assert.deepEqual(slow.left, []);
+    assert.equal(world.creates.length, 0);
+    assert.equal(world.rows.has(ATHLETE_A), false);
+  });
+
+  test("a switch of account withdraws it too", async () => {
+    const world = newcomer();
+    const slow = slowCreates(world);
+    const t = await open(world);
+    t.fill();
+    const creating = t.form().create();
+    await tick();
+    world.signInAs(ATHLETE_B);
+    await tick();
+    assert.equal(slow.signals[0]?.aborted, true);
+    slow.token.open();
+    await creating;
+    await settled();
+    assert.equal(world.creates.filter((c) => c.userId === ATHLETE_A).length, 0);
+    t.editor.stop();
+  });
+
+  test("a create whose answer never came is stopped, so a late copy cannot leave behind the retry", async () => {
+    const world = newcomer();
+    const slow = slowCreates(world);
+    world.createFault = "delay";
+    const t = await open(world);
+    t.fill();
+    slow.token.open();
+    await t.form().create();
+    await settled();
+    assert.equal(slow.signals[0]?.aborted, true, "an unknown outcome stops the request that produced it");
+    assert.equal(t.form().problem?.kind, "not-confirmed");
+    t.editor.stop();
+  });
+
+  test("an older read cannot take a newer create's input and answer", async () => {
+    const world = newcomer();
+    const real = world.backend;
+    const pause = gate();
+    let pausing = false;
+    world.backend = {
+      async signIn() {
+        const who = await real.signIn();
+        if (!who) return who;
+        return {
+          ...who,
+          async rpc(name, args, signal) {
+            if (name === "participation_status" && pausing) {
+              pausing = false;
+              await pause.wait;
+            }
+            return who.rpc(name, args, signal);
+          },
+        };
+      },
+    };
+    // Editor 1 reloads, reads "no draft" and stops at the eligibility lookup.
+    const one = await open(world);
+    // It has input of its own, so its read would normally take the record when it finishes.
+    (one.editor.view() as NoDraft).edit({ slug: "one", bio: "editor one input" });
+    pausing = true;
+    one.editor.reload();
+    await settled();
+    // Editor 2 submits other input, goes away, and the create is refused.
+    const two = createDraftEditor(
+      { backend: world.backend, auth: world.auth, autosave: still, creations: world.creations },
+      () => {}
+    );
+    await settled();
+    const form = two.view() as NoDraft;
+    assert.equal(form.status, "no-draft");
+    form.edit({ slug: "two", bio: "editor two input" });
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    world.createFault = "23505";
+    const creating = form.create();
+    await tick();
+    two.stop();
+    hold.open();
+    await creating;
+    await settled();
+    assert.equal(world.creations.get(ATHLETE_A)?.entered.bio, "editor two input");
+    // Editor 1 resumes. It must not consume what editor 2 left.
+    pause.open();
+    await settled();
+    const record = world.creations.get(ATHLETE_A);
+    assert.equal(record?.entered.bio, "editor two input", "the input is still on record");
+    assert.equal(record?.outcome?.status, "username-taken", "and so is the answer");
+    const three = createDraftEditor(
+      { backend: world.backend, auth: world.auth, autosave: still, creations: world.creations },
+      () => {}
+    );
+    await settled();
+    const view = three.view();
+    assert.equal(entered(view)?.bio, "editor two input");
+    if (view.status === "no-draft") assert.equal(view.problem?.kind, "username-taken");
+    three.stop();
+    one.editor.stop();
+  });
+});

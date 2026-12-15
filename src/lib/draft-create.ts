@@ -42,7 +42,23 @@ export type Creation = {
   outcome: CreationOutcome | null;
   /** An attempt may have been stored: no draft has been found since. */
   unconfirmed: boolean;
+  /** Counts the attempts made, so a reader can tell whether the record it first saw is still the one there. */
+  attempts: number;
 };
+
+/** The record a reader first saw. */
+export type Seen = { entry: Creation | undefined; attempts: number };
+
+export function seen(creations: Creations, owner: string): Seen {
+  const entry = creations.get(owner);
+  return { entry, attempts: entry?.attempts ?? 0 };
+}
+
+/** Still exactly what the reader saw: no newer attempt has been made on it, or put in its place. */
+export function unchanged(creations: Creations, owner: string, before: Seen): boolean {
+  const entry = creations.get(owner);
+  return entry === before.entry && (entry?.attempts ?? 0) === before.attempts;
+}
 
 /** By athlete. Holds a request that is out, or one whose outcome is unknown. */
 export type Creations = Map<string, Creation>;
@@ -93,15 +109,23 @@ export function startCreation(
   backend: DraftBackend,
   owner: string,
   entered: Partial<DraftFields>,
-  wanted: () => boolean
+  wanted: () => boolean,
+  /** Fires when the request is no longer wanted, wherever it has got to. */
+  withdrawn?: AbortSignal
 ): Promise<CreationOutcome> {
   const known = creations.get(owner);
   if (known?.running) return known.running;
-  const entry: Creation = known ?? { entered, running: null, outcome: null, unconfirmed: false };
+  const entry: Creation = known ?? { entered, running: null, outcome: null, unconfirmed: false, attempts: 0 };
+  entry.attempts += 1;
   entry.entered = entered;
   entry.outcome = null;
 
   let instead: CreationOutcome | null = null;
+  // Stops the request itself. The library waits for an access token before it sends, and a
+  // request withdrawn or timed out in that wait must not leave afterwards.
+  const stop = new AbortController();
+  if (withdrawn?.aborted) stop.abort();
+  else withdrawn?.addEventListener("abort", () => stop.abort(), { once: true });
   const asOwner: DraftBackend = {
     async signIn() {
       const who = await backend.signIn();
@@ -118,7 +142,7 @@ export function startCreation(
             instead = { status: "cancelled" };
             return Promise.resolve({ data: null, error: { code: "withdrawn" } });
           }
-          return who.rpc(name, args);
+          return who.rpc(name, args, name === "create_profile_draft" ? stop.signal : undefined);
         },
       };
     },
@@ -130,6 +154,8 @@ export function startCreation(
       const outcome = instead ?? result;
       entry.running = null;
       entry.outcome = outcome;
+      // Whatever has not left yet must not leave later, now that this attempt is over.
+      if (outcome.status !== "created" && outcome.status !== "exists") stop.abort();
       if (outcome.status === "unknown") entry.unconfirmed = true;
       if (outcome.status === "created" || outcome.status === "exists") entry.unconfirmed = false;
       // Nothing was sent, and whoever wanted it sent has gone.

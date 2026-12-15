@@ -464,6 +464,19 @@ describe("the Supabase adapter", () => {
     return { client, seen, signals, signInAs: (next: string) => (token = next) };
   }
 
+  test("a withdrawn request is stopped by the same signal as the time limit", async () => {
+    const { client, signals } = fake();
+    const who = await supabaseDraftBackend(client).signIn();
+    const withdraw = new AbortController();
+    await who!.rpc("create_profile_draft", {}, withdraw.signal);
+    await who!.rpc("create_profile_draft", {});
+    const [withdrawable, plain] = signals;
+    assert.equal(withdrawable.aborted, false);
+    withdraw.abort();
+    assert.equal(withdrawable.aborted, true, "withdrawing stops the request");
+    assert.equal(plain.aborted, false, "a request nobody withdrew is not affected");
+  });
+
   test("every request carries the token that was checked, even after another sign-in", async () => {
     const { client, seen, signInAs } = fake();
     const who = await supabaseDraftBackend(client).signIn();

@@ -64,12 +64,14 @@ export function supabaseDraftBackend(
       if (error || !data.user) return null;
       const userId = data.user.id;
 
-      const send = async (request: Request) => {
+      const send = async (request: Request, withdrawn?: AbortSignal) => {
         // The signal stops the request. The second limit covers any wait the library makes
         // before it listens to the signal.
         const { data: body, error: failure, status } = await within(
           Promise.resolve(
-            request.setHeader("Authorization", `Bearer ${token}`).abortSignal(AbortSignal.timeout(limitMs))
+            request
+              .setHeader("Authorization", `Bearer ${token}`)
+              .abortSignal(withdrawn ? AbortSignal.any([AbortSignal.timeout(limitMs), withdrawn]) : AbortSignal.timeout(limitMs))
           ),
           limitMs
         );
@@ -77,7 +79,7 @@ export function supabaseDraftBackend(
       };
       return {
         userId,
-        rpc: (name, args) => send(client.rpc(name, args)),
+        rpc: (name, args, signal) => send(client.rpc(name, args), signal),
         draftRow: (columns) =>
           send(client.from("athlete_profile_drafts").select(columns).eq("owner_user_id", userId).maybeSingle()),
       };

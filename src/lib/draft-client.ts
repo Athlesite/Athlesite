@@ -48,7 +48,11 @@ export type BackendResponse = {
  */
 export type DraftSignIn = {
   userId: string;
-  rpc(name: string, args?: Record<string, unknown>): Promise<BackendResponse>;
+  /**
+   * `signal` withdraws the request: if it fires before the request has left, nothing is sent;
+   * after, the answer is not waited for (and what happened is unknown).
+   */
+  rpc(name: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<BackendResponse>;
   /** The one draft row of this athlete, or null data when there is none. */
   draftRow(columns: string): Promise<BackendResponse>;
 };
