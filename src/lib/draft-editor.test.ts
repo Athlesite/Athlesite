@@ -374,7 +374,7 @@ describe("evidence that arrives before the sign-in report", () => {
     const t = await open(world);
     world.who = ATHLETE_B;
     world.participation = "revoked";
-    // The lookup uses the sign-in the read was made with, whatever the browser holds now.
+    // The lookup uses the sign-in the read was made with, whatever the browser holds now; what it finds is not shown to a different account.
     let asked: string | undefined;
     const signIn = world.backend.signIn;
     world.backend.signIn = async () => {
@@ -383,9 +383,11 @@ describe("evidence that arrives before the sign-in report", () => {
     };
     held.open();
     await settled();
-    assert.equal(asked, undefined, "no second sign-in");
-    assert.deepEqual(world.asked, [ATHLETE_A]);
-    assert.equal(t.editor.view().status, "no-draft");
+    // One last check of who is signed in is made right before anything is shown. It finds B, so
+    // A's answer is not shown at all, and nothing is asked about B.
+    assert.equal(asked, ATHLETE_B, "the last check sees the real sign-in");
+    assert.deepEqual(world.asked, [ATHLETE_A], "participation was asked only as the account the read began with");
+    assert.equal(t.editor.view().status, "unavailable");
   });
 
   test("through the real adapter, a reported switch takes effect at once", async () => {

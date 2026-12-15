@@ -302,7 +302,14 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   function forget(owner: string) {
     typed.delete(owner);
     sent.delete(owner);
-    draftFound(creations, owner);
+    draftFound(creations, owner, ownsRecord(owner));
+  }
+
+  /** The record on file is the attempt this editor made itself, and nothing newer has replaced it. */
+  function ownsRecord(owner: string) {
+    const mine = own.get(owner);
+    const entry = creations.get(owner);
+    return Boolean(mine && entry && mine.entry === entry && mine.attempts === entry.attempts);
   }
 
   function keep(owner: string, turn: number, at: number, changes: Partial<DraftFields>) {
@@ -339,6 +346,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (!formOpen(owner, turn, at)) return;
     sent.add(owner);
     discarded.delete(owner);
+    const attemptsBefore = creations.get(owner)?.attempts ?? 0;
     const running = startCreation(
       creations,
       deps.backend,
@@ -348,7 +356,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       turnEnds.signal
     );
     const attempt = creations.get(owner);
-    own.set(owner, { entry: attempt, attempts: attempt?.attempts ?? 0 });
+    // Joining an attempt already out is not making one: the record stays that editor's.
+    if (attempt && attempt.attempts !== attemptsBefore) own.set(owner, { entry: attempt, attempts: attempt.attempts });
     show({ status: "creating" });
     emit();
     const outcome = await running;
@@ -363,7 +372,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (turn !== loads) return;
     // A draft may be there now. Reading it decides, like any other load.
     if (mayBeStored(outcome)) return startLoad();
-    taken(creations, owner);
+    if (ownsRecord(owner)) taken(creations, owner);
     if (outcome.status === "not-eligible") participation = outcome.participation;
     show({ status: "no-draft", problem: problemOf(outcome) });
     emit();
@@ -500,10 +509,21 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (claimed && earlier && !typed.has(owner)) typed.set(owner, earlier.entered);
     const pinned: DraftBackend = { signIn: async () => who };
 
+    /** The last look at who is signed in, made with nothing awaited between it and what is shown. */
+    const confirmed = async () => {
+      const again = await deps.backend.signIn();
+      if (!current()) return false;
+      if (again?.userId === owner) return true;
+      block(again ? "account-changed" : "signed-out");
+      show(failed(owner));
+      return false;
+    };
+
     const result = await fetchDraft(pinned);
     if (!current()) return;
     if (result.status === "signed-out") return block("signed-out");
     if (result.status === "found") {
+      if (!(await confirmed())) return;
       sent.delete(owner);
       // Only the record this read began with. A create made since is somebody else's to take.
       if (unchanged(creations, owner, before)) draftFound(creations, owner, claimed);
@@ -530,6 +550,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       const found = await lookUpDraftParticipation(pinned);
       if (!current()) return;
       if (found === "signed-out") return block("signed-out");
+      if (!(await confirmed())) return;
       participation = found;
       // Nothing is there. An attempt that may still land stays on record.
       sent.delete(owner);

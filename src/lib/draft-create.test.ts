@@ -854,4 +854,88 @@ describe("third review findings", () => {
       assert.equal(live, 0, "attempt " + (i + 1));
     }
   });
+
+  test("the account is checked once more right before a draft is shown, so a late report cannot expose it", async () => {
+    const world = draftWorld();
+    const held = gate();
+    world.holdReads = held.wait;
+    const seen: DraftView[] = [];
+    const editor = createDraftEditor(
+      { backend: world.backend, auth: world.auth, autosave: still, creations: world.creations },
+      (view) => seen.push(view)
+    );
+    await settled();
+    // B signs in while A's read is out, and nobody has reported it yet.
+    world.who = ATHLETE_B;
+    held.open();
+    await settled();
+    for (const view of [...seen, editor.view()]) assert.ok(!shows(view, "bio of A"), "A's draft is not shown");
+    assert.equal(editor.view().status, "unavailable");
+    editor.stop();
+  });
+
+  test("joining another editor's create does not take its text or its answer", async () => {
+    const world = newcomer();
+    const one = await open(world);
+    const form1 = one.form();
+    form1.edit({ slug: "one", bio: "text from one" });
+    const two = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, () => {});
+    await settled();
+    const form2 = two.view() as NoDraft;
+    form2.edit({ slug: "two", bio: "text from two" });
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    world.createFault = "23505";
+    const first = form1.create();
+    await tick();
+    const second = form2.create();
+    await tick();
+    one.editor.stop();
+    hold.open();
+    await first;
+    await second;
+    await settled();
+    const record = world.creations.get(ATHLETE_A);
+    assert.equal(record?.entered.bio, "text from one", "the submitting editor's text is still on record");
+    assert.equal(record?.outcome?.status, "username-taken", "and so is its answer");
+    const three = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, () => {});
+    await settled();
+    assert.equal(entered(three.view())?.bio, "text from one");
+    three.stop();
+    two.stop();
+  });
+
+  test("opening an existing draft does not delete another editor's newer record", async () => {
+    const world = newcomer();
+    const one = await open(world);
+    one.fill();
+    const two = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, () => {});
+    await settled();
+    const form2 = two.view() as NoDraft;
+    form2.edit({ slug: "two", bio: "text from two" });
+    // A draft appears. Editor 1 reloads into "a draft is already there".
+    world.rows.set(ATHLETE_A, { ...world.rows.get(ATHLETE_B)!, draft_id: "appeared" });
+    one.editor.reload();
+    await settled();
+    const exists = one.editor.view();
+    assert.equal(exists.status, "draft-exists");
+    // Editor 2 submits from its still-open form, goes away, and leaves an answer and its text.
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    const sending = form2.create();
+    await tick();
+    two.stop();
+    hold.open();
+    await sending;
+    await settled();
+    assert.equal(world.creations.get(ATHLETE_A)?.entered.bio, "text from two");
+    if (exists.status === "draft-exists") exists.open();
+    await settled();
+    assert.equal(world.creations.get(ATHLETE_A)?.entered.bio, "text from two", "opening the draft leaves it");
+    const three = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, () => {});
+    await settled();
+    assert.equal(entered(three.view())?.bio, "text from two", "a later editor can still recover it");
+    three.stop();
+    one.editor.stop();
+  });
 });
