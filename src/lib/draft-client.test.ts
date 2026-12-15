@@ -249,6 +249,48 @@ describe("saving", () => {
     assert.deepEqual(s.outstanding(), { unsaved: {}, held: { bio: "mine" } });
   });
 
+  test("a change refused as a whole still keeps what was typed", async () => {
+    for (const extra of [{ revision: 9 }, { is_published: true }, { nope: 1 }]) {
+      const b = backend();
+      const s = session(b.port);
+      const result = await s.save({ bio: "keep this", ...extra });
+      assert.equal(result.status, "invalid");
+      assert.deepEqual(result.held, { bio: "keep this" });
+      assert.equal(b.calls.length, 0);
+    }
+    const long = "x".repeat(600_000);
+    assert.equal((await session(backend().port).save({ bio: long })).held.bio, long);
+  });
+
+  test("an older refusal does not replace newer text", async () => {
+    const first = deferred();
+    const s = session(backend({ rpc: [first.answer] }).port);
+    const running = s.save({ bio: "first", city: "Here" });
+    const newer = "n".repeat(6000);
+    await s.save({ bio: newer });
+    await tick();
+    first.release(failed("23514", "bio:invalid-value"));
+    const result = await running;
+    assert.equal(result.held.bio, newer);
+    assert.deepEqual(result.unsaved, { city: "Here" });
+  });
+
+  test("design controls are held and released one by one", async () => {
+    const s = session(backend({ rpc: [saved(4), saved(5), saved(6)] }).port);
+    await s.save({ design_settings: { intro: "unfinished" } });
+    assert.deepEqual(s.outstanding().held, { design_settings: { intro: "unfinished" } });
+    await s.save({ design_settings: { hidden: ["film"] } });
+    assert.deepEqual(s.outstanding().held, { design_settings: { intro: "unfinished" } });
+    await s.save({ design_settings: { layout: { cover: "no-such-cover" } } });
+    assert.deepEqual(s.outstanding().held, {
+      design_settings: { intro: "unfinished", layout: { cover: "no-such-cover" } },
+    });
+    await s.save({ design_settings: { intro: false } });
+    assert.deepEqual(s.outstanding().held, { design_settings: { layout: { cover: "no-such-cover" } } });
+    await s.save({ design_settings: { layout: { cover: "" } } });
+    assert.deepEqual(s.outstanding().held, {});
+  });
+
   test("an account that changed, signed out or cannot be checked gets nothing sent", async () => {
     for (const [user, broken, status] of [[OTHER, false, "signed-out"], [null, false, "signed-out"], [OWNER, true, "unavailable"]] as const) {
       const b = backend();

@@ -228,6 +228,11 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     ) as Partial<DraftFields>;
   const outstanding = (): Outstanding => ({ unsaved: unsaved(), held: { ...held } });
 
+  /** Keeps refused input. Design controls add to those already held. */
+  function hold(name: string, value: unknown) {
+    held[name] = name === "design_settings" ? mergeControls(held[name], value) : value;
+  }
+
   /**
    * Takes edits into the session. A partial design change is applied to the design the
    * athlete already intends, so it never undoes an earlier one.
@@ -239,18 +244,28 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
       if (value === undefined) continue;
       if (allFinite(value)) usable[name] = value;
       else {
-        held[name] = value;
+        hold(name, value);
         violations.push({ field: name, code: "out-of-range" });
       }
     }
     const patch = applyDraftPatch(intended, JSON.stringify(usable), { ownerUserId });
-    // A field nobody may set: a fault in the editor, not something the athlete typed.
-    if (!patch.ok) return [...violations, ...patch.violations];
+    // The whole change was refused, for instance over a field nobody may set. Nothing of it
+    // is sent, and what the athlete typed in the ordinary fields is still kept.
+    if (!patch.ok) {
+      for (const name of DRAFT_FIELD_NAMES) if (name in usable) hold(name, usable[name]);
+      return [...violations, ...patch.violations];
+    }
 
     intended = patch.value;
     const refused = new Set(patch.rejected.map((violation) => violation.field.split(/[.[]/)[0]));
-    for (const name of Object.keys(patch.changes)) if (!refused.has(name)) delete held[name];
-    for (const name of refused) held[name] = usable[name];
+    for (const name of Object.keys(usable)) {
+      if (name === "design_settings") {
+        const controls = heldControls(held[name], usable[name], patch.rejected);
+        if (controls === undefined) delete held[name];
+        else held[name] = controls;
+      } else if (refused.has(name)) held[name] = usable[name];
+      else delete held[name];
+    }
     return [...violations, ...patch.rejected];
   }
 
@@ -260,10 +275,12 @@ export function openDraftSession(backend: DraftBackend, ownerUserId: string, dra
     const keys = Object.keys(changes) as (keyof DraftFields)[];
     const refused = keys.filter((name) => named.includes(name));
     for (const name of refused.length > 0 ? refused : keys) {
-      // A newer edit made meanwhile stays.
+      // A newer accepted edit made meanwhile stays where it is.
       if (!sameFields(intended[name], changes[name])) continue;
-      held[name] = changes[name];
       intended = { ...intended, [name]: stored.fields[name] };
+      // Anything already held for the field was typed later than what was sent.
+      if (name === "design_settings") held[name] = mergeControls(changes[name], held[name]);
+      else if (!(name in held)) held[name] = changes[name];
     }
   }
 
@@ -458,6 +475,58 @@ function sameFields(a: unknown, b: unknown): boolean {
     keys.length === Object.keys(b).length &&
     keys.every((key) => sameFields((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))
   );
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Design controls by path, `layout.cover` and the like. */
+function controlsOf(value: unknown): Map<string, unknown> {
+  const controls = new Map<string, unknown>();
+  if (!isPlainObject(value)) return controls;
+  for (const [key, item] of Object.entries(value)) {
+    if (key === "layout" && isPlainObject(item)) {
+      for (const [inner, nested] of Object.entries(item)) controls.set(`layout.${inner}`, nested);
+    } else controls.set(key, item);
+  }
+  return controls;
+}
+
+function fromControls(controls: Map<string, unknown>): Record<string, unknown> | undefined {
+  const value: Record<string, unknown> = {};
+  const layout: Record<string, unknown> = {};
+  for (const [path, item] of controls) {
+    if (path.startsWith("layout.")) layout[path.slice("layout.".length)] = item;
+    else value[path] = item;
+  }
+  if (Object.keys(layout).length > 0) value.layout = layout;
+  return Object.keys(value).length > 0 ? value : undefined;
+}
+
+/** Later controls win; the others stay. A value that is not an object cannot be merged. */
+function mergeControls(older: unknown, newer: unknown): unknown {
+  if (newer === undefined) return older;
+  if (!isPlainObject(older) || !isPlainObject(newer)) return isPlainObject(older) ? older : newer;
+  return fromControls(new Map([...controlsOf(older), ...controlsOf(newer)]));
+}
+
+/**
+ * What stays held after a design change: the controls it could not apply are added, and
+ * only the controls it did apply are let go.
+ */
+function heldControls(held: unknown, input: unknown, rejected: DraftViolation[]): unknown {
+  const paths = rejected
+    .filter((violation) => violation.field.split(/[.[]/)[0] === "design_settings")
+    .map((violation) => violation.field.slice("design_settings.".length).split("[")[0]);
+  // The change as a whole could not be read.
+  if (!isPlainObject(input) || paths.includes("")) return paths.length > 0 ? mergeControls(held, input) : held;
+
+  const controls = controlsOf(held);
+  for (const [path, value] of controlsOf(input)) {
+    if (paths.includes(path) || paths.includes(path.split(".")[0])) controls.set(path, value);
+    else controls.delete(path);
+  }
+  return fromControls(controls);
 }
 
 /** For comparing only. A draft has no photo hash until publishing exists. */
