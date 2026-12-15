@@ -1,6 +1,7 @@
 /** Creating the first draft, through the editor host. */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { startCreation } from "@/lib/draft-create";
 import { createDraftEditor, type DraftView, type NoDraft } from "@/lib/draft-editor";
 import { ATHLETE_A, ATHLETE_B, draftWorld, gate } from "@/test-support/draft-editor-world";
 
@@ -381,7 +382,7 @@ describe("review findings", () => {
     }
   });
 
-  test("a remount during a create has its text at once, and keeps it through a refusal", async () => {
+  test("a remount during a create shows no text until the sign-in is checked after the wait, then keeps it through a refusal", async () => {
     const first = await open();
     first.fill();
     const hold = gate();
@@ -392,7 +393,7 @@ describe("review findings", () => {
     first.editor.stop();
     const second = await open(first.world);
     assert.equal(second.status(), "creating");
-    assert.equal(entered(second.editor.view())?.bio, "typed before creating");
+    assert.ok(!shows(second.editor.view(), "typed before creating"), "not shown before the account is confirmed");
     hold.open();
     await creating;
     await settled();
@@ -641,14 +642,6 @@ describe("third review findings", () => {
     const creating = first.form().create();
     await tick();
     first.editor.stop();
-    // Control: the same remount as the right account does take the input on.
-    const control = createDraftEditor(
-      { backend: first.world.backend, auth: first.world.auth, autosave: still, creations: first.world.creations },
-      () => {}
-    );
-    await settled();
-    assert.equal(entered(control.view())?.bio, "typed before creating", "as the right account the input is there");
-    control.stop();
     // The browser holds B's session, but the last report to this editor still says A.
     first.world.who = ATHLETE_B;
     const stale = { subscribe: (listener: (id: string | null) => void) => (queueMicrotask(() => listener(ATHLETE_A)), () => {}) };
@@ -665,6 +658,15 @@ describe("third review findings", () => {
     for (const view of [...seen, editor.view()]) assert.ok(!shows(view, "typed before creating"), "after it answers");
     assert.ok(first.world.creations.get(ATHLETE_A), "A's record is kept for A");
     editor.stop();
+    // Control: once A is signed in again, the same record gives A the text.
+    first.world.who = ATHLETE_A;
+    const control = createDraftEditor(
+      { backend: first.world.backend, auth: first.world.auth, autosave: still, creations: first.world.creations },
+      () => {}
+    );
+    await settled();
+    assert.ok(shows(control.view(), "typed before creating"), "as the right account the text is there (in the draft the create made)");
+    control.stop();
   });
 
   test("a create withdrawn while the library waits for its token never leaves", async () => {
@@ -780,5 +782,76 @@ describe("third review findings", () => {
     if (view.status === "no-draft") assert.equal(view.problem?.kind, "username-taken");
     three.stop();
     one.editor.stop();
+  });
+  test("the sign-in switching during the wait is still caught before any text shows", async () => {
+    const first = await open();
+    first.fill();
+    const hold = gate();
+    first.world.holdWrites = hold.wait;
+    const creating = first.form().create();
+    await tick();
+    first.editor.stop();
+    const stale = { subscribe: (listener: (id: string | null) => void) => (queueMicrotask(() => listener(ATHLETE_A)), () => {}) };
+    const seen: DraftView[] = [];
+    const editor = createDraftEditor(
+      { backend: first.world.backend, auth: stale, autosave: still, creations: first.world.creations },
+      (view) => seen.push(view)
+    );
+    await settled();
+    // B signs in after the editor started waiting and before any report of it.
+    first.world.who = ATHLETE_B;
+    hold.open();
+    await creating;
+    await settled();
+    for (const view of [...seen, editor.view()]) assert.ok(!shows(view, "typed before creating"));
+    editor.stop();
+  });
+
+  test("an editor with its own text neither takes nor deletes a record another editor left", async () => {
+    const world = newcomer();
+    const one = await open(world);
+    one.fill("one");
+    (one.editor.view() as NoDraft).edit({ bio: "editor one text" });
+    const two = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, () => {});
+    await settled();
+    const form = two.view() as NoDraft;
+    form.edit({ slug: "two", bio: "editor two text" });
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    world.createFault = "23505";
+    const creating = form.create();
+    await tick();
+    two.stop();
+    hold.open();
+    await creating;
+    await settled();
+    one.editor.reload();
+    await settled();
+    const mine = one.form();
+    assert.equal(mine.entered.bio, "editor one text", "it keeps its own text");
+    assert.equal(mine.problem, null, "and is not given another editor's refusal");
+    assert.equal(world.creations.get(ATHLETE_A)?.entered.bio, "editor two text", "the other record is still on record");
+    assert.equal(world.creations.get(ATHLETE_A)?.outcome?.status, "username-taken");
+    one.editor.stop();
+    const three = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, () => {});
+    await settled();
+    assert.equal(entered(three.view())?.bio, "editor two text", "a later editor can still recover it");
+    three.stop();
+  });
+
+  test("no listener stays on the turn's signal after an attempt is over", async () => {
+    const world = newcomer();
+    const controller = new AbortController();
+    let live = 0;
+    const signal = controller.signal;
+    const add = signal.addEventListener.bind(signal);
+    const remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = ((type: string, fn: EventListener, options?: unknown) => (live++, add(type, fn, options as never))) as never;
+    signal.removeEventListener = ((type: string, fn: EventListener, options?: unknown) => (live--, remove(type, fn, options as never))) as never;
+    for (let i = 0; i < 4; i++) {
+      world.createFault = "23505";
+      await startCreation(world.creations, world.backend, ATHLETE_A, { slug: "x" }, () => true, signal);
+      assert.equal(live, 0, "attempt " + (i + 1));
+    }
   });
 });

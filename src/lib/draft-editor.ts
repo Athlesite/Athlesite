@@ -34,6 +34,7 @@ import {
 } from "@/lib/draft-client";
 import {
   draftFound,
+  type Creation,
   holds,
   seen,
   startCreation,
@@ -203,6 +204,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   const typed = new Map<string, Partial<DraftFields>>();
   /** Accounts with a create sent, or possibly stored, that no read has settled. */
   const sent = new Set<string>();
+  /** The create attempt this editor made itself, by account. */
+  const own = new Map<string, { entry: Creation | undefined; attempts: number }>();
   /** Accounts whose input `open` dropped here, so none is taken back from the record. */
   const discarded = new Set<string>();
   let participation: DraftParticipationStatus | null = null;
@@ -344,6 +347,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       () => !stopped && turn === loads && userId === owner,
       turnEnds.signal
     );
+    const attempt = creations.get(owner);
+    own.set(owner, { entry: attempt, attempts: attempt?.attempts ?? 0 });
     show({ status: "creating" });
     emit();
     const outcome = await running;
@@ -458,23 +463,17 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     const block = (found: "signed-out" | "account-changed") => {
       if (typed.has(owner) && userId === owner) formBlock = { owner, kind: found };
     };
-    // Whose sign-in this really is comes first. Nothing an earlier editor typed is taken on, or
-    // shown, until it is known to be this account's, whatever the last report said.
+    // Whose record it is. An editor with input of its own has no claim on a record another
+    // editor left, unless the record is the attempt this editor made itself.
+    const madeHere = own.get(owner);
+    const claimable = !typed.has(owner) || (madeHere?.entry === earlier && madeHere?.attempts === earlier?.attempts);
+    let claimed = false;
     if (earlier) {
-      const first = await deps.backend.signIn();
-      if (!current()) return;
-      if (first?.userId !== owner) {
-        block(first ? "account-changed" : "signed-out");
-        show(failed(owner));
-        return;
-      }
-    }
-    if (earlier) {
-      const mineToo = !discarded.has(owner);
-      if (mineToo) {
-        if (!typed.has(owner)) typed.set(owner, earlier.entered);
-        answer = earlier.outcome;
-      }
+      const mineToo = !discarded.has(owner) && claimable;
+      claimed = mineToo;
+      // Nothing an earlier editor typed is taken on, or shown, until a sign-in check made AFTER
+      // the wait below has confirmed it is this account's, whatever the last report said.
+      if (mineToo) answer = earlier.outcome;
       if (earlier.running) {
         show({ status: "creating" });
         emit();
@@ -498,6 +497,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     show(failed(owner));
     if (who?.userId !== owner) return;
     if (formBlock?.owner === owner) formBlock = null;
+    if (claimed && earlier && !typed.has(owner)) typed.set(owner, earlier.entered);
     const pinned: DraftBackend = { signIn: async () => who };
 
     const result = await fetchDraft(pinned);
@@ -506,7 +506,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (result.status === "found") {
       sent.delete(owner);
       // Only the record this read began with. A create made since is somebody else's to take.
-      if (unchanged(creations, owner, before)) draftFound(creations, owner);
+      if (unchanged(creations, owner, before)) draftFound(creations, owner, claimed);
       const input = typed.get(owner);
       if (input && !holds(result.draft.fields, input, owner)) return show({ status: "draft-exists" });
       typed.delete(owner);
@@ -538,7 +538,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
         status: "no-draft",
         problem: problem ?? (creations.get(owner)?.unconfirmed ? { kind: "not-confirmed" } : null),
       });
-      if (typed.has(owner) && unchanged(creations, owner, before)) taken(creations, owner);
+      if (claimed && typed.has(owner) && unchanged(creations, owner, before)) taken(creations, owner);
     }
   }
 

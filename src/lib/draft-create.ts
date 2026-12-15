@@ -96,12 +96,15 @@ export function taken(creations: Creations, owner: string) {
   if (!entry.unconfirmed) creations.delete(owner);
 }
 
-/** A draft was read: no earlier attempt can store anything any more. */
-export function draftFound(creations: Creations, owner: string) {
+/**
+ * A draft was read: no earlier attempt can store anything any more. `take` says the reader also
+ * has the record's input and answer; a record another editor left is kept for that editor.
+ */
+export function draftFound(creations: Creations, owner: string, take = true) {
   const entry = creations.get(owner);
   if (!entry) return;
   entry.unconfirmed = false;
-  taken(creations, owner);
+  if (take) taken(creations, owner);
 }
 
 export function startCreation(
@@ -124,8 +127,9 @@ export function startCreation(
   // Stops the request itself. The library waits for an access token before it sends, and a
   // request withdrawn or timed out in that wait must not leave afterwards.
   const stop = new AbortController();
+  const onWithdrawn = () => stop.abort();
   if (withdrawn?.aborted) stop.abort();
-  else withdrawn?.addEventListener("abort", () => stop.abort(), { once: true });
+  else withdrawn?.addEventListener("abort", onWithdrawn, { once: true });
   const asOwner: DraftBackend = {
     async signIn() {
       const who = await backend.signIn();
@@ -152,6 +156,7 @@ export function startCreation(
     .catch((): CreateDraftResult => ({ status: "unknown" }))
     .then((result) => {
       const outcome = instead ?? result;
+      withdrawn?.removeEventListener("abort", onWithdrawn);
       entry.running = null;
       entry.outcome = outcome;
       // Whatever has not left yet must not leave later, now that this attempt is over.

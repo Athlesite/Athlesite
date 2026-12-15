@@ -25,6 +25,20 @@ type Request = PromiseLike<BackendResponse> & {
 
 export const REQUEST_LIMIT_MS = 30_000;
 
+/**
+ * One signal that fires when either does. `AbortSignal.any` is missing from some supported
+ * browsers (Safari before 17.4), where using it would stop every request before it left.
+ */
+export function anyOf(first: AbortSignal, second: AbortSignal): AbortSignal {
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([first, second]);
+  const both = new AbortController();
+  const stop = () => both.abort();
+  if (first.aborted || second.aborted) both.abort();
+  first.addEventListener("abort", stop, { once: true });
+  second.addEventListener("abort", stop, { once: true });
+  return both.signal;
+}
+
 function within<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("no answer in time")), ms);
@@ -71,7 +85,7 @@ export function supabaseDraftBackend(
           Promise.resolve(
             request
               .setHeader("Authorization", `Bearer ${token}`)
-              .abortSignal(withdrawn ? AbortSignal.any([AbortSignal.timeout(limitMs), withdrawn]) : AbortSignal.timeout(limitMs))
+              .abortSignal(withdrawn ? anyOf(AbortSignal.timeout(limitMs), withdrawn) : AbortSignal.timeout(limitMs))
           ),
           limitMs
         );

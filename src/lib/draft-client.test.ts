@@ -477,6 +477,26 @@ describe("the Supabase adapter", () => {
     assert.equal(plain.aborted, false, "a request nobody withdrew is not affected");
   });
 
+  test("withdrawing still works where AbortSignal.any does not exist", async () => {
+    const original = AbortSignal.any;
+    try {
+      (AbortSignal as { any?: unknown }).any = undefined;
+      const { client, signals } = fake();
+      const who = await supabaseDraftBackend(client).signIn();
+      const withdraw = new AbortController();
+      await who!.rpc("create_profile_draft", {}, withdraw.signal);
+      assert.equal(signals[0].aborted, false);
+      withdraw.abort();
+      assert.equal(signals[0].aborted, true);
+      const gone = new AbortController();
+      gone.abort();
+      await who!.rpc("create_profile_draft", {}, gone.signal);
+      assert.equal(signals[1].aborted, true, "already withdrawn means not sent");
+    } finally {
+      (AbortSignal as { any?: unknown }).any = original;
+    }
+  });
+
   test("every request carries the token that was checked, even after another sign-in", async () => {
     const { client, seen, signInAs } = fake();
     const who = await supabaseDraftBackend(client).signIn();
