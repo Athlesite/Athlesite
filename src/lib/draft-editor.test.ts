@@ -48,7 +48,9 @@ describe("loading", () => {
     const none = draftWorld();
     none.rows.delete(ATHLETE_A);
     none.participation = "not_invited";
-    assert.deepEqual((await open(none)).editor.view(), { status: "no-draft", participation: "not_invited" });
+    const empty = (await open(none)).editor.view();
+    assert.equal(empty.status, "no-draft");
+    assert.equal(empty.status === "no-draft" && empty.participation, "not_invited");
 
     const down = draftWorld();
     down.offline = true;

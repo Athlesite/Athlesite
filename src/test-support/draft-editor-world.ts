@@ -1,6 +1,7 @@
 /** A stand-in database and sign-in for the draft editor's tests. */
 import type { DraftAuth } from "@/lib/draft-editor";
 import type { BackendResponse, DraftBackend } from "@/lib/draft-client";
+import type { Creations } from "@/lib/draft-create";
 import type { DraftFields } from "@/lib/draft-fields";
 import { createDefaultDesignSettings, serializeDesignSettings } from "@/lib/design-settings";
 
@@ -37,6 +38,16 @@ export type DraftWorld = {
   signInAs(userId: string | null): void;
   auth: DraftAuth;
   backend: DraftBackend;
+  /** Creates that reached the database. */
+  creates: { userId: string; fields: Record<string, unknown> }[];
+  /**
+   * What happens to the next create: its answer is lost after it ran ("lose-answer"),
+   * it is lost before it ran and `arrive` runs it later ("delay"), or the database
+   * answers with this error code.
+   */
+  createFault: string | null;
+  arrive: (() => void) | null;
+  creations: Creations;
 };
 
 export function draftWorld(): DraftWorld {
@@ -57,6 +68,10 @@ export function draftWorld(): DraftWorld {
     reads: 0,
     asked: [],
     listeners: new Set(),
+    creates: [],
+    createFault: null,
+    arrive: null,
+    creations: new Map(),
 
     signInAs(userId) {
       world.who = userId;
@@ -81,6 +96,27 @@ export function draftWorld(): DraftWorld {
           async rpc(name, args) {
             if (name === "participation_status") return (world.asked.push(userId), ok(world.participation));
             await world.holdWrites;
+            if (name === "create_profile_draft") {
+              const fields = args?.p_fields as Record<string, unknown>;
+              const run = () => {
+                world.creates.push({ userId, fields });
+                const there = rows.get(userId);
+                if (there) return ok({ draft_id: there.draft_id, revision: there.revision, created: false });
+                rows.set(userId, { ...(fields as DraftFields), draft_id: `new-${world.creates.length}`, revision: 1 });
+                return ok({ draft_id: `new-${world.creates.length}`, revision: 1, created: true });
+              };
+              const fault = world.createFault;
+              world.createFault = null;
+              if (fault === "delay") {
+                world.arrive = () => void run();
+                throw new Error("no answer");
+              }
+              if (fault === "lose-answer") {
+                run();
+                throw new Error("the answer was lost");
+              }
+              return fault ? { data: null, error: { code: fault }, status: 400 } : run();
+            }
             const changes = args?.p_changes as Record<string, unknown>;
             world.writes.push({ userId, changes });
             const row = rows.get(userId);

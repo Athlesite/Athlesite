@@ -584,7 +584,7 @@ function allFinite(value: unknown): boolean {
 }
 
 /** Equal stored values, ignoring the order of object keys. */
-function sameFields(a: unknown, b: unknown): boolean {
+export function sameFields(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
