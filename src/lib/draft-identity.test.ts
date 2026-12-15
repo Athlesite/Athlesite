@@ -821,8 +821,9 @@ describe("private editing status belongs to the verified account only", () => {
       assert.ok(seen.status === "account-changed" || seen.status === "signed-out", how);
       assert.equal(seen.keeping, false, how + ": the hidden view says nothing about A's work");
       assert.equal(seen.warns, false, how + ": no tab-close warning caused by A's work");
-      // flush stays conservative: it is the app's leave guard, and still protects A's work.
-      assert.equal(await t.editor.flush(), false, how + ": flush still refuses to let A's work be lost");
+      // Nobody verified: the leave guard stays conservative and protects A's work. B verified
+      // (a reported switch): only B's work counts, so A's kept edits neither block nor reveal.
+      assert.equal(await t.editor.flush(), how === "reported switch" ? true : false, how + ": leave guard");
       t.editor.stop();
     }
   });
@@ -874,15 +875,31 @@ describe("private editing status belongs to the verified account only", () => {
     t.editor.stop();
   });
 
-  test("a hidden view for the verified account itself may still say its own work is kept", async () => {
-    // A save found a block while the observer still agrees with the reported account.
+  test("a hidden view is false even right after a save found the sign-out: the finding reaches the observer first", async () => {
     const t = await open();
     t.ready().edit({ bio: "A's unsaved edit" });
     t.world.who = null;
     await t.ready().flush();
+    const view = t.editor.view();
+    assert.equal(view.status, "signed-out");
+    assert.equal(view.status === "signed-out" && view.keepingChanges, false);
     t.world.who = ATHLETE_A;
     await t.editor.verify();
-    // Verified as A again: warned, and the draft is back.
+    assert.equal(t.editor.hasUnsavedWork(), true, "verified as A again: warned, and the edit is still there");
+    t.editor.stop();
+  });
+
+  test("B's ready draft is not blocked by A's kept input, and B's own edits still block", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const t = await open(world);
+    const form = t.editor.view();
+    if (form.status === "no-draft") form.edit({ bio: "typed by A" });
+    world.signInAs(ATHLETE_B);
+    await settled();
+    const ready = t.ready();
+    assert.equal(await ready.flush(), true, "nothing of B's is unsaved: A's kept input does not hold B");
+    ready.edit({ bio: "B's own edit" });
     assert.equal(t.editor.hasUnsavedWork(), true);
     t.editor.stop();
   });

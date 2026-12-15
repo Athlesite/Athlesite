@@ -118,9 +118,9 @@ viewer) that account A had unsaved edits. That is now scoped:
   agrees with the reported account) and that account has its own unsaved work: typed create input,
   or edits of its own loaded draft. For any other account, after a sign-out, and while an observation
   disagrees, it is false. The hook's `beforeunload` warning uses it.
-- A hidden view's `keepingChanges` uses it, so it is false after a sign-out or when another
-  account may be signed in. It can be true only for the verified account itself, for instance a draft
-  hidden by a save's finding while the sign-in still checks out.
+- A hidden view's `keepingChanges` uses it. A hidden view appears when the sign-in no longer
+  checks out, and every finding of a save, read or check reaches the identity observer first, so in
+  practice it is always false (kept for compatibility; do not rely on it being true).
 - The edits are not dropped: they stay in memory for their owner and come back when the owner is
   verified again (tests: sign-out, reported and silent switches, stale checks, remount, tab shown).
 
@@ -130,10 +130,13 @@ has the work. So if A's session ends (or B signs in) with A's edits still unsave
 loses them without a warning. The edits cannot be flushed as B, and a prompt would tell B they exist.
 The "your changes are kept" message after a sign-out is also gone for the same reason.
 
-**One channel remains, deliberately.** `flush()`, the app's guard before it leaves the editor,
-still answers tab-wide: it is false while any account's work is unsaved, because answering true
-would let the app navigate away and lose it. Its answer goes to the app's code, not to the screen.
-Whoever connects the editor must not turn it into a message that says whose work it is.
+**One channel remains, deliberately, and only while nobody is verified.** `flush()`, the app's
+guard before it leaves the editor, answers for the VERIFIED account only (so another account's kept
+input can neither block it nor be learned from it). While nobody is verified (hidden, signed out, an
+observation disagreeing) it stays tab-wide: it is false while any kept work is unsaved, because
+answering true would let the app navigate away and lose work kept for its owner. Its answer goes to
+the app's code, not to the screen. Whoever connects the editor must not turn it into a message that
+says whose work it is, and must not block navigation on it without a way out.
 
 ## Tests
 

@@ -142,9 +142,10 @@ export type DraftView =
    * does nothing; the next report does.
    *
    * `keepingChanges` is true only when the account verified at the browser has unsaved work
-   * of its own (a draft hidden by a save's finding while the sign-in still checks out). It is
-   * false after a sign-out or when another account may be signed in, so a hidden view never
-   * tells anyone whether somebody else has unsaved work.
+   * of its own. A hidden view is shown when the sign-in no longer checks out (every finding of a
+   * save, read or check updates the identity observer first), so in practice it is false: a
+   * hidden view never tells anyone whether somebody else has unsaved work. Kept for
+   * compatibility; an integrator should not rely on it being true.
    */
   | { status: "signed-out"; keepingChanges: boolean; recheck(): Promise<void> }
   | { status: "account-changed"; keepingChanges: boolean; recheck(): Promise<void> }
@@ -174,8 +175,8 @@ export type DraftEditor = {
   reload(): void;
   /**
    * True while the verified account has something typed that is not known to be stored. False
-   * for any other account, and while no account is verified: see `hasUnsavedWork` inside. (Not
-   * the same question as `flush`, which stays tab-wide so a guard never loses work.)
+   * for any other account, and while no account is verified: see `hasUnsavedWork` inside. (`flush`
+   * asks about leaving: the verified account's work, or, while nobody is verified, any kept work.)
    */
   hasUnsavedWork(): boolean;
   /** As `ReadyDraft.flush`. */
@@ -273,13 +274,16 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   const hasUnsavedWork = () => userId != null && consistent() && unsavedFor(userId);
 
   /**
-   * Whether ANY work in this tab is not stored. Used only for `flush`, the app's guard before it
-   * leaves the editor: answering "nothing is unsaved" while another account's work sits in memory
-   * would let the app navigate away and lose it. The answer goes to the app's code, not to the
-   * screen, and the app must not turn it into a message about whose work it is (documented in
-   * docs/proposals/editor-identity.md as the one remaining channel).
+   * The answer `flush` gives: is there work the app would lose by leaving? While an account is
+   * verified, only ITS work counts, so another account's kept work can neither block it nor be
+   * learned from it. While nobody is verified (hidden, signed out, an observation disagreeing) it
+   * stays tab-wide, because answering "nothing is unsaved" then would let the app navigate away
+   * and lose work kept for its owner. That is the one remaining channel, and it only exists while
+   * the screen is hidden: the app must not turn it into a message about whose work it is
+   * (docs/proposals/editor-identity.md).
    */
-  const anyUnsavedWork = () => {
+  const unsavedForLeaving = () => {
+    if (userId != null && consistent()) return unsavedFor(userId);
     if (typed.size > 0) return true;
     if (!loaded) return false;
     const { unsaved, held } = loaded.session.outstanding();
@@ -487,9 +491,9 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
   }
 
   async function flush(draft: Loaded) {
-    if (!open(draft)) return !anyUnsavedWork();
+    if (!open(draft)) return !unsavedForLeaving();
     await draft.autosave.flush();
-    return loaded === draft && !anyUnsavedWork();
+    return loaded === draft && !unsavedForLeaving();
   }
 
   function view(): DraftView {
@@ -710,7 +714,7 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
       if (!stopped && userId) startLoad();
     },
     hasUnsavedWork,
-    flush: async () => (loaded ? flush(loaded) : !anyUnsavedWork()),
+    flush: async () => (loaded ? flush(loaded) : !unsavedForLeaving()),
     async verify() {
       if (stopped) return;
       await identity.verify();
