@@ -1,0 +1,125 @@
+/** The hook in a real React tree: mounting, remounting, events and cleanup. */
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { act, createElement, StrictMode } from "react";
+import { useDraftEditor } from "@/lib/use-draft-editor";
+import type { DraftEditorDeps } from "@/lib/draft-editor";
+import { render, click } from "@/test-support/render";
+import { ATHLETE_A, ATHLETE_B, draftWorld } from "@/test-support/draft-editor-world";
+
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+// Twice: a load starts one tick after the sign-in report.
+const later = () => act(() => tick().then(tick));
+
+/** Timers are recorded, so that a test can see none are left and none run by themselves. */
+function clock() {
+  const pending = new Set<number>();
+  let ids = 0;
+  return {
+    pending,
+    timers: {
+      set: () => (pending.add((ids += 1)), ids),
+      clear: (handle: unknown) => void pending.delete(handle as number),
+    },
+  };
+}
+
+function Probe({ deps }: { deps: DraftEditorDeps }) {
+  const { draft, reload } = useDraftEditor(deps);
+  return createElement(
+    "div",
+    null,
+    createElement("p", null, draft.status === "ready" ? `${draft.save.phase}:${draft.values.bio}` : draft.status),
+    createElement("button", { id: "edit", onClick: () => draft.status === "ready" && draft.edit({ bio: "typed" }) }, "edit"),
+    createElement("button", { id: "reload", onClick: reload }, "reload")
+  );
+}
+
+async function mount(world = draftWorld(), strict = false) {
+  const time = clock();
+  const element = createElement(Probe, {
+    deps: { backend: world.backend, auth: world.auth, autosave: { timers: time.timers } },
+  });
+  const harness = await render(strict ? createElement(StrictMode, null, element) : element);
+  await later();
+  const press = (id: string) => harness.interact(() => click(harness.all(`#${id}`)[0]));
+  const shown = () => harness.all("p")[0].textContent;
+  const unload = () => {
+    const event = new window.Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const hide = async () => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    await harness.interact(() => void document.dispatchEvent(new window.Event("visibilitychange")));
+    await later();
+  };
+  return { world, harness, time, press, shown, unload, hide };
+}
+
+describe("useDraftEditor", () => {
+  test("loads, shows edits, warns before unload and saves when the tab is hidden", async () => {
+    const t = await mount();
+    assert.equal(t.shown(), "saved:bio of A");
+    assert.equal(t.unload(), false);
+    await t.press("edit");
+    assert.equal(t.shown(), "unsaved:typed");
+    assert.equal(t.unload(), true);
+    await t.hide();
+    assert.equal(t.shown(), "saved:typed");
+    assert.equal(t.unload(), false);
+    await t.harness.unmount();
+  });
+
+  test("under Strict Mode there is one subscription and one working controller", async () => {
+    const t = await mount(draftWorld(), true);
+    assert.equal(t.world.listeners.size, 1);
+    assert.equal(t.shown(), "saved:bio of A");
+    await t.press("edit");
+    await t.hide();
+    assert.equal(t.world.writes.length, 1);
+    await t.harness.unmount();
+    assert.equal(t.world.listeners.size, 0);
+    assert.equal(t.time.pending.size, 0);
+  });
+
+  test("unmounting clears timers and subscriptions and sends nothing", async () => {
+    const t = await mount();
+    await t.press("edit");
+    assert.ok(t.time.pending.size > 0);
+    await t.harness.unmount();
+    assert.equal(t.time.pending.size, 0);
+    assert.equal(t.world.listeners.size, 0);
+    assert.equal(t.world.writes.length, 0);
+  });
+
+  test("a remount reads the draft again and carries nothing over", async () => {
+    const world = draftWorld();
+    const first = await mount(world);
+    await first.press("edit");
+    await first.harness.unmount();
+    const second = await mount(world);
+    assert.equal(second.shown(), "saved:bio of A");
+    assert.equal(world.reads, 2);
+    await second.harness.unmount();
+  });
+
+  test("sign-out and account switches reach the screen", async () => {
+    const t = await mount();
+    await t.press("edit");
+    await t.harness.interact(() => t.world.signInAs(null));
+    assert.equal(t.shown(), "signed-out");
+    assert.equal(t.unload(), true);
+    await t.harness.interact(() => t.world.signInAs(ATHLETE_B));
+    assert.equal(t.shown(), "account-changed");
+    await t.hide();
+    await t.harness.interact(() => t.world.signInAs(ATHLETE_A));
+    assert.equal(t.shown(), "unsaved:typed");
+    await t.harness.interact(() => t.world.signInAs(ATHLETE_B));
+    await t.press("reload");
+    await later();
+    assert.equal(t.shown(), "saved:bio of B");
+    assert.equal(t.world.writes.length, 0);
+    await t.harness.unmount();
+  });
+});

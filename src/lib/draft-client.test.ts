@@ -560,8 +560,10 @@ test("nothing in the app uses the client yet", () => {
     readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
       entry.isDirectory() ? files(join(folder, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(folder, entry.name)] : []
     );
+  // The draft layer may use itself. Anything else that imports it has connected it.
+  const layer = /(draft-(client|backend|autosave|editor)(\.test)?\.ts|use-draft-editor(\.interaction\.test)?\.tsx?|draft-editor-world\.ts)$/;
   const importers = files("src").filter(
-    (file) => !/draft-(client|backend|autosave)(\.test)?\.ts$/.test(file) && /draft-(client|backend|autosave)["']/.test(readFileSync(file, "utf8"))
+    (file) => !layer.test(file) && /draft-(client|backend|autosave|editor)["']/.test(readFileSync(file, "utf8"))
   );
   assert.deepEqual(importers, []);
 });
