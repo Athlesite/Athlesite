@@ -151,6 +151,50 @@ describe("the identity observer", () => {
     assert.equal(id.who(), ATHLETE_A);
   });
 
+  test("review 2: a settling check made too old by a definitive away answer is still replaced", async () => {
+    const holds = [gate(), gate(), gate()];
+    // c1 B (held), c2 A, c3 B (held), settle s4 A (held, made too old by c3), settle s5 A.
+    const answers = [ATHLETE_B, ATHLETE_A, ATHLETE_B, ATHLETE_A, ATHLETE_A];
+    const id = createIdentityObserver(backendAs(answers, [holds[0].wait, undefined as never, holds[1].wait, holds[2].wait]), () => {});
+    id.reported(ATHLETE_A);
+    const c1 = id.backend.signIn();
+    await id.backend.signIn();
+    const c3 = id.backend.signIn();
+    holds[0].open();
+    await c1;
+    assert.equal(id.who(), ATHLETE_B);
+    holds[1].open();
+    await c3;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(id.who(), ATHLETE_A, "a replacement settling check, newer than c3, restored A");
+    holds[2].open();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(id.who(), ATHLETE_A, "the replaced one, too old, changes nothing");
+  });
+
+  test("a refused token hides without a settling check; a newer check restores", async () => {
+    let calls = 0;
+    const inner: DraftBackend = {
+      async signIn() {
+        calls += 1;
+        return {
+          userId: ATHLETE_A,
+          rpc: async () => ({ data: null, error: { code: "PGRST303" }, status: 401 }),
+          draftRow: async () => ({ data: null, error: null }),
+        };
+      },
+    };
+    const id = createIdentityObserver(inner, () => {});
+    id.reported(ATHLETE_A);
+    const who = await id.backend.signIn();
+    await who!.rpc("participation_status");
+    assert.equal(id.who(), null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(calls, 1, "no settling check");
+    await id.verify();
+    assert.equal(id.who(), ATHLETE_A);
+  });
+
   test("a report is an observation too, newer than any check already out", async () => {
     const first = gate();
     const id = createIdentityObserver(backendAs([ATHLETE_A, ATHLETE_B], [first.wait]), () => {});
@@ -399,6 +443,94 @@ describe("uncertain identity and recovery", () => {
     await settled();
     assert.equal(world.creates.length, 0, "nothing was created");
     assert.equal(world.rows.has(ATHLETE_A), false);
+    t.editor.stop();
+  });
+
+  test("review 2: a recovery that completes before an old load resumes leaves the form open", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const t = await open(world);
+    const form = t.editor.view();
+    if (form.status === "no-draft") form.edit({ bio: "typed by A" });
+    const c = checks(world);
+    world.who = null;
+    const held = c.holdAfter();
+    t.editor.reload();
+    await tick();
+    world.who = ATHLETE_A;
+    await t.editor.verify();
+    held.open();
+    await settled();
+    await settled();
+    const view = t.editor.view();
+    assert.equal(view.status, "no-draft", "not locked");
+    assert.equal(view.status === "no-draft" && view.entered.bio, "typed by A");
+    await t.editor.verify();
+    assert.equal(t.editor.view().status, "no-draft");
+    t.editor.stop();
+  });
+
+  test("review 2: a repeated report does not restart a stopped autosave before a check agrees", async () => {
+    const world = draftWorld();
+    let timersSet = 0;
+    const timers = { set: () => ((timersSet += 1), 0), clear: () => {} };
+    const views: DraftView[] = [];
+    const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: { timers, recheckMs: [] } }, (v) => views.push(v));
+    await settled();
+    const ready = editor.view() as ReadyDraft;
+    ready.edit({ bio: "pending" });
+    world.who = ATHLETE_B;
+    await editor.verify();
+    assert.equal(editor.view().status, "account-changed");
+    const c = checks(world);
+    const held = c.holdBefore();
+    const before = timersSet;
+    const callsBefore = c.calls();
+    for (const listener of world.listeners) listener(ATHLETE_A);
+    await tick();
+    assert.equal(timersSet, before, "no save timer restarted while the check is out");
+    assert.equal(c.calls() - callsBefore, 1, "one fresh check only");
+    held.open();
+    await settled();
+    assert.equal(editor.view().status, "account-changed", "the check found B: still hidden");
+    editor.stop();
+  });
+
+  test("review 2: a create already waiting in the transport is aborted when a check finds B", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    const real = world.backend.signIn;
+    const transport = gate();
+    const signals: (AbortSignal | undefined)[] = [];
+    world.backend.signIn = async () => {
+      const who = await real();
+      return who && {
+        ...who,
+        async rpc(name, args, signal) {
+          if (name === "create_profile_draft") {
+            signals.push(signal);
+            await transport.wait;
+            if (signal?.aborted) throw new Error("aborted");
+          }
+          return who.rpc(name, args, signal);
+        },
+      };
+    };
+    const t = await open(world);
+    const form = t.editor.view();
+    if (form.status !== "no-draft") return assert.fail("expected the form");
+    form.edit({ slug: "a-slug", bio: "typed by A" });
+    const creating = (t.editor.view() as typeof form).create();
+    await settled();
+    assert.equal(signals.length, 1, "the create is in the transport");
+    assert.equal(signals[0]?.aborted, false);
+    world.who = ATHLETE_B;
+    await t.editor.verify();
+    assert.equal(signals[0]?.aborted, true, "seeing B withdraws it");
+    transport.open();
+    await creating;
+    await settled();
+    assert.equal(world.creates.length, 0);
     t.editor.stop();
   });
 });

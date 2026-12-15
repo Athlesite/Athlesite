@@ -28,6 +28,8 @@
  *   yet): it asks for one fresh check, which restores the account if it finds it.
  * - A check that cannot be made (offline, no answer) is no observation. It neither hides
  *   nor confirms.
+ * - A request whose access token the Data API refuses is an answer of "nobody" for the
+ *   check that token came from.
  * - The observation is applied before the caller sees the answer, so nothing acting on
  *   the answer can run ahead of it.
  * So a stale check can never reopen a hidden draft, while any check, superseded or not,
@@ -39,7 +41,7 @@
  * rechecks, and when the tab is shown again (`verify`).
  */
 
-import type { DraftBackend } from "@/lib/draft-client";
+import { isRejectedToken, type BackendResponse, type DraftBackend } from "@/lib/draft-client";
 
 export type IdentityObserver = {
   /** The backend to use everywhere. Its sign-in checks are observations. */
@@ -76,7 +78,10 @@ export function createIdentityObserver(
     if (before !== next) onChange(next, before);
   }
 
-  function checked(number: number, found: string | null) {
+  /** `refused`: the Data API refused this check's token. That is a fact, not old news: no settling check. */
+  function checked(number: number, found: string | null, refused = false) {
+    // The settling check has answered: whatever it says is the newest word.
+    if (number === settlingNumber) settlingNumber = null;
     if (found === reportedWho) {
       // Back to the reported account only on a check issued after every answer that said
       // otherwise had come in. Anything older could have looked before them.
@@ -90,15 +95,27 @@ export function createIdentityObserver(
     awayAt = issued;
     put(found);
     // Issued before the reported account was last confirmed, it may be old news: one fresh
-    // check settles it. A settling check already out that is now too old is replaced.
-    if (number <= trustedAt && (settlingNumber === null || settlingNumber <= awayAt)) settle();
+    // check settles it. A settling check still out that this answer has made too old (it can
+    // no longer restore) is replaced, whatever this answer was, so recovery is never stranded.
+    const stale = settlingNumber !== null && settlingNumber <= awayAt;
+    if (stale || (!refused && settlingNumber === null && number <= trustedAt)) settle();
   }
 
   async function check(number: number) {
     // A check that throws is no observation.
     const found = await inner.signIn();
     checked(number, found ? found.userId : null);
-    return found;
+    if (!found) return found;
+    const watch = async (response: Promise<BackendResponse>) => {
+      const answer = await response;
+      if (isRejectedToken(answer.error?.code ?? undefined)) checked(number, null, true);
+      return answer;
+    };
+    return {
+      ...found,
+      rpc: (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => watch(found.rpc(name, args, signal)),
+      draftRow: (columns: string) => watch(found.draftRow(columns)),
+    };
   }
 
   const backend: DraftBackend = {

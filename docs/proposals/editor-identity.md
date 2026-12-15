@@ -37,6 +37,8 @@ evidence about the browser, not about the operation that made it.
      yet): it asks for one fresh check, which restores the account if it finds it.
    - A check that cannot be made (offline, no answer) is no observation. It neither hides
      nor confirms.
+   - A request whose access token the Data API refuses (PGRST301/303) is an answer of
+     "nobody" for the check that token came from.
 3. **One gate.** Nothing private is shown and no input is taken unless the latest
    observation is the account the browser last reported. The gate is in `view()` (every
    state: ready, no-draft, creating, create-unconfirmed, draft-exists), `open()` (edits,

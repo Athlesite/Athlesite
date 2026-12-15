@@ -90,7 +90,8 @@ export async function lookUpDraftParticipation(
 }
 
 /** The token was rejected before anything ran: a sign-out, not an outage. */
-const isRejectedToken = (code: string | undefined) => code === "PGRST301" || code === "PGRST303";
+/** The Data API refused the access token: whoever it was checked for is no longer signed in. */
+export const isRejectedToken = (code: string | undefined) => code === "PGRST301" || code === "PGRST303";
 
 async function participationOf(who: DraftSignIn): Promise<DraftParticipationStatus | "signed-out" | null> {
   const response = await ask(() => who.rpc("participation_status"));

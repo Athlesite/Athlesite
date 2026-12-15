@@ -368,6 +368,8 @@ describe("evidence that arrives before the sign-in report", () => {
     old.edit({ bio: "typed by nobody" });
     t.world.backend.signIn = signIn;
     t.world.signInAs(ATHLETE_A);
+    // The repeated report asks for one fresh check, which finds A and restores the draft.
+    await tick();
     assert.equal(t.ready().values.bio, "private edit");
     t.editor.stop();
   });
