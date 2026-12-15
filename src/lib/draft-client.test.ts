@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { supabaseDraftBackend, type SupabaseLike } from "@/lib/draft-backend";
-import {
+import { storedUserOf,
   createDraft,
   DRAFT_COLUMNS,
   fetchDraft,
@@ -464,6 +464,56 @@ describe("the Supabase adapter", () => {
     return { client, seen, signals, signInAs: (next: string) => (token = next) };
   }
 
+  test("a withdrawn request is stopped by the same signal as the time limit", async () => {
+    const { client, signals } = fake();
+    const who = await supabaseDraftBackend(client).signIn();
+    const withdraw = new AbortController();
+    await who!.rpc("create_profile_draft", {}, withdraw.signal);
+    await who!.rpc("create_profile_draft", {});
+    const [withdrawable, plain] = signals;
+    assert.equal(withdrawable.aborted, false);
+    withdraw.abort();
+    assert.equal(withdrawable.aborted, true, "withdrawing stops the request");
+    assert.equal(plain.aborted, false, "a request nobody withdrew is not affected");
+  });
+
+  test("withdrawing still works where AbortSignal.any does not exist", async () => {
+    const original = AbortSignal.any;
+    try {
+      (AbortSignal as { any?: unknown }).any = undefined;
+      const { client, signals } = fake();
+      const who = await supabaseDraftBackend(client).signIn();
+      const withdraw = new AbortController();
+      await who!.rpc("create_profile_draft", {}, withdraw.signal);
+      assert.equal(signals[0].aborted, false);
+      withdraw.abort();
+      assert.equal(signals[0].aborted, true);
+      const gone = new AbortController();
+      gone.abort();
+      await who!.rpc("create_profile_draft", {}, gone.signal);
+      assert.equal(signals[1].aborted, true, "already withdrawn means not sent");
+    } finally {
+      (AbortSignal as { any?: unknown }).any = original;
+    }
+  });
+
+  test("a check the Auth server cannot finish reports the account of the stored session, unverified", async () => {
+    const stored = "0a0b0c0d-1111-4222-8333-944455556666";
+    const client = {
+      auth: {
+        getSession: async () => ({ data: { session: { access_token: "t", user: { id: stored } } }, error: null }),
+        getUser: async () => ({ data: { user: null }, error: { status: 503 } }),
+      },
+      rpc: () => { throw new Error("unused"); },
+      from: () => { throw new Error("unused"); },
+    } as unknown as SupabaseLike;
+    const failure = await supabaseDraftBackend(client).signIn().then(() => null, (error: unknown) => error);
+    assert.equal(storedUserOf(failure), stored);
+    const thrown = { ...client, auth: { ...client.auth, getUser: () => Promise.reject(new Error("network")) } } as unknown as SupabaseLike;
+    const second = await supabaseDraftBackend(thrown).signIn().then(() => null, (error: unknown) => error);
+    assert.equal(storedUserOf(second), stored);
+  });
+
   test("every request carries the token that was checked, even after another sign-in", async () => {
     const { client, seen, signInAs } = fake();
     const who = await supabaseDraftBackend(client).signIn();
@@ -561,9 +611,9 @@ test("nothing in the app uses the client yet", () => {
       entry.isDirectory() ? files(join(folder, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(folder, entry.name)] : []
     );
   // The draft layer may use itself. Anything else that imports it has connected it.
-  const layer = /(draft-(client|backend|autosave|editor)(\.test)?\.ts|use-draft-editor(\.interaction\.test)?\.tsx?|draft-editor-world\.ts)$/;
+  const layer = /(draft-(client|backend|autosave|editor|create|identity)(\.test)?\.ts|use-draft-editor(\.interaction\.test)?\.tsx?|draft-editor-world\.ts)$/;
   const importers = files("src").filter(
-    (file) => !layer.test(file) && /draft-(client|backend|autosave|editor)["']/.test(readFileSync(file, "utf8"))
+    (file) => !layer.test(file) && /draft-(client|backend|autosave|editor|create|identity)["']/.test(readFileSync(file, "utf8"))
   );
   assert.deepEqual(importers, []);
 });

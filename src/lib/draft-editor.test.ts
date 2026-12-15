@@ -11,7 +11,7 @@ const still = { timers: { set: () => 0, clear: () => {} }, recheckMs: [] };
 
 async function open(world = draftWorld()) {
   const views: DraftView[] = [];
-  const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still }, (view) => views.push(view));
+  const editor = createDraftEditor({ backend: world.backend, auth: world.auth, autosave: still, creations: world.creations }, (view) => views.push(view));
   await settled();
   const ready = (): ReadyDraft => {
     const view = editor.view();
@@ -48,7 +48,9 @@ describe("loading", () => {
     const none = draftWorld();
     none.rows.delete(ATHLETE_A);
     none.participation = "not_invited";
-    assert.deepEqual((await open(none)).editor.view(), { status: "no-draft", participation: "not_invited" });
+    const empty = (await open(none)).editor.view();
+    assert.equal(empty.status, "no-draft");
+    assert.equal(empty.status === "no-draft" && empty.participation, "not_invited");
 
     const down = draftWorld();
     down.offline = true;
@@ -88,7 +90,8 @@ describe("loading", () => {
     report(ATHLETE_A);
     held.open();
     await settled();
-    assert.deepEqual(editor.view(), { status: "unavailable" });
+    // The load's check found B: hidden as another account's, whatever was reported.
+    assert.equal(editor.view().status, "account-changed");
     assert.ok(!views.some((view) => shows(view, "bio of B")));
   });
 });
@@ -141,13 +144,17 @@ describe("editing", () => {
   });
 });
 
+// Since the privacy correction (docs/proposals/editor-identity.md): a hidden view never says
+// whether anyone has unsaved work (keepingChanges is false after a sign-out or while another
+// account may be signed in). The edits themselves are still kept in memory for their owner,
+// which these tests check by what comes back when the owner does.
 describe("sign-out and account switching", () => {
   test("sign-out hides the draft and keeps the edit for the same athlete", async () => {
     const t = await open();
     const before = t.ready();
     before.edit({ bio: "private edit" });
     t.world.signInAs(null);
-    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false });
     before.edit({ bio: "typed by nobody" });
     await before.flush();
     await before.retry();
@@ -168,7 +175,7 @@ describe("sign-out and account switching", () => {
     await old.flush();
     await old.retry();
     await t.editor.flush();
-    assert.deepEqual(hidden(t.editor.view()), { status: "account-changed", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "account-changed", keepingChanges: false });
     assert.ok(t.views.every((view) => !shows(view, "private edit") && !shows(view, "bio of A")));
     assert.equal(t.world.writes.length, 0);
 
@@ -190,6 +197,8 @@ describe("sign-out and account switching", () => {
     assert.equal(t.editor.view().status, "account-changed");
     assert.equal(t.world.writes.length, 0);
     t.world.signInAs(ATHLETE_A);
+    // The report asks for one fresh check, which finds A and restores the draft.
+    await tick();
     assert.equal(t.ready().values.bio, "private edit");
   });
 
@@ -216,7 +225,7 @@ describe("evidence that arrives before the sign-in report", () => {
     old.edit({ bio: "private edit" });
     t.world.who = null;
     assert.equal(await old.flush(), false);
-    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false });
     old.edit({ bio: "typed by nobody" });
     await old.retry();
     const view = t.editor.view() as { recheck(): Promise<void> };
@@ -224,7 +233,8 @@ describe("evidence that arrives before the sign-in report", () => {
     assert.equal(t.editor.view().status, "signed-out");
     t.world.who = ATHLETE_B;
     await view.recheck();
-    assert.equal(t.editor.view().status, "signed-out");
+    // Still hidden; the check found B, so it now says so.
+    assert.equal(t.editor.view().status, "account-changed");
     t.world.who = ATHLETE_A;
     await view.recheck();
     assert.equal(t.ready().values.bio, "private edit");
@@ -256,7 +266,8 @@ describe("evidence that arrives before the sign-in report", () => {
       } else t.world.signInAs(null);
       slow.open();
       await older;
-      assert.equal(t.editor.view().status, "signed-out", newer);
+      // Still hidden: the older answer (A) never reopens. A newer check found B, a report nobody.
+      assert.equal(t.editor.view().status, newer === "check" ? "account-changed" : "signed-out", newer);
       t.editor.stop();
     }
   });
@@ -330,9 +341,10 @@ describe("evidence that arrives before the sign-in report", () => {
       if (how === "no session") t.world.who = null;
       else rejected = true;
       await t.ready().retry();
-      assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true }, how);
+      assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false }, how);
       t.world.backend.signIn = signIn;
       t.world.signInAs(ATHLETE_A);
+      await tick();
       assert.equal(t.ready().values.bio, "private edit");
       assert.deepEqual(t.ready().save.unconfirmed, ["bio"]);
       t.editor.stop();
@@ -356,10 +368,12 @@ describe("evidence that arrives before the sign-in report", () => {
     const old = t.ready();
     old.edit({ bio: "private edit" });
     await old.flush();
-    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: true });
+    assert.deepEqual(hidden(t.editor.view()), { status: "signed-out", keepingChanges: false });
     old.edit({ bio: "typed by nobody" });
     t.world.backend.signIn = signIn;
     t.world.signInAs(ATHLETE_A);
+    // The repeated report asks for one fresh check, which finds A and restores the draft.
+    await tick();
     assert.equal(t.ready().values.bio, "private edit");
     t.editor.stop();
   });
@@ -372,7 +386,7 @@ describe("evidence that arrives before the sign-in report", () => {
     const t = await open(world);
     world.who = ATHLETE_B;
     world.participation = "revoked";
-    // The lookup uses the sign-in the read was made with, whatever the browser holds now.
+    // The lookup uses the sign-in the read was made with, whatever the browser holds now; what it finds is not shown to a different account.
     let asked: string | undefined;
     const signIn = world.backend.signIn;
     world.backend.signIn = async () => {
@@ -381,9 +395,11 @@ describe("evidence that arrives before the sign-in report", () => {
     };
     held.open();
     await settled();
-    assert.equal(asked, undefined, "no second sign-in");
-    assert.deepEqual(world.asked, [ATHLETE_A]);
-    assert.equal(t.editor.view().status, "no-draft");
+    // One last check of who is signed in is made right before anything is shown. It finds B, so
+    // A's answer is not shown at all, and nothing is asked about B.
+    assert.equal(asked, ATHLETE_B, "the last check sees the real sign-in");
+    assert.deepEqual(world.asked, [ATHLETE_A], "participation was asked only as the account the read began with");
+    assert.equal(t.editor.view().status, "account-changed");
   });
 
   test("through the real adapter, a reported switch takes effect at once", async () => {

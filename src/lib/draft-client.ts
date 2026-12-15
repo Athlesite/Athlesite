@@ -48,10 +48,43 @@ export type BackendResponse = {
  */
 export type DraftSignIn = {
   userId: string;
-  rpc(name: string, args?: Record<string, unknown>): Promise<BackendResponse>;
-  /** The one draft row of this athlete, or null data when there is none. */
-  draftRow(columns: string): Promise<BackendResponse>;
+  /**
+   * `signal` withdraws the request: if it fires before the request has left, nothing is sent;
+   * after, the answer is not waited for (and what happened is unknown).
+   */
+  rpc(name: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<BackendResponse>;
+  /** The one draft row of this athlete, or null data when there is none. `signal` as for `rpc`. */
+  draftRow(columns: string, signal?: AbortSignal): Promise<BackendResponse>;
 };
+
+/**
+ * One signal that fires when either does. `AbortSignal.any` is missing from some supported
+ * browsers (Safari before 17.4), where using it would stop every request before it left.
+ */
+export function anyOf(first: AbortSignal, second: AbortSignal): AbortSignal {
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([first, second]);
+  const both = new AbortController();
+  const stop = () => both.abort();
+  if (first.aborted || second.aborted) both.abort();
+  first.addEventListener("abort", stop, { once: true });
+  second.addEventListener("abort", stop, { once: true });
+  return both.signal;
+}
+
+/**
+ * A sign-in check that could not be completed (the Auth server did not answer), made while the
+ * browser's own stored session names `storedUserId`. That account is not verified, so it never
+ * confirms anything; but a stored session of ANOTHER account is evidence enough to hide.
+ */
+export function uncheckedSignIn(storedUserId: string | null): Error {
+  return Object.assign(new Error("the sign-in cannot be checked"), { storedUserId });
+}
+
+/** The stored account an unfinished check saw, or undefined when the failure says nothing. */
+export function storedUserOf(failure: unknown): string | null | undefined {
+  const stored = (failure as { storedUserId?: unknown } | null)?.storedUserId;
+  return typeof stored === "string" || stored === null ? stored : undefined;
+}
 
 export type DraftBackend = {
   /** Null when nobody is signed in. Throws when that cannot be told. */
@@ -72,14 +105,22 @@ const STATUSES: readonly string[] = [
 
 /** Null when it cannot be told. That is not the same as "absent". */
 export async function getDraftParticipation(backend: DraftBackend): Promise<DraftParticipationStatus | null> {
-  const who = await signedIn(backend);
-  if (typeof who === "string") return null;
-  const answer = await participationOf(who);
+  const answer = await lookUpDraftParticipation(backend);
   return answer === "signed-out" ? null : answer;
 }
 
+/** As `getDraftParticipation`, but says when nobody is signed in. */
+export async function lookUpDraftParticipation(
+  backend: DraftBackend
+): Promise<DraftParticipationStatus | "signed-out" | null> {
+  const who = await signedIn(backend);
+  if (who === "signed-out") return "signed-out";
+  return who === "unavailable" ? null : participationOf(who);
+}
+
 /** The token was rejected before anything ran: a sign-out, not an outage. */
-const isRejectedToken = (code: string | undefined) => code === "PGRST301" || code === "PGRST303";
+/** The Data API refused the access token: whoever it was checked for is no longer signed in. */
+export const isRejectedToken = (code: string | undefined) => code === "PGRST301" || code === "PGRST303";
 
 async function participationOf(who: DraftSignIn): Promise<DraftParticipationStatus | "signed-out" | null> {
   const response = await ask(() => who.rpc("participation_status"));
@@ -577,14 +618,14 @@ function fieldViolations(response: BackendResponse): DraftViolation[] {
 const isRevision = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
 /** `JSON.stringify` would turn NaN or Infinity into null, which clears a field. */
-function allFinite(value: unknown): boolean {
+export function allFinite(value: unknown): boolean {
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value !== "object" || value === null) return true;
   return Object.values(value).every(allFinite);
 }
 
 /** Equal stored values, ignoring the order of object keys. */
-function sameFields(a: unknown, b: unknown): boolean {
+export function sameFields(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;

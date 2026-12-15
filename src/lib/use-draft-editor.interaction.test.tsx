@@ -1,7 +1,7 @@
 /** The hook in a real React tree: mounting, remounting, events and cleanup. */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { act, createElement, StrictMode } from "react";
+import { act, createElement, startTransition, StrictMode, useLayoutEffect, useState } from "react";
 import { useDraftEditor } from "@/lib/use-draft-editor";
 import type { DraftEditorDeps } from "@/lib/draft-editor";
 import { render, click } from "@/test-support/render";
@@ -49,12 +49,23 @@ async function mount(world = draftWorld(), strict = false) {
     window.dispatchEvent(event);
     return event.defaultPrevented;
   };
+  const show = async () => {
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    await harness.interact(() => void document.dispatchEvent(new window.Event("visibilitychange")));
+    await later();
+  };
+  const restore = async () => {
+    const event = new window.Event("pageshow") as Event & { persisted?: boolean };
+    Object.defineProperty(event, "persisted", { value: true });
+    await harness.interact(() => void window.dispatchEvent(event));
+    await later();
+  };
   const hide = async () => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     await harness.interact(() => void document.dispatchEvent(new window.Event("visibilitychange")));
     await later();
   };
-  return { world, harness, time, press, shown, unload, hide };
+  return { world, harness, time, press, shown, unload, hide, show, restore };
 }
 
 describe("useDraftEditor", () => {
@@ -109,7 +120,9 @@ describe("useDraftEditor", () => {
     await t.press("edit");
     await t.harness.interact(() => t.world.signInAs(null));
     assert.equal(t.shown(), "signed-out");
-    assert.equal(t.unload(), true);
+    // Nobody is verified: the tab-close warning says nothing about the kept edit (the tradeoff
+    // in docs/proposals/editor-identity.md). It is still kept in memory, as the next lines show.
+    assert.equal(t.unload(), false);
     await t.harness.interact(() => t.world.signInAs(ATHLETE_B));
     assert.equal(t.shown(), "account-changed");
     await t.hide();
@@ -120,6 +133,131 @@ describe("useDraftEditor", () => {
     await later();
     assert.equal(t.shown(), "saved:bio of B");
     assert.equal(t.world.writes.length, 0);
+    await t.harness.unmount();
+  });
+
+  test("a switch made while the tab was hidden is caught when it is shown again, with no report", async () => {
+    const t = await mount();
+    assert.match(t.shown() ?? "", /bio of A/);
+    await t.hide();
+    t.world.who = ATHLETE_B;
+    await t.show();
+    assert.equal(t.shown(), "account-changed");
+    assert.ok(!(t.harness.text() ?? "").includes("bio of A"));
+    t.world.who = ATHLETE_A;
+    await t.show();
+    assert.match(t.shown() ?? "", /bio of A/, "a newer check finds A again");
+    await t.harness.unmount();
+  });
+
+  test("returning from the back-forward cache checks too", async () => {
+    const t = await mount();
+    t.world.who = null;
+    await t.restore();
+    assert.equal(t.shown(), "signed-out");
+    await t.harness.unmount();
+  });
+
+  test("a hiding view is on the page in the same tick the check answers, not at React's next turn", async () => {
+    const world = draftWorld();
+    const real = world.backend.signIn;
+    const t = await mount(world);
+    assert.match(t.shown() ?? "", /bio of A/);
+    world.who = ATHLETE_B;
+    let seen: string | null = null;
+    let done!: () => void;
+    const captured = new Promise<void>((resolve) => (done = resolve));
+    world.backend.signIn = () => {
+      const answer = real();
+      // Registered before the editor's own reaction: it queues the capture after that reaction.
+      answer.then(() => queueMicrotask(() => ((seen = t.harness.text() ?? ""), done())));
+      return answer;
+    };
+    const event = new window.Event("pageshow") as Event & { persisted?: boolean };
+    Object.defineProperty(event, "persisted", { value: true });
+    window.dispatchEvent(event);
+    await captured;
+    assert.ok(seen !== null && !(seen as string).includes("bio of A"), "A's text was still on the page: " + seen);
+    await later();
+    await t.harness.unmount();
+  });
+
+  test("a report made during a React layout effect leaves nothing of A once that React work completes", async () => {
+    // React cannot flush inside its own commit. This only shows the hiding update is not lost
+    // or deferred past the work that triggered it; it runs inside act, so it does not by itself
+    // prove timing relative to paint (that is React's documented behaviour for layout effects).
+    const world = draftWorld();
+    const control = { flip: () => {} };
+    function Switcher() {
+      const [on, setOn] = useState(false);
+      useLayoutEffect(() => {
+        control.flip = () => setOn(true);
+      });
+      useLayoutEffect(() => {
+        if (on) for (const listener of world.listeners) listener(ATHLETE_B);
+      }, [on]);
+      return null;
+    }
+    const deps = { backend: world.backend, auth: world.auth, autosave: { timers: clock().timers } };
+    const harness = await render(createElement("div", null, createElement(Probe, { deps }), createElement(Switcher)));
+    await later();
+    assert.match(harness.text() ?? "", /bio of A/);
+    world.who = ATHLETE_B;
+    await harness.interact(() => control.flip());
+    assert.ok(!(harness.text() ?? "").includes("bio of A"));
+    await later();
+    await harness.unmount();
+  });
+
+  test("a reported switch inside a transition removes the previous account's form at once", async () => {
+    const world = draftWorld();
+    world.rows.delete(ATHLETE_A);
+    function Form({ deps }: { deps: DraftEditorDeps }) {
+      const { draft } = useDraftEditor(deps);
+      if (draft.status === "no-draft") {
+        return createElement("div", null,
+          createElement("p", null, "form:" + (draft.entered.bio ?? "")),
+          createElement("button", { id: "type", onClick: () => draft.edit({ bio: "private A" }) }, "type"));
+      }
+      return createElement("p", null, draft.status);
+    }
+    const deps = { backend: world.backend, auth: world.auth, autosave: { timers: clock().timers } };
+    const harness = await render(createElement(Form, { deps }));
+    await later();
+    await harness.interact(() => click(harness.all("#type")[0]));
+    assert.match(harness.text() ?? "", /private A/);
+    world.who = ATHLETE_B;
+    startTransition(() => {
+      for (const listener of world.listeners) listener(ATHLETE_B);
+    });
+    // No act, no wait: what is on the page right after the report.
+    assert.ok(!(harness.text() ?? "").includes("private A"), "still on the page: " + harness.text());
+    await later();
+    await harness.unmount();
+  });
+
+  test("closing the tab warns only the verified account that has unsaved work", async () => {
+    const t = await mount();
+    await t.press("edit");
+    assert.equal(t.unload(), true, "A, verified, with an unsaved edit is warned");
+    t.world.signInAs(ATHLETE_B);
+    await later();
+    assert.equal(t.unload(), false, "B is not warned because of A's work");
+    t.world.signInAs(ATHLETE_A);
+    await later();
+    assert.equal(t.unload(), true, "A is warned again once verified");
+    await t.harness.unmount();
+  });
+
+  test("a silent switch noticed on tab shown stops the warning", async () => {
+    const t = await mount();
+    await t.press("edit");
+    assert.equal(t.unload(), true);
+    await t.hide();
+    t.world.who = ATHLETE_B;
+    await t.show();
+    assert.equal(t.shown(), "account-changed");
+    assert.equal(t.unload(), false);
     await t.harness.unmount();
   });
 });
