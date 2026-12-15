@@ -65,9 +65,14 @@ export function supabaseDraftBackend(
       const userId = data.user.id;
 
       const send = async (request: Request) => {
-        const { data: body, error: failure, status } = await request
-          .setHeader("Authorization", `Bearer ${token}`)
-          .abortSignal(AbortSignal.timeout(limitMs));
+        // The signal stops the request. The second limit covers any wait the library makes
+        // before it listens to the signal.
+        const { data: body, error: failure, status } = await within(
+          Promise.resolve(
+            request.setHeader("Authorization", `Bearer ${token}`).abortSignal(AbortSignal.timeout(limitMs))
+          ),
+          limitMs
+        );
         return { data: body, error: failure, status };
       };
       return {

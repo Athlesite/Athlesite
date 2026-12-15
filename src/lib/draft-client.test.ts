@@ -526,6 +526,18 @@ describe("the Supabase adapter", () => {
 
     const stalled = fake().client;
     stalled.auth.getSession = () => new Promise(() => {});
+    const deaf = fake().client;
+    deaf.rpc = () => {
+      const built: ReturnType<SupabaseLike["rpc"]> = {
+        setHeader: () => built,
+        abortSignal: () => built,
+        then: (resolve, reject) => new Promise<BackendResponse>(() => {}).then(resolve, reject),
+      };
+      return built;
+    };
+    const ignored = openDraftSession(supabaseDraftBackend(deaf, 5), OWNER, { draftId: DRAFT_ID, revision: 1, fields: FIELDS });
+    assert.equal((await ignored.save({ bio: "hung" })).status, "uncertain");
+
     let writes = 0;
     stalled.rpc = () => ((writes += 1), fake().client.rpc("x"));
     const unsent = openDraftSession(supabaseDraftBackend(stalled, 5), OWNER, { draftId: DRAFT_ID, revision: 1, fields: FIELDS });

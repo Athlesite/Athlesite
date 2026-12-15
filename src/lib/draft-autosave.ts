@@ -181,7 +181,7 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
   /** A later value for a field answers its problems, unless something of it is still held. */
   function note(given: string[], violations: DraftViolation[]) {
     const { held } = session.outstanding();
-    const answered = new Set(["", ...given.filter((name) => !(name in held)), ...violations.map(fieldOf)]);
+    const answered = new Set([...given.filter((name) => !(name in held)), ...violations.map(fieldOf)]);
     problems = [...problems.filter((problem) => !answered.has(fieldOf(problem))), ...violations].slice(-40);
   }
 
@@ -295,7 +295,8 @@ export function createAutosave(session: DraftSession, ownerUserId: string, optio
       // While another account is signed in, what arrives may be theirs.
       if (closed || foreign) return;
       const violations = session.edit(changes);
-      note(Object.keys(Object(changes)), violations);
+      // Only an edit answers a problem with the input as a whole (field "").
+      note(["", ...Object.keys(Object(changes))], violations);
       if (waiting()) scheduleSave();
       else stopSaveTimers();
       scheduleRecheck();

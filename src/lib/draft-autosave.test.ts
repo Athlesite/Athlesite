@@ -456,6 +456,21 @@ describe("refusals and conflicts around other edits", () => {
     assert.deepEqual([t.autosave.snapshot().phase, t.autosave.snapshot().problems], ["saved", []]);
   });
 
+  test("an older refusal does not clear a newer problem with the input", async () => {
+    const first = deferred();
+    const t = setup({ rpc: [first.answer, saved(4)] });
+    t.autosave.edit({ bio: "first" });
+    await t.advance(1000);
+    t.autosave.edit({ bio: "second" });
+    t.autosave.edit("nonsense" as unknown as Record<string, unknown>);
+    first.release(failed("23514", "bio:too-long"));
+    await settled();
+    await t.advance(1000);
+    const shown = t.autosave.snapshot();
+    assert.deepEqual([shown.phase, shown.problems], ["invalid", [{ field: "", code: "wrong-type" }]]);
+    assert.equal(t.sent.length, 2);
+  });
+
   test("a conflict keeps an edit that takes the save back, found either way", async () => {
     for (const direct of [true, false]) {
       const first = deferred();
