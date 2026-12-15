@@ -12,6 +12,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --import ./scripts/register-alias-resolver.mjs --test \"scripts/**/*.test.mjs\" \"src/**/*.test.ts\" && node --import ./scripts/register-alias-resolver-rendered.mjs --test \"src/**/*.test.tsx\"",
+    "demo:design": "node --import ./scripts/register-alias-resolver.mjs scripts/design-demo/server.mjs",
     "check:columns": "node scripts/check-public-projection-parity.mjs",
     "check:slugs": "node scripts/check-reserved-slugs.mjs",
     "check:redirects": "node scripts/check-redirects.mjs"
