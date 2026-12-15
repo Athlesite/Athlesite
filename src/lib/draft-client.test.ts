@@ -561,9 +561,10 @@ test("nothing in the app uses the client yet", () => {
       entry.isDirectory() ? files(join(folder, entry.name)) : /\.tsx?$/.test(entry.name) ? [join(folder, entry.name)] : []
     );
   // The draft layer may use itself. Anything else that imports it has connected it.
-  const layer = /(draft-(client|backend|autosave|editor)(\.test)?\.ts|use-draft-editor(\.interaction\.test)?\.tsx?|draft-editor-world\.ts)$/;
+  const layer = /(draft-(client|backend|autosave|editor|create|backend-mock)|studio-(draft-bridge|draft-mapping|save-status)|studio-fixtures)(\.test)?\.ts$|use-draft-editor(\.interaction\.test)?\.tsx?$|draft-editor-world\.ts$/;
+  const layerImport = /(draft-(client|backend|autosave|editor|create|backend-mock)|studio-(draft-bridge|draft-mapping|save-status)|studio-fixtures)["']/;
   const importers = files("src").filter(
-    (file) => !layer.test(file) && /draft-(client|backend|autosave|editor)["']/.test(readFileSync(file, "utf8"))
+    (file) => !layer.test(file) && layerImport.test(readFileSync(file, "utf8"))
   );
   assert.deepEqual(importers, []);
 });
