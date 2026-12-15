@@ -273,7 +273,8 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
           create: () => create(owner, turn, at),
         };
       case "creating":
-        return { status: "creating", entered };
+        // Nothing typed is shown while a create is out: the account is checked again when it ends.
+        return { status: "creating", entered: {} };
       case "create-unconfirmed":
         return {
           status: "create-unconfirmed",
@@ -372,6 +373,16 @@ export function createDraftEditor(deps: DraftEditorDeps, onChange: (view: DraftV
     if (turn !== loads) return;
     // A draft may be there now. Reading it decides, like any other load.
     if (mayBeStored(outcome)) return startLoad();
+    // The form comes back with the athlete's text, so who is signed in is checked first.
+    const who = await deps.backend.signIn().catch(() => undefined);
+    if (stopped || turn !== loads) return;
+    // Only a sign-in that is found to be somebody else's, or nobody's, holds the form back. A
+    // check that cannot be made (offline) is no evidence of a switch, and the form stays.
+    if (who !== undefined && who?.userId !== owner) {
+      if (typed.has(owner) && userId === owner) formBlock = { owner, kind: who ? "account-changed" : "signed-out" };
+      show(failed(owner));
+      return emit();
+    }
     if (ownsRecord(owner)) taken(creations, owner);
     if (outcome.status === "not-eligible") participation = outcome.participation;
     show({ status: "no-draft", problem: problemOf(outcome) });

@@ -938,4 +938,44 @@ describe("third review findings", () => {
     three.stop();
     one.editor.stop();
   });
+
+  test("a refusal does not bring A's text back to a browser that is now B's", async () => {
+    const world = newcomer();
+    const one = await open(world);
+    one.fill();
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    world.createFault = "23505";
+    const seen: DraftView[] = [];
+    const form = one.form();
+    const sending = form.create();
+    await tick();
+    // B signs in; the editor has not been told.
+    world.who = ATHLETE_B;
+    one.views.length = 0;
+    hold.open();
+    await sending;
+    await settled();
+    for (const view of [...one.views, one.editor.view(), ...seen]) assert.ok(!shows(view, "typed before creating"), "no text for B");
+    one.editor.stop();
+  });
+
+  test("a reload during a create shows no text at all while it is out", async () => {
+    const world = newcomer();
+    const one = await open(world);
+    one.fill();
+    const hold = gate();
+    world.holdWrites = hold.wait;
+    const sending = one.form().create();
+    await tick();
+    world.who = ATHLETE_B;
+    one.views.length = 0;
+    one.editor.reload();
+    await settled();
+    for (const view of [...one.views, one.editor.view()]) assert.ok(!shows(view, "typed before creating"));
+    hold.open();
+    await sending;
+    await settled();
+    one.editor.stop();
+  });
 });
