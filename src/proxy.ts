@@ -110,8 +110,10 @@ export const config = {
   // `/studio-lab` is the development-only Studio preview. It is not part of the product: it must not
   // enter the session-refresh path (no Supabase call, no cookie write) and Next must not buffer its
   // request bodies for the proxy before its own byte-limited reader runs. It answers 404 in a
-  // production build either way.
+  // production build either way. The name is excluded with anything that is not part of a longer name
+  // after it ("/studio-lab", "/studio-lab/x", and Next's transport forms such as "/studio-lab.rsc"),
+  // so "/studio-labs" and "/studio-lab-x" are still the app's own.
   matcher: [
-    "/((?!studio-lab(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2|ttf)$).*)",
+    "/((?!studio-lab(?![A-Za-z0-9_-])|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2|ttf)$).*)",
   ],
 };

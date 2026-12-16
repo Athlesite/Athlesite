@@ -23,10 +23,12 @@ function* files(dir) {
   }
 }
 
-if (!existsSync(".next")) { console.error("no .next folder: run the build first"); process.exit(2); }
+for (const area of [".next", ".next/static", ".next/server"]) {
+  // A missing tree is not a clean build: it is a build that was not done (or not done here).
+  if (!existsSync(area)) { console.error(`${area} is missing: run the production build first`); process.exit(2); }
+}
 let problems = 0;
 for (const area of [".next/static", ".next/server"]) {
-  if (!existsSync(area)) continue;
   const text = new Map();
   for (const file of files(area)) text.set(file, readFileSync(file, "utf8"));
   for (const [what, marker] of Object.entries(MARKERS)) {

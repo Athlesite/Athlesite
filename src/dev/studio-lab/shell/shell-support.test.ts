@@ -47,8 +47,8 @@ describe("bridge messages from the preview frame", () => {
         const profile = normalizeStudioProfile(withLook(EXAMPLES[slug], look));
         for (const prompts of [true, false]) {
           const html = renderStudioPage(profile, { base: "http://localhost:3000/studio-lab/", intro: "never", prompts });
-          for (const m of html.matchAll(/data-section="([^"]*)"/g)) names.sections.add(m[1]);
-          for (const m of html.matchAll(/data-field="([^"]*)"/g)) names.fields.add(m[1]);
+          for (const m of html.matchAll(/data-section=(["'])(.*?)\1/g)) names.sections.add(m[2]);
+          for (const m of html.matchAll(/data-field=(["'])(.*?)\1/g)) names.fields.add(m[2]);
         }
       }
     }

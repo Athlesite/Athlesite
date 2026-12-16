@@ -58,6 +58,57 @@ describe("the Studio bridge in the preview document", () => {
   });
 });
 
+describe("the bridge script, run", () => {
+  /** A frame whose parent is a spy: the script is run in a real (scriptless-by-default) DOM, in the frame's own window. */
+  function run(edit: boolean) {
+    const dom = new JSDOM("<!doctype html><body><section data-section=\"stats\"><p data-field=\"tagline\">x</p></section></body>", { runScripts: "outside-only", url: ORIGIN + "/" });
+    const win = dom.window as unknown as Window & typeof globalThis & { eval(code: string): unknown };
+    const sent: unknown[] = [];
+    const scrolled: number[] = [];
+    Object.defineProperty(win, "scrollY", { value: 300, configurable: true });
+    (win as unknown as { scrollTo: (x: number, y: number) => void }).scrollTo = (_x, y) => void scrolled.push(y);
+    // In a top-level window, parent is the window itself: the spy stands in for the shell.
+    win.postMessage = ((message: unknown) => void sent.push(message)) as typeof win.postMessage;
+    win.eval(studioBridge(ORIGIN, edit));
+    const from = (source: unknown, data: unknown) => win.dispatchEvent(new win.MessageEvent("message", { data, source: source as MessageEventSource }));
+    // Another window of the same page: a nested frame.
+    const frame = win.document.createElement("iframe");
+    win.document.body.appendChild(frame);
+    // Values posted by the script come from another realm: compare them as JSON.
+    const messages = () => JSON.parse(JSON.stringify(sent)) as unknown[];
+    return { dom, win, sent, scrolled, from, other: frame.contentWindow as Window, messages };
+  }
+
+  it("says it is ready when loaded, and reports the final position the moment the page goes away", () => {
+    const t = run(false);
+    t.sent.length = 0;
+    t.win.dispatchEvent(new t.win.Event("load"));
+    assert.deepEqual(t.messages(), [{ studio: "ready" }]);
+    t.win.dispatchEvent(new t.win.Event("pagehide"));
+    assert.deepEqual(t.messages().at(-1), { studio: "scroll", y: 300 }, "no 120 ms wait before the old page hands over its position");
+  });
+
+  it("scrolls only when its own parent asks, with a finite number, clamped", () => {
+    const t = run(false);
+    t.from(t.other, { studio: "scrollTo", y: 50 });
+    assert.deepEqual(t.scrolled, [], "another window cannot scroll the page");
+    t.from(t.win, { studio: "scrollTo", y: 50 });
+    t.from(t.win, { studio: "scrollTo", y: -9 });
+    t.from(t.win, { studio: "scrollTo", y: 9e12 });
+    for (const bad of [{ studio: "scrollTo", y: "50" }, { studio: "scrollTo", y: NaN }, { studio: "scrollTo", y: Infinity }, { studio: "scrollTo" }, { studio: "other", y: 5 }, null, "x", 7]) t.from(t.win, bad);
+    assert.deepEqual(t.scrolled, [50, 0, 1_000_000]);
+  });
+
+  it("reports a click only in edit mode, with the nearest field and section, and never navigates", () => {
+    for (const edit of [true, false]) {
+      const t = run(edit);
+      t.dom.window.document.querySelector("p")!.dispatchEvent(new t.win.MouseEvent("click", { bubbles: true }));
+      const picks = t.messages().filter((m) => (m as { studio?: string }).studio === "pick");
+      assert.deepEqual(picks, edit ? [{ studio: "pick", section: "stats", field: "tagline" }] : []);
+    }
+  });
+});
+
 describe("the render request", () => {
   it("renders every approved example, edit and visitor, within the limits", async () => {
     for (const slug of slugs) {
@@ -128,8 +179,21 @@ describe("the render request", () => {
       const everything = [...dom.window.document.querySelectorAll("*")];
       for (const el of everything) {
         for (const attr of el.getAttributeNames()) assert.ok(!attr.toLowerCase().startsWith("on"), el.tagName + "[" + attr + "]");
-        assert.ok(!["IFRAME", "OBJECT", "EMBED", "FORM", "BASE-X"].includes(el.tagName), el.tagName);
+        assert.ok(!["IFRAME", "OBJECT", "EMBED", "FORM", "FRAME", "FRAMESET", "APPLET", "AUDIO", "VIDEO", "SOURCE", "TRACK"].includes(el.tagName), el.tagName);
+        // Every attribute that can make the browser fetch something, on anything but a link the visitor clicks.
+        if (el.tagName !== "A") {
+          for (const attr of ["src", "srcset", "poster", "data", "background", "ping", "action", "formaction", "href", "xlink:href"]) {
+            if (!el.hasAttribute(attr)) continue;
+            const value = el.getAttribute(attr)!;
+            if (el.tagName === "LINK" || el.tagName === "SCRIPT" || el.tagName === "IMG") continue; // checked just below
+            if (el.tagName === "BASE") continue;
+            assert.fail("unexpected " + attr + " on " + el.tagName + ": " + value.slice(0, 60));
+          }
+        }
+        assert.ok(!el.hasAttribute("srcset") && !el.hasAttribute("poster") && !el.hasAttribute("ping"), el.tagName);
       }
+      assert.equal(dom.window.document.querySelectorAll("base").length, 1, "exactly one base");
+      assert.equal(dom.window.document.querySelectorAll("meta[http-equiv]").length, 1, "one http-equiv meta: the policy");
       const injected = dom.window.document.querySelectorAll("img[src], script[src], link[href]");
       for (const el of injected) {
         const url = el.getAttribute("src") ?? el.getAttribute("href") ?? "";

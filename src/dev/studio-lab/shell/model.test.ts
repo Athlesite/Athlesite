@@ -102,6 +102,10 @@ describe("studio shell model: screens, devices and the page", () => {
     const before = state;
     assert.equal(reduce(state, { type: "pick", section: "../../x", field: "<script>" }), before);
     assert.equal(reduce(state, { type: "pick", section: null, field: null }), before);
+    // One good name beside a bad one refuses the whole action (no salvage).
+    assert.equal(reduce(state, { type: "pick", section: "stats", field: "constructor" }), before);
+    assert.equal(reduce(state, { type: "pick", section: "constructor", field: "tagline" }), before);
+    assert.equal(reduce(state, { type: "pick", section: "nav", field: null }), before, "the nav opens nothing");
   });
 
   it("looks keep the athlete's accent and layouts; palette, fonts and cover reset", () => {

@@ -403,6 +403,10 @@ describe("the mock save and unsaved work", () => {
     await t.press([...t.q("[role=alertdialog]")!.querySelectorAll("button")].find((b) => b.textContent === "Replace the page"));
     assert.deepEqual(t.navigations, ["/studio-lab/studio?athlete=" + encodeURIComponent(slugs[2])]);
     assert.equal(unload(), false, "the athlete has said yes: the browser is not asked a second time");
+    // The replacement is still loading and the athlete keeps typing: that is new work.
+    await t.openSection("Story");
+    await t.type(t.q("textarea"), "typed after saying yes");
+    assert.equal(unload(), true, "an edit made after the confirmation warns again");
     await t.harness.unmount();
   });
 

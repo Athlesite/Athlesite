@@ -47,6 +47,8 @@ export function studioBridge(origin: string, edit: boolean): string {
     "var t=null;",
     "addEventListener('message',function(e){var d=e.data;if(e.source===parent&&d&&d.studio==='scrollTo'&&typeof d.y==='number'&&isFinite(d.y))scrollTo(0,Math.max(0,Math.min(d.y,1e6)))});",
     "addEventListener('load',function(){send({studio:'ready'})});",
+    // The position as the old page goes away, so a page replaced before the throttled report fires still hands over the newest one.
+    "addEventListener('pagehide',function(){send({studio:'scroll',y:Math.round(scrollY)})});",
     "addEventListener('scroll',function(){if(t)return;t=setTimeout(function(){t=null;send({studio:'scroll',y:Math.round(scrollY)})},120)},{passive:true});",
     "if(edit)document.addEventListener('click',function(e){var n=e.target,f=null,s=null;",
     "while(n&&n.nodeType===1){if(f===null&&n.getAttribute('data-field'))f=n.getAttribute('data-field');",

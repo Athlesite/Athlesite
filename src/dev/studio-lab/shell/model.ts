@@ -116,8 +116,9 @@ export function reduce(state: ShellState, action: Action): ShellState {
       return { ...state, opening: state.opening + 1 };
     case "pick": {
       // Only names the renderer really emits (pick.ts). Anything else changes nothing.
-      const section = action.section !== null && PICK_SECTIONS.has(action.section) ? action.section : null;
-      const field = hasField(action.field) ? action.field : null;
+      if (action.section !== null && !PICK_SECTIONS.has(action.section)) return state;
+      if (action.field !== null && !hasField(action.field)) return state;
+      const { section, field } = action;
       if (section === null && field === null) return state;
       if (field === null && (section === "nav" || section === "footer")) return state;
       const target = field !== null ? PICK_FIELDS[field].section : section === "hero" ? "cover" : section;
