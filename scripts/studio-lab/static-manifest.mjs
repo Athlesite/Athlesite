@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { verifySnapshotOrExit } from "./snapshot-pin.mjs";
 
 const here = resolve(import.meta.dirname, "..", "..");
 const dir = join(here, "src/dev/studio-lab/static");
@@ -10,6 +11,8 @@ const manifestPath = join(here, "src/dev/studio-lab/static-manifest.json");
 const snapshot = process.env.DESIGN_ROOT
   ? join(process.env.DESIGN_ROOT, "studio-v1", "src", "site")
   : resolve(here, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "site");
+
+if (existsSync(snapshot)) verifySnapshotOrExit(join(snapshot, "..", "..", ".."));
 
 // Hashed with CRLF read as LF, so the check holds on any checkout (git may convert line endings).
 const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");

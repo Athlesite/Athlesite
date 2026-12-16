@@ -183,7 +183,7 @@ function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
     // A title shared by several rows (or blank) is ambiguous: then nothing is reused.
     const mine = label(r);
     const sharing = (list: unknown[]) => list.filter((x) => label(x) === mine).length;
-    const same = mine !== "" && sharing(rows) === 1 && sharing(rowsBefore) === 1 ? rowsBefore.find((b) => label(b) === mine) : undefined;
+    const same = sharing(rows) === 1 && sharing(rowsBefore) === 1 ? rowsBefore.find((b) => label(b) === mine) : undefined;
     const old = (same as { url?: unknown } | null | undefined)?.url;
     (r as { url: string }).url = typeof old === "string" && highlightUrlProblem(old) === "" ? old : "";
   });

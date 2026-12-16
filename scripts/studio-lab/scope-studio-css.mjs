@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
+import { verifySnapshotOrExit } from "./snapshot-pin.mjs";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const require = createRequire(join(root, "package.json"));
@@ -21,6 +22,7 @@ const postcss = require("postcss");
 const source = process.env.DESIGN_ROOT
   ? join(process.env.DESIGN_ROOT, "studio-v1", "src", "studio", "studio.css")
   : resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "studio", "studio.css");
+if (existsSync(source)) verifySnapshotOrExit(join(source, "..", "..", "..", ".."));
 const target = join(root, "src/dev/studio-lab/shell/studio.css");
 const SCOPE = ".studio-root";
 

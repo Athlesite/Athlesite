@@ -276,6 +276,25 @@ describe("studio shell model: the mock save and unsaved work", () => {
     assert.equal((getAt(refused.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "", "nothing accepted was ever saved");
     assert.equal((getAt(refused.profile, ["data", "highlightLinks"]) as { url: string }[])[0].url, "http://bad.example", "the screen keeps it");
     assert.deepEqual(describeSave(refused).needsFixing, ["film link 1"]);
+    // reordering: each saved link follows its own title, a refused row keeps its last good link, valid rows save as typed
+    let moved = initialState(normalizeForEditing({
+      data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "One", url: "https://example.com/1" }, { label: "Two", url: "https://example.com/2" }, { label: "Three", url: "https://example.com/3" }] },
+      design: {},
+    }));
+    moved = edit(moved, ["data", "highlightLinks"], [{ label: "Three", url: "http://bad.example" }, { label: "One", url: "https://example.com/1b" }, { label: "Two", url: "https://example.com/2" }]);
+    moved = reduce(moved, { type: "mock-save-finish", now: 1 });
+    assert.deepEqual(getAt(moved.saved, ["data", "highlightLinks"]), [
+      { label: "Three", url: "https://example.com/3" },
+      { label: "One", url: "https://example.com/1b" },
+      { label: "Two", url: "https://example.com/2" },
+    ]);
+    assert.deepEqual(describeSave(moved).needsFixing, ["film link 1"]);
+    assert.deepEqual(describeSave(moved).pending, [], "nothing left to retry");
+    // one untitled row still keeps its own last good link
+    let solo = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "", url: "https://example.com/solo" }] }, design: {} }));
+    solo = edit(solo, ["data", "highlightLinks"], [{ label: "", url: "http://bad.example" }]);
+    solo = reduce(solo, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(solo.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "https://example.com/solo");
     // blank or shared titles are ambiguous: no saved link is ever handed across
     let blank = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "", url: "https://example.com/a" }, { label: "", url: "https://example.com/b" }] }, design: {} }));
     blank = edit(blank, ["data", "highlightLinks"], [{ label: "", url: "https://example.com/a" }, { label: "", url: "http://bad.example" }]);

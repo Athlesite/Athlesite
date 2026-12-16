@@ -21,9 +21,11 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { verifySnapshotOrExit } from "./snapshot-pin.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = process.env.DESIGN_ROOT ?? path.resolve(here, "../../../athlesite-design-ref-v1.3/design-reference");
+verifySnapshotOrExit(root); // the pinned approved snapshot, before anything is run from it
 const studio = path.join(root, "studio-v1") + path.sep;
 const target = path.resolve(here, "../../src/lib/studio-render/golden/reference-hashes.json");
 const check = process.argv.includes("--check");
