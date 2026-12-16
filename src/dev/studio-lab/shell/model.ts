@@ -173,7 +173,7 @@ function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
   const rows = getAt(out, ["data", "highlightLinks"]);
   if (!Array.isArray(rows)) return out;
   const before = getAt(saved, ["data", "highlightLinks"]);
-  rows.forEach((row, i) => {
+  rows.forEach((row) => {
     const r = row as { url?: unknown } | null;
     if (typeof r?.url !== "string" || highlightUrlProblem(r.url) === "") return;
     // Rows carry no id, so "the same row" is the one with the same label: at the the one row with that title.
