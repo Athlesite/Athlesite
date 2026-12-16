@@ -261,13 +261,43 @@ describe("clicking the page", () => {
     await t.harness.unmount();
   });
 
-  it("the scroll position reported by the frame goes back with the next render", async () => {
+  it("when the new page says it is ready, it is sent the NEWEST scroll position, even one reported while it was being built", async () => {
     const t = await mount();
-    await post(t, { studio: "scroll", y: 321 });
+    const frame = () => t.q<HTMLIFrameElement>("iframe")!;
+    const sent: unknown[] = [];
+    const original = frame().contentWindow!.postMessage.bind(frame().contentWindow);
+    frame().contentWindow!.postMessage = ((message: unknown) => { sent.push(message); return original(message as string, "*"); }) as typeof window.postMessage;
+    await post(t, { studio: "scroll", y: 100 });
     await t.openSection("Story");
     await t.type(t.q("textarea"), "an edit that rebuilds the page");
+    // The page is being rebuilt; the visible frame scrolls on.
+    await post(t, { studio: "scroll", y: 777 });
     await t.settle();
-    assert.equal(t.renders.last().query.get("y"), "321");
+    await post(t, { studio: "ready" });
+    assert.deepEqual(sent, [{ studio: "scrollTo", y: 777 }]);
+    assert.equal(t.renders.last().query.get("y"), null, "the position is no longer part of the request");
+    await post(t, { studio: "ready" }, "other");
+    assert.equal(sent.length, 1, "a ready from another window is ignored");
+    await t.harness.unmount();
+  });
+
+  it("clicking the custom section's text and the NIL pitch focuses their inputs", async () => {
+    const t = await mount();
+    await post(t, { studio: "pick", section: "custom", field: "custom.body" });
+    assert.match(t.q(".panel-title h2")!.textContent ?? "", /Your section/);
+    assert.equal(document.activeElement, t.q('[data-fieldkey="data.custom.body"] textarea'));
+    await post(t, { studio: "pick", section: "nil", field: "nilInterests" });
+    assert.match(t.q(".panel-title h2")!.textContent ?? "", /NIL/);
+    assert.equal(document.activeElement, t.q('[data-fieldkey="data.nilInterests"] textarea'));
+    await t.harness.unmount();
+  });
+
+  it("a pick with an unknown name or an extra property changes nothing", async () => {
+    const t = await mount();
+    await post(t, { studio: "pick", section: "unknown", field: null });
+    await post(t, { studio: "pick", section: "stats", field: null, extra: 1 });
+    await post(t, { studio: "pick", section: "stats", field: "nope" });
+    assert.match(t.q(".panel-title h2")!.textContent ?? "", /Your page/);
     await t.harness.unmount();
   });
 });
@@ -369,8 +399,10 @@ describe("the mock save and unsaved work", () => {
     assert.equal(t.q("[role=alertdialog]"), null);
     assert.deepEqual(t.navigations, []);
     await t.harness.interact(() => selectOption(menu, slugs[2]));
+    assert.equal(unload(), true, "while the question is open, closing the tab still warns");
     await t.press([...t.q("[role=alertdialog]")!.querySelectorAll("button")].find((b) => b.textContent === "Replace the page"));
     assert.deepEqual(t.navigations, ["/studio-lab/studio?athlete=" + encodeURIComponent(slugs[2])]);
+    assert.equal(unload(), false, "the athlete has said yes: the browser is not asked a second time");
     await t.harness.unmount();
   });
 

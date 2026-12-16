@@ -14,6 +14,7 @@
 
 import { studioNameOf, studioToDraft, diffFields, type StudioProfile } from "@/lib/studio-draft-mapping";
 import { editorOrder, hiddenOf, normalizeForEditing, type Profile } from "@/lib/studio-render/sections";
+import { PICK_FIELDS, PICK_SECTIONS, hasField } from "@/dev/studio-lab/shell/pick";
 import type { LookCatalogEntry } from "@/lib/studio-render/index";
 
 export type Screen = "home" | "design" | `section:${string}`;
@@ -114,14 +115,15 @@ export function reduce(state: ShellState, action: Action): ShellState {
     case "play":
       return { ...state, opening: state.opening + 1 };
     case "pick": {
-      const section = action.section && /^[a-z]+$/.test(action.section) ? action.section : null;
-      const field = action.field && /^[A-Za-z]+$/.test(action.field) ? action.field : null;
+      // Only names the renderer really emits (pick.ts). Anything else changes nothing.
+      const section = action.section !== null && PICK_SECTIONS.has(action.section) ? action.section : null;
+      const field = hasField(action.field) ? action.field : null;
       if (section === null && field === null) return state;
-      const target = fieldSection(field) ?? section;
-      const screen: Screen = target && target !== "hero" && target !== "nav" && target !== "footer" ? (`section:${target}` as Screen) : "section:cover";
+      if (field === null && (section === "nav" || section === "footer")) return state;
+      const target = field !== null ? PICK_FIELDS[field].section : section === "hero" ? "cover" : section;
       return {
         ...state,
-        screen,
+        screen: `section:${target}` as Screen,
         sheet: state.sheet === "peek" ? "half" : state.sheet,
         focus: { section: target, field, nonce: (state.focus?.nonce ?? 0) + 1 },
       };
@@ -131,15 +133,6 @@ export function reduce(state: ShellState, action: Action): ShellState {
     case "mock-save-finish":
       // The mock accepts whatever the profile is NOW, which may be newer than when it started.
       return { ...state, saving: false, saved: clone(state.profile), savedAt: action.now };
-  }
-}
-
-/** Page fields that open a section when clicked (Willy's `S.fieldFor`). */
-function fieldSection(field: string | null): string | null {
-  switch (field) {
-    case "name": case "tagline": case "number": case "heroPhoto": return "cover";
-    case "bio": return "story";
-    default: return null;
   }
 }
 

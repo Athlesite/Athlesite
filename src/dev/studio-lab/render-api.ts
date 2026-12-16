@@ -16,16 +16,13 @@ export type RenderQuery = {
   view: "edit" | "visitor";
   opening: boolean;
   fonts: "fallback" | "google";
-  scrollY: number;
 };
 
 export function parseRenderQuery(params: URLSearchParams): RenderQuery {
-  const y = Number(params.get("y"));
   return {
     view: params.get("view") === "visitor" ? "visitor" : "edit",
     opening: params.get("opening") === "on",
     fonts: params.get("fonts") === "google" ? "google" : "fallback",
-    scrollY: Number.isFinite(y) ? Math.min(Math.max(Math.round(y), 0), 1_000_000) : 0,
   };
 }
 
@@ -62,7 +59,7 @@ export async function handleRender(request: Request, origin: string): Promise<Re
     const srcDoc = toPreviewDocument(html, {
       origin,
       fonts: query.fonts,
-      studio: { edit: query.view === "edit", scrollY: query.scrollY },
+      studio: { edit: query.view === "edit" },
     });
     return answer({ srcDoc, changes: parsed.changes.length });
   } catch {

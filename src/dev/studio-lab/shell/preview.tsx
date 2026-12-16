@@ -17,29 +17,42 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { Device, View } from "@/dev/studio-lab/shell/model";
 import { SANDBOX } from "@/dev/studio-lab/sandbox";
+import { PICK_SECTIONS, hasField } from "@/dev/studio-lab/shell/pick";
 import type { Profile } from "@/lib/studio-render/sections";
 
 export const DESKTOP_WIDTH = 1440;
 export const PHONE = { width: 390, height: 844, bezel: 12 } as const;
 export const RENDER_DEBOUNCE_MS = 320;
 
-export type BridgeMessage = { kind: "scroll"; y: number } | { kind: "pick"; section: string | null; field: string | null };
+export type BridgeMessage = { kind: "scroll"; y: number } | { kind: "ready" } | { kind: "pick"; section: string | null; field: string | null };
 
-/** A message from the frame, or null. Anything that is not exactly the bridge's own shape is dropped. */
+const exactKeys = (value: Record<string, unknown>, keys: string[]) => {
+  const own = Object.keys(value);
+  return own.length === keys.length && keys.every((k) => Object.prototype.hasOwnProperty.call(value, k));
+};
+
+/**
+ * A message from the frame, or null. It must come from this frame's own window and have EXACTLY the
+ * bridge's shape: no extra properties, and a pick names a section and a field the renderer really
+ * emits (pick.ts), each or null. A message with any member malformed is dropped whole, not repaired.
+ */
 export function acceptBridgeMessage(event: { source: unknown; data: unknown }, frame: unknown): BridgeMessage | null {
   if (!frame || event.source !== frame) return null;
   const data = event.data;
   if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
   const message = data as Record<string, unknown>;
+  if (message.studio === "ready") return exactKeys(message, ["studio"]) ? { kind: "ready" } : null;
   if (message.studio === "scroll") {
     const y = message.y;
-    return typeof y === "number" && Number.isFinite(y) ? { kind: "scroll", y: Math.min(Math.max(Math.round(y), 0), 1_000_000) } : null;
+    return exactKeys(message, ["studio", "y"]) && typeof y === "number" && Number.isFinite(y) ? { kind: "scroll", y: Math.min(Math.max(Math.round(y), 0), 1_000_000) } : null;
   }
   if (message.studio === "pick") {
-    const clean = (v: unknown, max: number) => (typeof v === "string" && v.length <= max && /^[A-Za-z]+$/.test(v) ? v : null);
-    const section = clean(message.section, 24);
-    const field = clean(message.field, 40);
-    return section === null && field === null ? null : { kind: "pick", section, field };
+    if (!exactKeys(message, ["studio", "section", "field"])) return null;
+    const { section, field } = message;
+    const sectionOk = section === null || (typeof section === "string" && PICK_SECTIONS.has(section));
+    const fieldOk = field === null || hasField(field);
+    if (!sectionOk || !fieldOk || (section === null && field === null)) return null;
+    return { kind: "pick", section: section as string | null, field: field as string | null };
   }
   return null;
 }
@@ -72,8 +85,8 @@ export const renderOverHttp: RenderFn = async (profile, query, signal) => {
  * Renders after typing pauses, folds rapid changes into one request, and lets only the newest
  * answer through (a generation counter, as Willy's does). `playing` renders once with the opening.
  */
-export function usePreview(opts: { profile: Profile; view: View; opening: number; fonts: "fallback" | "google"; scrollY: React.MutableRefObject<number>; render?: RenderFn; delay?: number }): PreviewState {
-  const { profile, view, opening, fonts, scrollY, render = renderOverHttp, delay = RENDER_DEBOUNCE_MS } = opts;
+export function usePreview(opts: { profile: Profile; view: View; opening: number; fonts: "fallback" | "google"; render?: RenderFn; delay?: number }): PreviewState {
+  const { profile, view, opening, fonts, render = renderOverHttp, delay = RENDER_DEBOUNCE_MS } = opts;
   const [state, setState] = useState<PreviewState>({ srcDoc: null, status: "loading", problem: null });
   const generation = useRef(0);
   const first = useRef(true);
@@ -83,7 +96,7 @@ export function usePreview(opts: { profile: Profile; view: View; opening: number
     const controller = new AbortController();
     const playing = opening !== lastOpening.current;
     lastOpening.current = opening;
-    const params = new URLSearchParams({ view, fonts, y: String(Math.round(scrollY.current)) });
+    const params = new URLSearchParams({ view, fonts });
     if (playing) params.set("opening", "on");
     const run = async () => {
       try {
@@ -102,7 +115,7 @@ export function usePreview(opts: { profile: Profile; view: View; opening: number
       clearTimeout(timer);
       controller.abort();
     };
-  }, [profile, view, opening, fonts, scrollY, render, delay]);
+  }, [profile, view, opening, fonts, render, delay]);
   return state;
 }
 
@@ -126,7 +139,7 @@ export function fitPage(device: Device, canvas: { width: number; height: number 
   return { scale, width: DESKTOP_WIDTH, height: Math.round(canvas.height / scale), fill: false };
 }
 
-export function PreviewStage({ preview, device, view, onMessage, label }: { preview: PreviewState; device: Device; view: View; onMessage: (message: BridgeMessage) => void; label: string }) {
+export function PreviewStage({ preview, device, view, onMessage, scrollY, label }: { preview: PreviewState; device: Device; view: View; onMessage: (message: BridgeMessage) => void; scrollY: React.MutableRefObject<number>; label: string }) {
   const canvas = useRef<HTMLElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -142,12 +155,21 @@ export function PreviewStage({ preview, device, view, onMessage, label }: { prev
   }, []);
   useEffect(() => {
     const listener = (event: MessageEvent) => {
-      const message = acceptBridgeMessage(event, frame.current?.contentWindow ?? null);
-      if (message) onMessage(message);
+      const target = frame.current?.contentWindow ?? null;
+      const message = acceptBridgeMessage(event, target);
+      if (!message) return;
+      if (message.kind === "ready") {
+        // The new page has loaded: send it the NEWEST scroll position, not the one from when its request began.
+        // The frame has an opaque origin, so the only target is "*"; what is sent is one clamped number, and
+        // the frame accepts it only from its parent window.
+        target?.postMessage({ studio: "scrollTo", y: scrollY.current }, "*");
+        return;
+      }
+      onMessage(message);
     };
     window.addEventListener("message", listener);
     return () => window.removeEventListener("message", listener);
-  }, [onMessage]);
+  }, [onMessage, scrollY]);
 
   const fit = fitPage(device, size);
   const phone = device === "phone" && !fit.fill;

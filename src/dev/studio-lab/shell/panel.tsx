@@ -10,6 +10,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { Block, Cards, FieldControl, ICONS, Icon, ListControl, Seg, Switch } from "@/dev/studio-lab/shell/controls";
+import { PICK_FIELDS, hasField } from "@/dev/studio-lab/shell/pick";
 import { EDITED_SECTIONS, NOT_IN_SHELL, editorFor, type Field, type ListSpec } from "@/dev/studio-lab/shell/editors";
 import { chooseLook, moveSection, setAt, toggleSection, type Action, type ShellState } from "@/dev/studio-lab/shell/model";
 import type { LookCatalogEntry } from "@/lib/studio-render/index";
@@ -43,15 +44,9 @@ const lookOf = (profile: Profile, catalog: LookCatalogEntry[]) => catalog.find((
 const palettesOf = (look: LookCatalogEntry | undefined, profile: Profile) =>
   look?.palettes.find((p) => p.id === profile.design.palette) ?? look?.palettes[0];
 
-/** The field of the page a click named, as the path the editor binds. */
+/** The input a click on the page asked for, or null. */
 export function fieldKeyFor(field: string | null): string | null {
-  switch (field) {
-    case "name": return "data.firstName";
-    case "tagline": return "data.tagline";
-    case "bio": return "data.bio";
-    case "number": return "data.jerseyNumber";
-    default: return null;
-  }
+  return hasField(field) ? PICK_FIELDS[field].key : null;
 }
 
 function Screen({ children }: { children: ReactNode }) {

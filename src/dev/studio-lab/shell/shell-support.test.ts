@@ -8,6 +8,8 @@ import postcss from "postcss";
 import { EDITED_SECTIONS, NOT_IN_SHELL, editorFor, type Field, type ListSpec } from "@/dev/studio-lab/shell/editors";
 import { DESKTOP_WIDTH, PHONE, acceptBridgeMessage, fitPage } from "@/dev/studio-lab/shell/preview";
 import { fieldKeyFor, sectionStatus } from "@/dev/studio-lab/shell/panel";
+import { PICK_FIELDS, PICK_SECTIONS, hasField } from "@/dev/studio-lab/shell/pick";
+import { LOOK_IDS, normalizeStudioProfile, renderStudioPage, withLook } from "@/lib/studio-render/index";
 import { getAt } from "@/dev/studio-lab/shell/model";
 import { EXAMPLES } from "@/lib/studio-render/ported/mock-athletes";
 import { normalizeForEditing } from "@/lib/studio-render/sections";
@@ -20,8 +22,50 @@ describe("bridge messages from the preview frame", () => {
 
   it("accepts exactly the bridge's own shapes", () => {
     assert.deepEqual(accept({ studio: "scroll", y: 120.4 }), { kind: "scroll", y: 120 });
+    assert.deepEqual(accept({ studio: "ready" }), { kind: "ready" });
     assert.deepEqual(accept({ studio: "pick", section: "stats", field: null }), { kind: "pick", section: "stats", field: null });
     assert.deepEqual(accept({ studio: "pick", section: "hero", field: "tagline" }), { kind: "pick", section: "hero", field: "tagline" });
+    assert.deepEqual(accept({ studio: "pick", section: "custom", field: "custom.body" }), { kind: "pick", section: "custom", field: "custom.body" });
+    assert.deepEqual(accept({ studio: "pick", section: "nil", field: "nilInterests" }), { kind: "pick", section: "nil", field: "nilInterests" });
+  });
+
+  it("refuses extra properties, unknown names and half-valid picks whole (review of 811f361)", () => {
+    for (const bad of [
+      { studio: "scroll", y: 1, extra: true }, { studio: "ready", y: 1 }, { studio: "pick", section: "stats", field: null, extra: 1 },
+      { studio: "pick", section: "stats" }, { studio: "pick", field: "tagline" },
+      { studio: "pick", section: "unknown", field: null }, { studio: "pick", section: null, field: "unknown" },
+      { studio: "pick", section: "stats", field: "unknown" }, { studio: "pick", section: "<b>", field: "tagline" },
+      { studio: "pick", section: "constructor", field: null }, { studio: "pick", section: null, field: "__proto__" },
+      { studio: "pick", section: null, field: "toString" }, { studio: "pick", section: "hasOwnProperty", field: "name" },
+    ]) assert.equal(accept(bad), null, JSON.stringify(bad));
+  });
+
+  it("every marker the renderer really emits, in every look, is a name the shell accepts", () => {
+    const names = { sections: new Set<string>(), fields: new Set<string>() };
+    for (const slug of slugs) {
+      for (const look of LOOK_IDS) {
+        const profile = normalizeStudioProfile(withLook(EXAMPLES[slug], look));
+        for (const prompts of [true, false]) {
+          const html = renderStudioPage(profile, { base: "http://localhost:3000/studio-lab/", intro: "never", prompts });
+          for (const m of html.matchAll(/data-section="([^"]*)"/g)) names.sections.add(m[1]);
+          for (const m of html.matchAll(/data-field="([^"]*)"/g)) names.fields.add(m[1]);
+        }
+      }
+    }
+    assert.ok(names.sections.size >= 8 && names.fields.size >= 5, "markers were found");
+    for (const section of names.sections) assert.ok(PICK_SECTIONS.has(section), "section marker not accepted: " + section);
+    for (const field of names.fields) {
+      assert.ok(hasField(field), "field marker not accepted: " + field);
+      const key = PICK_FIELDS[field].key;
+      if (key !== null) assert.notEqual(getAt(normalizeForEditing(EXAMPLES[slugs[0]]), key.split(".")), undefined, "no such profile key: " + key);
+    }
+    // And every editable key the shell can focus is a field its section really edits.
+    for (const field of Object.keys(PICK_FIELDS)) {
+      const { section, key } = PICK_FIELDS[field];
+      if (key === null) continue;
+      const items = editorFor(section, "basketball")?.items ?? [];
+      assert.ok(items.some((i) => i.path.join(".") === key), field + " -> " + key + " is not edited on the " + section + " screen");
+    }
   });
 
   it("drops a message from any other window, including the parent itself", () => {
@@ -39,8 +83,8 @@ describe("bridge messages from the preview frame", () => {
     ]) assert.equal(accept(bad), null, JSON.stringify(bad));
   });
 
-  it("keeps a good field and drops a bad section next to it", () => {
-    assert.deepEqual(accept({ studio: "pick", section: "<script>", field: "tagline" }), { kind: "pick", section: null, field: "tagline" });
+  it("does not salvage a pick with one bad member", () => {
+    assert.equal(accept({ studio: "pick", section: "<script>", field: "tagline" }), null);
   });
 
   it("clamps the scroll position", () => {
@@ -117,6 +161,9 @@ describe("what each editor edits", () => {
   });
 
   it("the cover's page fields map to editor fields, and unknown names map to nothing", () => {
+    assert.equal(fieldKeyFor("custom.body"), "data.custom.body");
+    assert.equal(fieldKeyFor("nilInterests"), "data.nilInterests");
+    assert.equal(fieldKeyFor("toString"), null);
     assert.equal(fieldKeyFor("name"), "data.firstName");
     assert.equal(fieldKeyFor("tagline"), "data.tagline");
     assert.equal(fieldKeyFor("bio"), "data.bio");

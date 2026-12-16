@@ -29,28 +29,30 @@ export type PreviewDocumentOptions = {
   /** Allow the Google font hosts. Off for tests and deterministic runs. */
   fonts?: "fallback" | "google";
   /**
-   * The Studio shell's bridge: the frame reports its scroll position (so a rebuilt page returns to
-   * the same place) and, in edit mode, which section or field was clicked. Messages go to the
-   * parent at `origin` only; the parent must still check that they come from its own frame.
+   * The Studio shell's bridge: the frame reports its scroll position and, once loaded, that it is
+   * ready (the parent then sends the position to return to, so it is the NEWEST one, not the one
+   * from when the request began) and, in edit mode, which section or field was clicked. Messages
+   * go to the parent at `origin` only; the parent checks that they come from its own frame, and
+   * the frame accepts a scroll request only from its parent window.
    */
-  studio?: { edit: boolean; scrollY: number };
+  studio?: { edit: boolean };
 };
 
-/** The bridge text. Everything variable is a validated number or boolean, or the checked origin as a JSON string. */
-export function studioBridge(origin: string, edit: boolean, scrollY: number): string {
+/** The bridge text. The only variables are a boolean and the checked origin as a JSON string. */
+export function studioBridge(origin: string, edit: boolean): string {
   if (!isValidOrigin(origin)) throw new Error("preview origin is not a plain http(s) origin");
-  const y = Number.isFinite(scrollY) ? Math.min(Math.max(Math.round(scrollY), 0), 1_000_000) : 0;
   return [
-    "(function(o,y,edit){",
+    "(function(o,edit){",
     "function send(m){try{parent.postMessage(m,o)}catch(e){}}",
     "var t=null;",
-    "addEventListener('load',function(){if(y>0)scrollTo(0,y)});",
+    "addEventListener('message',function(e){var d=e.data;if(e.source===parent&&d&&d.studio==='scrollTo'&&typeof d.y==='number'&&isFinite(d.y))scrollTo(0,Math.max(0,Math.min(d.y,1e6)))});",
+    "addEventListener('load',function(){send({studio:'ready'})});",
     "addEventListener('scroll',function(){if(t)return;t=setTimeout(function(){t=null;send({studio:'scroll',y:Math.round(scrollY)})},120)},{passive:true});",
     "if(edit)document.addEventListener('click',function(e){var n=e.target,f=null,s=null;",
     "while(n&&n.nodeType===1){if(f===null&&n.getAttribute('data-field'))f=n.getAttribute('data-field');",
     "if(n.getAttribute('data-section')){s=n.getAttribute('data-section');break}n=n.parentNode}",
     "if(s!==null||f!==null)send({studio:'pick',section:s,field:f})},true);",
-    "})(" + JSON.stringify(origin) + "," + y + "," + (edit ? "true" : "false") + ");",
+    "})(" + JSON.stringify(origin) + "," + (edit ? "true" : "false") + ");",
   ].join("");
 }
 
@@ -151,7 +153,7 @@ export function toPreviewDocument(html: string, options: PreviewDocumentOptions)
     if (INTRO_SCRIPT.test(m[1])) inline.push(m[1]);
   }
 
-  const bridge = options.studio ? studioBridge(origin, options.studio.edit, options.studio.scrollY) : null;
+  const bridge = options.studio ? studioBridge(origin, options.studio.edit) : null;
   const policy = buildPolicy(origin, bridge ? [...inline, bridge] : inline, fonts);
   const head =
     '<meta http-equiv="Content-Security-Policy" content="' + policy.replace(/"/g, "&quot;") + '">' +

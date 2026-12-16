@@ -45,6 +45,8 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
   const [details, setDetails] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
   const scrollY = useRef(0);
+  /** Set once the athlete has confirmed replacing the page, so the browser does not ask a second time. */
+  const confirmedLeave = useRef(false);
   // `ready` fades the page in once mounted (Willy: body.is-ready).
   useEffect(() => {
     const frame = requestAnimationFrame(() => setReady(true));
@@ -53,7 +55,7 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
 
   const commit: Commit = useCallback((change, key = null) => dispatch({ type: "commit", change, key, now: Date.now() }), []);
   const report = useMemo(() => describeSave(state), [state]);
-  const preview = usePreview({ profile: state.profile, view: state.view, opening: state.opening, fonts, scrollY, render, delay: timing.renderMs });
+  const preview = usePreview({ profile: state.profile, view: state.view, opening: state.opening, fonts, render, delay: timing.renderMs });
 
   // The mock save: after typing pauses, "saves" what is pending. It stores nothing.
   useEffect(() => {
@@ -66,7 +68,11 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
   // Leaving the page loses everything unsaved, including fields a draft cannot hold.
   useEffect(() => {
     if (report.unsavedCount === 0) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const warn = (event: BeforeUnloadEvent) => {
+      if (confirmedLeave.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [report.unsavedCount]);
@@ -86,7 +92,7 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
 
   const onMessage = useCallback((message: BridgeMessage) => {
     if (message.kind === "scroll") scrollY.current = message.y;
-    else if (state.view === "edit") dispatch({ type: "pick", section: message.section, field: message.field });
+    else if (message.kind === "pick" && state.view === "edit") dispatch({ type: "pick", section: message.section, field: message.field });
   }, [state.view]);
 
   const go = (url: string) => (navigate ?? ((u: string) => window.location.assign(u)))(url);
@@ -131,7 +137,7 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
       </header>
 
       <main className="work">
-        <PreviewStage preview={preview} device={state.device} view={state.view} onMessage={onMessage} label="Preview of your page" />
+        <PreviewStage preview={preview} device={state.device} view={state.view} onMessage={onMessage} scrollY={scrollY} label="Preview of your page" />
         <Panel state={state} catalog={catalog} commit={commit} dispatch={dispatch} />
       </main>
 
@@ -140,7 +146,7 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
           <p style={{ margin: 0 }}>Switching athlete replaces this page. {report.unsavedCount} {report.unsavedCount === 1 ? "thing is" : "things are"} unsaved (nothing is stored in this mock) and would be lost.</p>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" className="btn" onClick={() => setLeaving(null)}>Keep editing</button>
-            <button type="button" className="btn btn-remix" onClick={() => { const url = leaving; setLeaving(null); go(url); }}>Replace the page</button>
+            <button type="button" className="btn btn-remix" onClick={() => { const url = leaving; setLeaving(null); confirmedLeave.current = true; setTimeout(() => { confirmedLeave.current = false; }, 3000); go(url); }}>Replace the page</button>
           </div>
         </div>
       ) : null}

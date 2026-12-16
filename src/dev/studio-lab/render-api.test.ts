@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
+import { JSDOM } from "jsdom";
+
 import { POST } from "@/app/(dev)/studio-lab/render/route";
 import { handleRender, parseRenderQuery } from "@/dev/studio-lab/render-api";
 import { RAW_LIMITS } from "@/lib/studio-render/raw-input";
@@ -22,13 +24,13 @@ const setEnv = (v: string | undefined) => {
 afterEach(() => setEnv(original));
 
 describe("the Studio bridge in the preview document", () => {
-  it("is validated and carries only numbers, a flag and the checked origin", () => {
-    const text = studioBridge(ORIGIN, true, 123.6);
-    assert.ok(text.endsWith('("http://localhost:3000",124,true);'));
-    assert.ok(studioBridge(ORIGIN, false, -5).endsWith(',0,false);'));
-    assert.ok(studioBridge(ORIGIN, false, Infinity).endsWith(',0,false);'));
-    assert.ok(studioBridge(ORIGIN, false, 9e15).endsWith(",1000000,false);"));
-    for (const bad of ['http://x"onload=1', "javascript:alert(1)", "http://a/b", ""]) assert.throws(() => studioBridge(bad, true, 0));
+  it("is validated and carries only a flag and the checked origin", () => {
+    const text = studioBridge(ORIGIN, true);
+    assert.ok(text.endsWith('("http://localhost:3000",true);'));
+    assert.ok(studioBridge(ORIGIN, false).endsWith('("http://localhost:3000",false);'));
+    for (const bad of ['http://x"onload=1', "javascript:alert(1)", "http://a/b", ""]) assert.throws(() => studioBridge(bad, true));
+    assert.ok(text.includes("e.source===parent"), "the frame takes a scroll request only from its parent window");
+    assert.ok(text.includes("typeof d.y==='number'"));
     assert.ok(!/eval|Function\(|innerHTML|document\.write|location|fetch|XMLHttp|localStorage|cookie/.test(text), "no sink or capability in the bridge");
   });
 
@@ -36,9 +38,9 @@ describe("the Studio bridge in the preview document", () => {
     const profile = normalizeStudioProfile(EXAMPLES[slugs[0]]);
     const html = renderStudioPage(profile, { base: ORIGIN + "/studio-lab/", intro: "always", prompts: true });
     for (const edit of [true, false]) {
-      const doc = toPreviewDocument(html, { origin: ORIGIN, studio: { edit, scrollY: 40 } });
+      const doc = toPreviewDocument(html, { origin: ORIGIN, studio: { edit } });
       const policy = /content="([^"]*)"/.exec(doc)![1];
-      assert.ok(policy.includes(scriptHash(studioBridge(ORIGIN, edit, 40))), "bridge hashed");
+      assert.ok(policy.includes(scriptHash(studioBridge(ORIGIN, edit))), "bridge hashed");
       assert.equal(doc.includes(STUDIO_EDIT_CSS), edit);
       const scripts = [...doc.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
       for (const [, attrs, body] of scripts) {
@@ -71,10 +73,8 @@ describe("the render request", () => {
   });
 
   it("the opening, fonts and scroll options are read from fixed lists", () => {
-    assert.deepEqual(parseRenderQuery(new URLSearchParams("view=visitor&opening=on&fonts=google&y=55.7")), { view: "visitor", opening: true, fonts: "google", scrollY: 56 });
-    assert.deepEqual(parseRenderQuery(new URLSearchParams("view=<x>&opening=yes&fonts=evil&y=abc")), { view: "edit", opening: false, fonts: "fallback", scrollY: 0 });
-    assert.equal(parseRenderQuery(new URLSearchParams("y=-9")).scrollY, 0);
-    assert.equal(parseRenderQuery(new URLSearchParams("y=1e99")).scrollY, 1_000_000);
+    assert.deepEqual(parseRenderQuery(new URLSearchParams("view=visitor&opening=on&fonts=google")), { view: "visitor", opening: true, fonts: "google" });
+    assert.deepEqual(parseRenderQuery(new URLSearchParams("view=<x>&opening=yes&fonts=evil&y=99")), { view: "edit", opening: false, fonts: "fallback" });
   });
 
   it("refuses the wrong method, a bad origin, and every malformed or oversized body with a fixed reason", async () => {
@@ -121,6 +121,23 @@ describe("the render request", () => {
       assert.ok((body.changes ?? 0) >= 4);
       const inline = [...doc.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
       assert.equal(inline.filter((t) => t.includes("postMessage")).length, 1, "only the bridge posts messages");
+
+      // Parsed the way a browser would parse it (scripts are not run): no handler attribute anywhere,
+      // no embedding or form element, nothing loaded from outside the page's own folders.
+      const dom = new JSDOM(doc);
+      const everything = [...dom.window.document.querySelectorAll("*")];
+      for (const el of everything) {
+        for (const attr of el.getAttributeNames()) assert.ok(!attr.toLowerCase().startsWith("on"), el.tagName + "[" + attr + "]");
+        assert.ok(!["IFRAME", "OBJECT", "EMBED", "FORM", "BASE-X"].includes(el.tagName), el.tagName);
+      }
+      const injected = dom.window.document.querySelectorAll("img[src], script[src], link[href]");
+      for (const el of injected) {
+        const url = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
+        assert.ok(/^(assets\/img\/[A-Za-z0-9._\-/]+|src\/site\/[a-z]+\.(css|js)|data:image\/svg\+xml,[^"]*)$/.test(url), "unexpected load: " + url.slice(0, 80));
+      }
+      assert.equal(dom.window.document.querySelector("base")?.getAttribute("href"), ORIGIN + "/studio-lab/");
+      for (const el of dom.window.document.querySelectorAll("script")) assert.ok(!(el.textContent ?? "").includes("__pwned"), "the injected script text is text, never a script element");
+      assert.ok(dom.window.document.body.textContent!.includes("__pwned"), "and it is shown as text");
     }
   });
 
