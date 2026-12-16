@@ -61,7 +61,7 @@ describe("the Studio bridge in the preview document", () => {
 describe("the bridge script, run", () => {
   /** A frame whose parent is a spy: the script is run in a real (scriptless-by-default) DOM, in the frame's own window. */
   function run(edit: boolean) {
-    const dom = new JSDOM("<!doctype html><body><div data-section=\"film\"><section data-section=\"stats\"><div data-field=\"bio\"><span id=\"inner\">x</span></div></section></div><div data-section=\"nav\"><a id=\"link\" href=\"#stats\">a link</a></div></body>", { runScripts: "outside-only", url: ORIGIN + "/" });
+    const dom = new JSDOM("<!doctype html><body><div data-section=\"film\" data-field=\"name\"><section data-section=\"stats\"><div data-field=\"bio\"><span id=\"inner\">x</span></div></section></div><div data-section=\"nav\"><a id=\"link\" href=\"#stats\">a link</a></div></body>", { runScripts: "outside-only", url: ORIGIN + "/" });
     const win = dom.window as unknown as Window & typeof globalThis & { eval(code: string): unknown };
     const sent: unknown[] = [];
     const scrolled: number[] = [];
@@ -106,6 +106,21 @@ describe("the bridge script, run", () => {
       t.dom.window.document.getElementById("link")!.dispatchEvent(new t.win.MouseEvent("click", { bubbles: true }));
       const picks = t.messages().filter((m) => (m as { studio?: string }).studio === "pick");
       assert.deepEqual(picks, edit ? [{ studio: "pick", section: "stats", field: "bio" }, { studio: "pick", section: "nav", field: null }] : []);
+    }
+  });
+
+  it("changes nothing in the page it is in, whatever happens", () => {
+    for (const edit of [true, false]) {
+      const t = run(edit);
+      const before = t.dom.serialize();
+      t.win.dispatchEvent(new t.win.Event("load"));
+      t.win.dispatchEvent(new t.win.Event("scroll"));
+      t.win.dispatchEvent(new t.win.Event("pagehide"));
+      t.dom.window.document.getElementById("inner")!.dispatchEvent(new t.win.MouseEvent("click", { bubbles: true }));
+      t.from(t.win, { studio: "scrollTo", y: 10 });
+      assert.equal(t.dom.serialize(), before, "the document is byte for byte the same (no DOM write of any kind)");
+      // Everything it says is one of its four shapes.
+      for (const m of t.messages() as { studio: string }[]) assert.ok(["ready", "scroll", "pick"].includes(m.studio), JSON.stringify(m));
     }
   });
 
@@ -204,11 +219,14 @@ describe("the render request", () => {
       const metas = dom.window.document.querySelectorAll("meta[http-equiv]");
       assert.equal(metas.length, 1, "one http-equiv meta");
       assert.equal(metas[0].getAttribute("http-equiv"), "Content-Security-Policy", "and it is the policy");
-      assert.equal(dom.window.document.head.firstElementChild?.tagName, "META");
+      const head = [...dom.window.document.head.children];
+      assert.equal(head[0].tagName + head[0].getAttribute("charset"), "METAutf-8", "the charset comes first");
+      assert.equal(head[1], metas[0], "and the policy comes right after it, before anything else in the page");
+      assert.ok(/default-src 'none'/.test(metas[0].getAttribute("content") ?? ""));
       // No attribute of anything but a visitor's link carries an address that leaves the page's own folders.
       for (const el of everything) {
         for (const attr of el.getAttributeNames()) {
-          if ((el.tagName === "A" && attr === "href") || (el.tagName === "BASE" && attr === "href") || (el.tagName === "META" && attr === "content")) continue;
+          if ((el.tagName === "A" && attr === "href") || (el.tagName === "BASE" && attr === "href") || (el === metas[0] && attr === "content")) continue;
           const value = el.getAttribute(attr)!;
           assert.ok(!/(^|[\s,(])(https?:)?\/\/[a-z0-9]/i.test(value) || attr === "style", el.tagName + "[" + attr + "] holds an address: " + value.slice(0, 80));
         }
@@ -216,7 +234,7 @@ describe("the render request", () => {
       // Styles may only point at data: or the page's own photos.
       const styles = [...everything.filter((e) => e.hasAttribute("style")).map((e) => e.getAttribute("style")!), ...[...dom.window.document.querySelectorAll("style")].map((e) => e.textContent ?? "")];
       for (const css of styles) {
-        for (const m of css.matchAll(/url\(\s*([^)]*)\)/g)) assert.ok(/^["']?(data:|assets\/img\/)/.test(m[1].trim()), "style url: " + m[1].slice(0, 60));
+        for (const m of css.matchAll(/url\(\s*([^)]*)\)/g)) assert.ok(/^["']?(data:|assets\/img\/[A-Za-z0-9._\-/]+["']?$)/.test(m[1].trim()) && !m[1].includes(".."), "style url: " + m[1].slice(0, 60));
         assert.ok(!/@import/i.test(css));
       }
       const injected = dom.window.document.querySelectorAll("img[src], script[src], link[href]");

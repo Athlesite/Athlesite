@@ -414,6 +414,24 @@ describe("the mock save and unsaved work", () => {
     await t.harness.unmount();
   });
 
+  it("an edit is never exempt for even an instant: the warning is armed in the same step as the edit, before React renders", async () => {
+    const t = await mount();
+    const menu = t.q<HTMLSelectElement>(".test-pick select")!;
+    await t.harness.interact(() => selectOption(menu, slugs[2]));
+    await t.press([...t.q("[role=alertdialog]")!.querySelectorAll("button")].find((b) => b.textContent === "Replace the page"));
+    assert.equal(unload(), false);
+    await t.openSection("Story");
+    const area = t.q<HTMLTextAreaElement>("textarea")!;
+    let straightAfter: boolean | null = null;
+    await t.harness.interact(() => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(area, "typed, then closed at once");
+      area.dispatchEvent(new window.Event("input", { bubbles: true }));
+      straightAfter = unload(); // nothing awaited: before any effect has had a chance to run
+    });
+    assert.equal(straightAfter, true);
+    await t.harness.unmount();
+  });
+
   it("switching athlete with nothing to lose goes straight there", async () => {
     const t = await mount({ profile: blankProfile() });
     await t.harness.interact(() => selectOption(t.q(".test-pick select") ?? undefined, slugs[1]));

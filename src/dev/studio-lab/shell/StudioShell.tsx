@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { Icon, ICONS, Seg } from "@/dev/studio-lab/shell/controls";
-import { canRedo, canUndo, describeSave, initialState, reduce, type Device, type View } from "@/dev/studio-lab/shell/model";
+import { canRedo, canUndo, describeSave, initialState, reduce, type Action, type Device, type View } from "@/dev/studio-lab/shell/model";
 import { Panel, type Commit } from "@/dev/studio-lab/shell/panel";
 import { PreviewStage, usePreview, type BridgeMessage, type RenderFn } from "@/dev/studio-lab/shell/preview";
 import type { LookCatalogEntry } from "@/lib/studio-render/index";
@@ -46,25 +46,24 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
   const [leaving, setLeaving] = useState<string | null>(null);
   const scrollY = useRef(0);
   /**
-   * The profile as it was when the athlete confirmed replacing the page, so the browser does not ask a
-   * second time about THAT work. Any edit made after the confirmation is new work, and warns again.
+   * Set when the athlete confirms replacing the page, so the browser does not ask a second time about
+   * THAT work. It is cleared in the same synchronous step as any change to the page (an edit, an undo,
+   * a redo), before React renders anything, so there is no moment in which new or restored work is
+   * exempt, and Undo back to the confirmed state does not bring it back.
    */
-  const confirmedProfile = useRef<Profile | null>(null);
-  const latestProfile = useRef(state.profile);
-  // Kept current after each render, never during it.
-  useEffect(() => {
-    latestProfile.current = state.profile;
-    // The exemption is for that one state of the page. The moment the profile is anything else (an edit),
-    // it is gone for good: undoing back to the confirmed state does not bring it back.
-    if (confirmedProfile.current !== null && confirmedProfile.current !== state.profile) confirmedProfile.current = null;
-  }, [state.profile]);
+  const confirmedLeave = useRef(false);
+  const send = useCallback((action: Action) => {
+    if (action.type === "commit" || action.type === "undo" || action.type === "redo") confirmedLeave.current = false;
+    dispatch(action);
+  }, []);
+
   // `ready` fades the page in once mounted (Willy: body.is-ready).
   useEffect(() => {
     const frame = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const commit: Commit = useCallback((change, key = null) => dispatch({ type: "commit", change, key, now: Date.now() }), []);
+  const commit: Commit = useCallback((change, key = null) => send({ type: "commit", change, key, now: Date.now() }), [send]);
   const report = useMemo(() => describeSave(state), [state]);
   const preview = usePreview({ profile: state.profile, view: state.view, opening: state.opening, fonts, render, delay: timing.renderMs });
 
@@ -80,7 +79,7 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
   useEffect(() => {
     if (report.unsavedCount === 0) return;
     const warn = (event: BeforeUnloadEvent) => {
-      if (confirmedProfile.current !== null && confirmedProfile.current === latestProfile.current) return;
+      if (confirmedLeave.current) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -93,13 +92,13 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
     const keys = (event: KeyboardEvent) => {
       if (typing(event.target)) return;
       const mod = event.ctrlKey || event.metaKey;
-      if (mod && event.key.toLowerCase() === "z") { event.preventDefault(); dispatch({ type: event.shiftKey ? "redo" : "undo" }); }
-      else if (mod && event.key.toLowerCase() === "y") { event.preventDefault(); dispatch({ type: "redo" }); }
+      if (mod && event.key.toLowerCase() === "z") { event.preventDefault(); send({ type: event.shiftKey ? "redo" : "undo" }); }
+      else if (mod && event.key.toLowerCase() === "y") { event.preventDefault(); send({ type: "redo" }); }
       else if (event.key === "Escape") dispatch({ type: "go", screen: "home" });
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, []);
+  }, [send]);
 
   const onMessage = useCallback((message: BridgeMessage) => {
     if (message.kind === "scroll") scrollY.current = message.y;
@@ -130,8 +129,8 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
           </button>
         </div>
         <div className="bar-end">
-          <button type="button" className="icon-btn" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo(state)} onClick={() => dispatch({ type: "undo" })}><Icon d={ICONS.undo} /></button>
-          <button type="button" className="icon-btn" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo(state)} onClick={() => dispatch({ type: "redo" })}><Icon d={ICONS.redo} /></button>
+          <button type="button" className="icon-btn" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo(state)} onClick={() => send({ type: "undo" })}><Icon d={ICONS.undo} /></button>
+          <button type="button" className="icon-btn" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo(state)} onClick={() => send({ type: "redo" })}><Icon d={ICONS.redo} /></button>
           <div className="menu-wrap">
             <p className="save-state" id="save-state" aria-live="polite" data-state={report.state} data-unsaved={report.unsavedCount} style={report.cannotSave.length > 0 ? { color: "var(--warn)" } : undefined}>{report.text}</p>
             <button type="button" className="link-btn" aria-expanded={details} aria-controls="save-detail" onClick={() => setDetails((d) => !d)}>Details</button>
@@ -149,7 +148,7 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
 
       <main className="work">
         <PreviewStage preview={preview} device={state.device} view={state.view} onMessage={onMessage} scrollY={scrollY} label="Preview of your page" />
-        <Panel state={state} catalog={catalog} commit={commit} dispatch={dispatch} />
+        <Panel state={state} catalog={catalog} commit={commit} dispatch={send} />
       </main>
 
       {leaving ? (
@@ -157,7 +156,7 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
           <p style={{ margin: 0 }}>Switching athlete replaces this page. {report.unsavedCount} {report.unsavedCount === 1 ? "thing is" : "things are"} unsaved (nothing is stored in this mock) and would be lost.</p>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" className="btn" onClick={() => setLeaving(null)}>Keep editing</button>
-            <button type="button" className="btn btn-remix" onClick={() => { const url = leaving; setLeaving(null); confirmedProfile.current = latestProfile.current; go(url); }}>Replace the page</button>
+            <button type="button" className="btn btn-remix" onClick={() => { const url = leaving; setLeaving(null); confirmedLeave.current = true; go(url); }}>Replace the page</button>
           </div>
         </div>
       ) : null}
