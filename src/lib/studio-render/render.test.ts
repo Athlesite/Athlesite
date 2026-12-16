@@ -34,7 +34,7 @@ describe("the golden set", () => {
     assert.equal(slugs.length, 15);
     assert.deepEqual(golden.looks, [...LOOK_IDS].sort());
     assert.deepEqual(golden.counts, { look: 75, saved: 15, public: 75, preview: 75 });
-    assert.equal(golden.snapshot, "design-v1.2 (3a1784a)");
+    assert.equal(golden.snapshot, "design-v1.3 (7408451)");
   });
 
   test("the example data in the repository is exactly the approved design's fictional athletes", () => {
@@ -126,7 +126,7 @@ describe("what the renderer is", () => {
 });
 
 describe("provenance", () => {
-  const root = process.env.DESIGN_ROOT ?? "../athlesite-design-ref/design-reference";
+  const root = process.env.DESIGN_ROOT ?? "../athlesite-design-ref-v1.3/design-reference";
   const present = existsSync(`${root}/studio-v1/src/render.js`);
 
   test("the committed port is exactly what the converter makes from the snapshot", { skip: !present && "the design snapshot is not beside this repository" }, () => {
@@ -140,7 +140,7 @@ describe("provenance", () => {
   test("every ported file names its source, the approved commit and a SHA-256", () => {
     for (const file of ["sports", "profile", "color", "render", "look-cinematic", "look-editorial", "look-highlight", "look-portrait", "look-prospect", "public-view", "mock-athletes"]) {
       const text = readFileSync(`src/lib/studio-render/ported/${file}.ts`, "utf8");
-      assert.match(text, /design-v1\.2, commit 3a1784a/, file);
+      assert.match(text, /design-v1\.3, commit 7408451/, file);
       assert.match(text, /sha256 : [0-9a-f]{64}/, file);
       assert.match(text, /DO NOT EDIT BY HAND/, file);
     }

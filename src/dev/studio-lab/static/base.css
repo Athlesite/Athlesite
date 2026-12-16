@@ -220,8 +220,13 @@ button{font:inherit;color:inherit}
 html[data-motion=off]{scroll-behavior:auto}
 html[data-motion=off].js [data-reveal]{opacity:1;transform:none;transition:none}
 html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-/* Calm: reveals are a plain fade, no rise. */
+/* Calm: things fade, nothing travels. Reveals fade without rising; every animation inside the page (the
+   cover's zooms, slides and slams, Highlight's endless ticker) is replaced by one soft fade of the whole page.
+   The opening sits outside <main> and keeps its own switch. Scroll moments are off in site.js (`still`). */
 html[data-motion=calm].js [data-reveal]{transform:none}
+html[data-motion=calm] main *,html[data-motion=calm] main *::before,html[data-motion=calm] main *::after{animation:none!important}
+html[data-motion=calm] main{animation:calm-in .7s ease both}
+@keyframes calm-in{from{opacity:0}to{opacity:1}}
 /* Once the name is landing, no look-specific clipping may cut its edges. */
 .intro.is-out .intro-name{clip-path:none!important}
 .intro-name *{transition:color .45s}
@@ -308,4 +313,41 @@ html[data-motion=calm].js [data-reveal]{transform:none}
   /* the footer's 12px links: rows sit 16px apart on a phone, so the edge reaches 16px up and down */
   :is(.foot-social a,.foot-link,.foot-credit){position:relative}
   :is(.foot-social a,.foot-link,.foot-credit)::after{content:"";position:absolute;inset:-16px -8px}
+}
+
+/* ── "Updated December 2026" under the footer: coaches trust a page they can see is current. ── */
+.foot-updated{margin-top:18px;font:500 11px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+/* ── The coach sheet (render.js printSheet): hidden on screen; printing the page prints only this,
+   one US Letter page, white paper, the look's own display font and accent. ── */
+.print-sheet{display:none}
+@media print{
+  @page{size:letter;margin:.5in}
+  html,body{background:#fff!important;color:#111!important}
+  body>*:not(.print-sheet){display:none!important}
+  .print-sheet{display:grid;gap:.24in;color:#111;font:400 10.5pt/1.5 var(--sans);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .print-sheet *{animation:none!important;transition:none!important}
+  .ps-top{display:grid;grid-template-columns:2.2in minmax(0,1fr);gap:.3in;align-items:end}
+  .ps-top:not(:has(.ps-photo)){grid-template-columns:minmax(0,1fr)}
+  .ps-photo{width:2.2in;height:2.75in;object-fit:cover;border-radius:4pt;filter:none}
+  .ps-kicker{font:500 9pt/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-text);margin:0 0 8pt}
+  .ps-name{margin:0;font:var(--d-style,normal) var(--d-weight,700) 38pt/.95 var(--display);letter-spacing:-.01em;color:#111;overflow-wrap:anywhere}
+  .ps-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10pt 16pt;margin:16pt 0 0}
+  .ps-facts dt,.ps-stats dt{font:500 7.5pt/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#555}
+  .ps-facts dd{margin:2pt 0 0;font-weight:600;font-size:11pt}
+  .ps-sec{break-inside:avoid;border-top:1.5pt solid var(--accent);padding-top:8pt}
+  .ps-sec h3{margin:0 0 8pt;font:600 8.5pt/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#111}
+  .ps-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8pt;margin:0}
+  .ps-stats div{display:flex;flex-direction:column-reverse;gap:2pt}
+  .ps-stats dd{margin:0;font:var(--d-weight,700) 18pt/1 var(--display)}
+  .ps-film{margin:0;padding:0;list-style:none;display:grid;gap:5pt}
+  .ps-film li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:12pt}
+  .ps-film span{font-weight:600}
+  .ps-film code{font:400 9pt/1.5 var(--mono);overflow-wrap:anywhere;color:#333}
+  .ps-bio p{margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:14;line-clamp:14;overflow:hidden}
+  .ps-foot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14pt;align-items:center;border-top:.75pt solid #bbb;padding-top:12pt;break-inside:avoid}
+  .ps-qr svg{display:block;width:1.05in;height:1.05in}
+  .ps-url{margin:0;font:600 12pt/1.3 var(--mono)}
+  .ps-note{margin:3pt 0 0;font-size:9pt;color:#555}
+  .ps-brand{margin:0;font:600 9pt/1 var(--sans);letter-spacing:.02em;color:#555}
 }

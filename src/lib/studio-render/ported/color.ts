@@ -3,7 +3,7 @@
 /**
  * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
  *
- *   source : design-reference/studio-v1/src/color.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/src/color.js  (design-v1.3, commit 7408451)
  *   sha256 : d7d6d401b8bc685ed4917b9dfd7d031a81ce2a42c3f5e1c88d622ff03e22538b
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (wrapper and window references only)
  *

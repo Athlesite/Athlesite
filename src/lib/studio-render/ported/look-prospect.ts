@@ -3,7 +3,7 @@
 /**
  * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
  *
- *   source : design-reference/studio-v1/src/looks/prospect.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/src/looks/prospect.js  (design-v1.3, commit 7408451)
  *   sha256 : 85c76233025a7f32f2c5011395ad0a883af56e8d557e8866345c09fe7d27eca6
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (wrapper and window references only)
  *

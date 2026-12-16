@@ -121,10 +121,18 @@ function Home({ state, catalog, commit, go }: { state: ShellState; catalog: Look
 
 const PHOTO = [{ id: "", label: "Look default" }, { id: "color", label: "Color" }, { id: "mono", label: "Black & white" }, { id: "duotone", label: "Duotone" }];
 const MOTION = [{ id: "full", label: "Full" }, { id: "calm", label: "Calm" }, { id: "off", label: "Off" }];
+/** Willy's explanations (design-v1.3 `panel.js`). A visitor's own "reduce motion" setting always wins. */
+export const MOTION_NOTES: Record<string, string> = {
+  full: "Everything moves: the opening, fade-ins and each look’s scroll moments.",
+  calm: "Things fade in, nothing moves: no sliding or zooming, no scroll effects, no moving tickers.",
+  off: "Nothing moves, and the opening doesn’t play. Visitors who ask their phone for less motion always get this.",
+};
 
 function Design({ state, catalog, commit, play }: { state: ShellState; catalog: LookCatalogEntry[]; commit: Commit; play: () => void }) {
   const look = lookOf(state.profile, catalog);
   const design = state.profile.design;
+  const motion = typeof design.motion === "string" && design.motion in MOTION_NOTES ? design.motion : "full";
+  const motionOff = motion === "off";
   const last = String(state.profile.data.lastName || state.profile.data.firstName || "Name");
   return (
     <Screen>
@@ -156,10 +164,12 @@ function Design({ state, catalog, commit, play }: { state: ShellState; catalog: 
         <Seg label="Photo treatment" wrap value={String(design.photo ?? "")} items={PHOTO} onPick={(id) => commit((p) => { p.design.photo = id; }, "photo")} />
       </Block>
       <Block title="Opening">
-        <Switch label="Play the opening when someone visits" checked={design.intro !== false} onToggle={(on) => commit((p) => { p.design.intro = on; }, "intro")} />
-        <button type="button" className="btn" onClick={play}><Icon d={ICONS.play} solid />Play it now</button>
-        <Seg label="Motion" value={String(design.motion ?? "full")} items={MOTION} onPick={(id) => commit((p) => { p.design.motion = id; }, "motion")} />
-        <p className="hint">Calm uses soft fades and no scroll effects. Off moves nothing and skips the opening.</p>
+        <Switch label="Play the opening when someone visits" checked={design.intro !== false && motionOff === false} disabled={motionOff} onToggle={(on) => commit((p) => { p.design.intro = on; }, "intro")} />
+        <button type="button" className="btn" disabled={motionOff} onClick={play}><Icon d={ICONS.play} solid />Play it now</button>
+      </Block>
+      <Block title="Motion" hint="How much your page moves for visitors.">
+        <Seg label="Motion" value={motion} items={MOTION} onPick={(id) => commit((p) => { p.design.motion = id; }, "motion")} />
+        <p className="hint" data-testid="motion-note">{MOTION_NOTES[motion] ?? MOTION_NOTES.full}</p>
       </Block>
     </Screen>
   );

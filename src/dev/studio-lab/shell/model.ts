@@ -13,7 +13,7 @@
  */
 
 import { studioNameOf, studioToDraft, diffFields, type StudioProfile } from "@/lib/studio-draft-mapping";
-import { editorOrder, hiddenOf, normalizeForEditing, type Profile } from "@/lib/studio-render/sections";
+import { editorOrder, hiddenOf, highlightUrlProblem, normalizeForEditing, type Profile } from "@/lib/studio-render/sections";
 import { PICK_FIELDS, PICK_SECTIONS, hasField } from "@/dev/studio-lab/shell/pick";
 import type { LookCatalogEntry } from "@/lib/studio-render/index";
 
@@ -149,7 +149,13 @@ export type SaveReport = {
   pending: string[];
   /** Studio names of fields with a value that a draft has no place for. They count as unsaved. */
   cannotSave: string[];
-  /** Pending plus cannot-save: what leaving the page would lose. */
+  /**
+   * Film links the product's rule would refuse, as "film link 2". They stay on screen exactly as typed and are
+   * UNSAVED until fixed; nothing else is held back for them (design-v1.3 section 10, and the saving policy in
+   * docs/proposals/studio-design-v1.3-integration.md).
+   */
+  needsFixing: string[];
+  /** Pending, cannot-save and needs-fixing: what leaving the page would lose. */
   unsavedCount: number;
   text: string;
   detail: string;
@@ -176,7 +182,11 @@ export function describeSave(state: ShellState): SaveReport {
   const before = studioToDraft(state.saved as StudioProfile);
   const changed = Object.keys(diffFields(before.fields, now.fields));
   const pending = changed.map((field) => DESIGN_WORDS[field] ?? studioNameOf(field)).filter((name) => !blocked.has(name));
-  const unsavedCount = pending.length + cannotSave.length;
+  const links = getAt(state.profile, ["data", "highlightLinks"]);
+  const needsFixing = (Array.isArray(links) ? links : []).flatMap((row, i) =>
+    typeof (row as { url?: unknown } | null)?.url === "string" && highlightUrlProblem((row as { url: string }).url) !== "" ? [`film link ${i + 1}`] : []
+  );
+  const unsavedCount = pending.length + cannotSave.length + needsFixing.length;
 
   const waiting = state.saving || pending.length > 0;
   const mock = "Mock only: nothing is stored anywhere.";
@@ -186,6 +196,7 @@ export function describeSave(state: ShellState): SaveReport {
   else if (state.savedAt === null && cannotSave.length === 0) text = "Mock save: nothing changed yet";
   else text = "Mock-saved, nothing stored";
   if (cannotSave.length > 0) text += ` · ${cannotSave.length} ${cannotSave.length === 1 ? "field" : "fields"} can’t be saved yet`;
+  if (needsFixing.length > 0) text += ` · ${needsFixing.length} film ${needsFixing.length === 1 ? "link needs" : "links need"} fixing`;
 
   const lines = [mock];
   if (pending.length > 0) lines.push(`Waiting for the mock save: ${pending.join(", ")}.`);
@@ -194,7 +205,10 @@ export function describeSave(state: ShellState): SaveReport {
       `${cannotSave.length} ${cannotSave.length === 1 ? "field has" : "fields have"} nowhere to be saved yet and would be lost if you left now: ${cannotSave.join(", ")}.`
     );
   }
-  return { state: waiting ? "saving" : "saved", pending, cannotSave, unsavedCount, text, detail: lines.join(" ") };
+  if (needsFixing.length > 0) {
+    lines.push(`Kept exactly as typed, and not saved until fixed: ${needsFixing.join(", ")}. The rest of the page is not held back.`);
+  }
+  return { state: waiting ? "saving" : "saved", pending, cannotSave, needsFixing, unsavedCount, text, detail: lines.join(" ") };
 }
 
 // ——— Edits ———

@@ -405,8 +405,16 @@
     addEventListener('resize', remeasure);
     // Once the cover's entrances have settled: after the opening if one plays (never mid-flight),
     // otherwise a moment after load.
-    if (root.classList.contains('intro-running')) document.addEventListener('athlesite:intro-done', () => setTimeout(remeasure, 1200), { once: true });
-    else setTimeout(remeasure, 2600);
+    // A slow phone can still be mid-entrance at that moment (the big number still sliding up), which measured
+    // the wrong spot and let it pass under a see-through nav: so measure again once the entrances have truly
+    // finished, however long they take (endless loops like Highlight's ticker don't count).
+    const afterEntrances = () => requestAnimationFrame(() => {
+      if (!hero.getAnimations) return;
+      const running = hero.getAnimations({ subtree: true }).filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity);
+      if (running.length) Promise.all(running.map((a) => a.finished.catch(() => {}))).then(remeasure);
+    });
+    if (root.classList.contains('intro-running')) document.addEventListener('athlesite:intro-done', () => { setTimeout(remeasure, 1200); afterEntrances(); }, { once: true });
+    else { setTimeout(remeasure, 2600); afterEntrances(); }
   }
 
   // The marker slides to the section you're in, and follows the pointer while you browse the links.

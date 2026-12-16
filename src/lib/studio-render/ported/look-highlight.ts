@@ -3,7 +3,7 @@
 /**
  * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
  *
- *   source : design-reference/studio-v1/src/looks/highlight.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/src/looks/highlight.js  (design-v1.3, commit 7408451)
  *   sha256 : 0ee3a4a278d7cf12bfaf3c00f4901399486d79efd0be56c26008b667829a9c7e
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (wrapper and window references only)
  *

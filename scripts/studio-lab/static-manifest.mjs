@@ -1,5 +1,5 @@
 // Writes (or --check verifies) the SHA-256 manifest for the approved look CSS and
-// site.js copied unchanged from the design-v1.2 snapshot into src/dev/studio-lab/static.
+// site.js copied unchanged from the design-v1.3 snapshot into src/dev/studio-lab/static.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -8,8 +8,8 @@ const here = resolve(import.meta.dirname, "..", "..");
 const dir = join(here, "src/dev/studio-lab/static");
 const manifestPath = join(here, "src/dev/studio-lab/static-manifest.json");
 const snapshot = process.env.DESIGN_ROOT
-  ? join(process.env.DESIGN_ROOT, "..", "studio-v1", "src", "site")
-  : resolve(here, "..", "athlesite-design-ref", "design-reference", "studio-v1", "src", "site");
+  ? join(process.env.DESIGN_ROOT, "studio-v1", "src", "site")
+  : resolve(here, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "site");
 
 // Hashed with CRLF read as LF, so the check holds on any checkout (git may convert line endings).
 const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");
@@ -26,7 +26,7 @@ if (process.argv.includes("--check")) {
   console.log("static assets match the manifest" + (existsSync(snapshot) ? " and the approved snapshot" : ""));
 } else {
   writeFileSync(manifestPath, JSON.stringify({
-    source: "design-v1.2 (3a1784aa6853e567a319923481862a5136ba73cf), studio-v1/src/site, copied unchanged",
+    source: "design-v1.3 (7408451241248d92a238e8728a65eb821c8e2ba3), studio-v1/src/site, copied unchanged",
     files: current,
   }, null, 2) + "\n");
   console.log("wrote manifest for", files.length, "files");

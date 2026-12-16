@@ -211,4 +211,31 @@ describe("studio shell model: the mock save and unsaved work", () => {
       assert.ok(Number.isInteger(report.unsavedCount), slug);
     }
   });
+
+  it("a film link the product would refuse stays as typed and counts as unsaved; empty and valid links do not", () => {
+    let state = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [] }, design: {} }));
+    const links = (rows: unknown[]) => edit(state, ["data", "highlightLinks"], rows);
+    state = links([{ label: "Empty", url: "" }, { label: "Fine", url: "https://example.com/v" }, { label: "Tube", url: "youtu.be/dQw4w9WgXcQ" }]);
+    assert.deepEqual(describeSave(state).needsFixing, [], "empty, https and an accepted YouTube form are all fine");
+    state = links([{ label: "Empty", url: "" }, { label: "Bad", url: "http://example.com" }, { label: "Worse", url: "ftp://x.test" }]);
+    const report = describeSave(state);
+    assert.deepEqual(report.needsFixing, ["film link 2", "film link 3"]);
+    assert.ok(report.unsavedCount >= 2);
+    assert.match(report.text, /2 film links need fixing/);
+    assert.match(report.detail, /Kept exactly as typed, and not saved until fixed: film link 2, film link 3\. The rest of the page is not held back\./);
+    assert.deepEqual((getAt(state.profile, ["data", "highlightLinks"]) as { url: string }[]).map((r) => r.url), ["", "http://example.com", "ftp://x.test"], "never changed");
+    assert.ok(!report.pending.includes("film link 2"), "it is not a pending edit the mock quietly accepts");
+  });
+
+  it("the other fields are not held back by a bad link, and an intentionally cleared link is simply empty", () => {
+    let state = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "x", url: "https://example.com" }] }, design: {} }));
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "http://bad.example" }]);
+    state = edit(state, ["data", "bio"], "A new story");
+    state = reduce(state, { type: "mock-save-finish", now: 1 });
+    const report = describeSave(state);
+    assert.deepEqual(report.pending, [], "the story was accepted on its own");
+    assert.deepEqual(report.needsFixing, ["film link 1"]);
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "" }]);
+    assert.deepEqual(describeSave(state).needsFixing, [], "cleared on purpose: nothing to fix");
+  });
 });

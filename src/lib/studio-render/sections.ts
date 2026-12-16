@@ -8,6 +8,7 @@
  * global.
  */
 
+import { install as installHighlightUrl } from "@/lib/studio-render/ported/highlight-url";
 import { install as installProfile } from "@/lib/studio-render/ported/profile";
 import { install as installPublicView } from "@/lib/studio-render/ported/public-view";
 import { install as installSports } from "@/lib/studio-render/ported/sports";
@@ -24,6 +25,9 @@ type Registry = {
   location(data: Record<string, unknown>): string;
   fullName(data: Record<string, unknown>): string;
   PRIVATE_SECTIONS: string[];
+  isAcceptableHighlightUrl(url: string): boolean;
+  highlightUrlProblem(raw: unknown): string;
+  highlightHref(raw: unknown): string;
 };
 
 let registry: Registry | null = null;
@@ -32,6 +36,7 @@ function legacy(): Registry {
     const target: Record<string, unknown> = {};
     installSports(target);
     installProfile(target);
+    installHighlightUrl(target);
     installPublicView(target);
     registry = target as unknown as Registry;
   }
@@ -65,6 +70,21 @@ export function editorOrder(profile: Profile, lookOrder: readonly string[]): str
 
 export function sectionHasContent(key: string, profile: Profile): boolean {
   return legacy().sectionHasContent(key, profile.data);
+}
+
+/**
+ * The film-link rule, from Willy's approved `highlight-url.js` (design-v1.3), ported by the converter and
+ * checked against the product's own rule (`src/lib/highlight-url.ts`) in a test, so there is one rule and the
+ * Studio's wording sits on top of it. Empty is acceptable (a row still being filled in).
+ */
+export function highlightUrlProblem(raw: unknown): string {
+  return legacy().highlightUrlProblem(raw);
+}
+export function highlightHref(raw: unknown): string {
+  return legacy().highlightHref(raw);
+}
+export function isAcceptableFilmLink(url: string): boolean {
+  return legacy().isAcceptableHighlightUrl(url);
 }
 
 /** Sections a published page does not show yet: they are built and seen only by the athlete for now. */

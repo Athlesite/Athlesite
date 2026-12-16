@@ -102,3 +102,30 @@ None of these is simulated by the mock save, and U2 shows none of them.
 full test suite, lint, typecheck, the production build and `check-production-build.mjs`. It keeps U2 local and mock only,
 has a ready proof (the golden hashes against the v1.3 reference, and the 150-render equivalence above), and unblocks
 every later slice. Step 5 and the share work wait for the founders.
+
+## Adoption status (U3-0, branch `claude/studio-u3-0-design-v13`)
+
+Design-v1.3 (`7408451`) is adopted. The converter, golden, CSS-scope and static-manifest
+scripts now read `../athlesite-design-ref-v1.3/design-reference` (extracted with
+`git archive`; the v1.2 checkout is untouched). All 240 renders match the v1.3 reference.
+
+- Ported: `highlight-url.ts` (film-link rule and messages) and `qr.ts`; link-preview meta
+  and the hidden coach sheet are in `render.ts`. Calm, print styles and the slow-phone nav fix
+  are in the static `base.css` / `site.js`.
+- Film links: one rule (the ported copy, proven equal to `src/lib/highlight-url.ts` over a
+  15,000-address corpus). The editor shows the message under an invalid link after blur,
+  clears it when fixed, never changes typed text, and accepts empty or unfinished rows.
+- Mock save marks an invalid replacement as "not saved until fixed" without holding back
+  other fields.
+
+### Film-link saving policy for U3 (not implemented against Supabase)
+
+Valid links may be saved. An invalid replacement stays visible locally, marked unsaved. A
+valid saved URL is never overwritten by an empty string only because an edited replacement
+is invalid. Unrelated valid fields save independently. An intentionally cleared link may
+save as empty.
+
+### Observation for Willy
+
+The default footer is the only place that writes `.foot-updated`, and all five looks override
+the footer, so "Updated Month Year" appears only on the hidden coach sheet.

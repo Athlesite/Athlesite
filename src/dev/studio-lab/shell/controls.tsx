@@ -170,7 +170,18 @@ export function ListControl({ spec, profile, onList }: { spec: ListSpec; profile
   const raw = getAt(profile, spec.path);
   const rows: Record<string, unknown>[] = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
   const key = spec.path.join(".");
-  const put = (next: unknown[], kind: string) => onList(spec.path, next, key + ":" + kind);
+  /**
+   * Which boxes show their problem (Willy's `fields.js`): a problem appears once the athlete has left a
+   * non-empty box, stays while they fix it, and goes the moment it is fixed. A box that is not being typed in
+   * also shows it (a link that was already wrong when the page opened, or came back by Undo). Keyed by row and
+   * field; rows moving, going or arriving reset it, so a message never sits on the wrong row.
+   */
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
+  const [focused, setFocused] = useState<string | null>(null);
+  const put = (next: unknown[], kind: string) => {
+    if (kind !== "typing") setShown(new Set());
+    onList(spec.path, next, key + ":" + kind);
+  };
   return (
     <div className="list-field" data-fieldkey={key}>
       <div className="list-rows">
@@ -183,19 +194,36 @@ export function ListControl({ spec, profile, onList }: { spec: ListSpec; profile
               ) : null}
               {spec.fields.map((f) => {
                 const id = `${base}-${i}-${f.key}`;
+                const slot = `${i}:${f.key}`;
                 const set = (value: string) => {
                   const copy = rows.map((r) => ({ ...r }));
                   copy[i] = { ...copy[i], [f.key]: value };
+                  // Fixed: the message is gone, and only comes back after the athlete leaves the box again.
+                  if (f.problem && !f.problem(value) && shown.has(slot)) setShown((s) => { const n = new Set(s); n.delete(slot); return n; });
                   onList(spec.path, copy, `${key}.${i}.${f.key}`);
                 };
+                const value = asText(row[f.key]);
+                const message = f.problem ? f.problem(value) : "";
+                const visible = message !== "" && (shown.has(slot) || focused !== slot);
+                const errId = `${id}-err`;
                 return (
-                  <div className={"field" + (f.short ? " is-short" : "")} key={f.key}>
+                  <div className={"field" + (f.short ? " is-short" : "") + (f.wide ? " is-wide" : "") + (visible ? " is-invalid" : "")} key={f.key}>
                     <label className="field-label" htmlFor={id}>{f.label}</label>
                     {f.kind === "textarea" ? (
-                      <textarea id={id} rows={3} maxLength={f.maxLength} value={asText(row[f.key])} onChange={(e) => set(e.target.value)} />
+                      <textarea id={id} rows={3} maxLength={f.maxLength} value={value} onChange={(e) => set(e.target.value)} />
                     ) : (
-                      <input id={id} type="text" maxLength={f.maxLength} value={asText(row[f.key])} onChange={(e) => set(e.target.value)} autoComplete="off" />
+                      <input
+                        id={id} type="text" maxLength={f.maxLength} placeholder={f.placeholder} value={value} onChange={(e) => set(e.target.value)} autoComplete="off"
+                        inputMode={f.problem ? "url" : undefined} spellCheck={f.problem ? false : undefined}
+                        aria-invalid={visible ? true : undefined} aria-describedby={visible ? errId : undefined}
+                        onFocus={() => setFocused(slot)}
+                        onBlur={() => {
+                          setFocused((now) => (now === slot ? null : now));
+                          if (f.problem && value.trim() !== "") setShown((s) => new Set(s).add(slot));
+                        }}
+                      />
                     )}
+                    {f.problem ? <small className="field-error" id={errId} hidden={!visible}>{visible ? message : ""}</small> : null}
                   </div>
                 );
               })}

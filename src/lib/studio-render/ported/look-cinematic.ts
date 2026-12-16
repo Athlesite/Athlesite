@@ -3,7 +3,7 @@
 /**
  * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
  *
- *   source : design-reference/studio-v1/src/looks/cinematic.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/src/looks/cinematic.js  (design-v1.3, commit 7408451)
  *   sha256 : c71fd5b3e70e6132d72a464ba5be77cfcfad2b8e48d9650ad2fdedfcdb88f672
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (wrapper and window references only)
  *
