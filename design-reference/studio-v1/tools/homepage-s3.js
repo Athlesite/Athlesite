@@ -9,7 +9,7 @@ module.exports = async (t) => {
   const expect = (label, ok, got) => { t.log((ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) problems.push(label); };
   await t.sleep(1200);
   const frames = await t.ev(`return ((window.ATHLESITE_HOW || {}).frames || []).map((f) => f.name)`);
-  const want = ['account-1', 'account-2', 'account-3', 'create-1', 'create-2', 'create-3', 'create-4', 'create-5', 'create-6', 'style-1', 'style-2', 'style-3', 'style-4', 'style-5', 'live-1', 'live-2', 'live-3', 'live-4', 'share-0', 'share-1', 'share-page'];
+  const want = ['account-1', 'account-2', 'account-3', 'create-1', 'create-2', 'create-3', 'create-4', 'create-5', 'create-6', 'style-1', 'style-2', 'style-3', 'style-4', 'style-5', 'live-1', 'live-2', 'live-3', 'live-4', 'share-0', 'share-kit', 'share-1', 'share-page'];
   expect('the screenshot list has every frame', want.every((n) => frames.includes(n)), frames);
   expect('only the first frame loads with the page', (await t.ev(`return [...document.querySelectorAll('#howScreen img')].filter((i) => i.getAttribute('src')).length`)) <= 1, await t.ev(`return [...document.querySelectorAll('#howScreen img')].filter((i) => i.getAttribute('src')).map((i) => i.src.split('/').pop())`));
 
@@ -28,7 +28,7 @@ module.exports = async (t) => {
   const CHECKS = [[0.01, 0, 'account-1'], [0.09, 0, 'create-1'], [0.2, 0, 'create-5'], [0.245, 0, 'create-6'],
     [0.26, 1, 'style-1'], [0.36, 1, 'style-3'], [0.49, 1, 'style-5'],
     [0.51, 2, 'live-1'], [0.6, 2, 'live-2'], [0.74, 2, 'live-4'],
-    [0.775, 3, 'share-0'], [0.82, 3, 'share-1'], [0.9, 3, 'share-page'], [0.99, 3, 'share-page']];
+    [0.775, 3, 'share-0'], [0.81, 3, 'share-kit'], [0.855, 3, 'share-1'], [0.9, 3, 'share-page'], [0.99, 3, 'share-page']];
   let tapSeen = 0, tapOut = 0, pageYs = [];
   for (const [p, step, frame] of CHECKS) {
     const r = await at(p);

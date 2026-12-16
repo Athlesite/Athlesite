@@ -24,6 +24,8 @@
 .look-editorial .hero-standfirst{margin-top:clamp(24px,3vw,40px);max-width:24ch;font:italic var(--d-weight,400) calc(var(--d-scale,1) * clamp(24px,2.4vw,34px))/1.2 var(--serif);animation:ed-rise 1.3s .12s var(--ease) both}
 .look-editorial .hero-byline{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:clamp(24px,3vw,40px);font-size:14px;color:var(--muted);animation:ed-rise 1.3s .2s var(--ease) both}
 .look-editorial .hero-byline i{font-style:normal;color:var(--line)}
+/* No standfirst (a launch page: the tagline is private): the byline sits closer to the name (Astra T12). */
+.look-editorial .hero-name+.hero-byline{margin-top:clamp(16px,1.6vw,24px)}
 .look-editorial .hero-figure{animation:ed-rise 1.5s .1s var(--ease) both}
 .look-editorial .hero-photo{aspect-ratio:4/5;overflow:hidden;background:var(--surface)}
 .look-editorial .hero-photo img{width:100%;height:100%;object-fit:cover}
@@ -173,3 +175,9 @@
 /* ── "Darken the photo" off on the Magazine cover: a lighter fade behind the words only. ── */
 .look-editorial.cover-cover.shade-off .hero-figure::after{background:linear-gradient(0deg,rgba(8,8,8,.5) 0%,rgba(8,8,8,.14) 30%,transparent 48%)}
 .look-editorial.cover-cover.shade-off .hero-copy{text-shadow:0 1px 2px rgba(8,8,8,.5),0 2px 24px rgba(8,8,8,.55)}
+
+/* Film title card (no poster): the provider set in the feature's italic serif, like a magazine section opener. */
+.look-editorial .film-provider{font:italic var(--d-weight,400) clamp(30px,3.6vw,52px)/1 var(--serif);text-transform:none;letter-spacing:-.01em}
+
+/* Magazine cover: the small lines over the photo get a soft dark halo (Astra T15). */
+.look-editorial.cover-cover .hero-copy :is(.hero-rubric,.hero-byline){text-shadow:0 1px 2px rgba(8,8,8,.55),0 0 14px rgba(8,8,8,.45)}

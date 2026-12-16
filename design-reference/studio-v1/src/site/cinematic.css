@@ -46,10 +46,11 @@
 .look-cinematic .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:clamp(18px,3svh,32px)}
 .look-cinematic .btn-light{background:var(--ink);color:var(--bg)}
 .look-cinematic .hero-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--line);padding-top:0;padding-bottom:0}
-.look-cinematic .hero-strip>div{padding:22px 0 26px;display:flex;flex-direction:column-reverse;gap:8px}
+.look-cinematic .hero-strip>div{padding:22px 0 26px;display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:8px} /* labels line up along the top */
 .look-cinematic .hero-strip>div+div{padding-left:24px;border-left:1px solid var(--line)}
 .look-cinematic .hero-strip dd{font:var(--d-style,normal) var(--d-weight,400) calc(var(--d-scale,1) * clamp(30px,3.2vw,44px))/1 var(--display)}
 .look-cinematic .hero-strip dt{font:500 11px/1.2 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.look-cinematic .hero-strip .is-text dd{font-size:calc(var(--d-scale,1) * clamp(22px,2.2vw,32px));line-height:1.05;overflow-wrap:anywhere} /* a hometown is words, not a number */
 @media (max-width:820px){
   .look-cinematic .hero{min-height:max(640px,100svh)}
   .look-cinematic .hero-shade{background:linear-gradient(0deg,var(--bg) 8%,color-mix(in srgb,var(--bg) 70%,transparent) 42%,transparent 75%)}
@@ -57,6 +58,12 @@
   .look-cinematic .hero-strip{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
   .look-cinematic .hero-strip>div:nth-child(3){padding-left:0;border-left:0}
   .look-cinematic .hero-strip>div:nth-child(n+3){border-top:1px solid var(--line)}
+  /* Three credits share one row (not two plus an orphan); one takes the full width. */
+  .look-cinematic .hero-strip[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .look-cinematic .hero-strip[data-n="3"]>div+div{padding-left:14px;border-left:1px solid var(--line)}
+  .look-cinematic .hero-strip[data-n="3"]>div:nth-child(n+3){border-top:0}
+  .look-cinematic .hero-strip[data-n="3"] .is-text dd{font-size:18px}
+  .look-cinematic .hero-strip[data-n="1"]{grid-template-columns:1fr}
   .look-cinematic .hero-actions .btn{flex:1;justify-content:center}
   /* Separators can't know where a line wraps, so phones use spacing instead. */
   .look-cinematic .hero-meta{gap:8px 18px;line-height:1.4}
@@ -209,3 +216,7 @@
    .hero-shade doubled to outrank the cover and mirror shades above. ── */
 .look-cinematic.shade-off .hero-shade.hero-shade{background:linear-gradient(0deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 45%,transparent) 14%,transparent 30%)}
 .look-cinematic.shade-off .hero-inner :is(.hero-kicker,.hero-name,.hero-meta,.hero-tagline){text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 60%,transparent),0 2px 28px color-mix(in srgb,var(--bg) 70%,transparent)}
+
+/* Small cover lines over a bright part of a photo (a white towel, sky): a soft halo in the page color keeps
+   them readable without a box, with the photo darkened or not (Astra T15). */
+.look-cinematic .hero-inner :is(.hero-kicker,.hero-meta,.hero-tagline){text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent),0 0 16px color-mix(in srgb,var(--bg) 65%,transparent)}

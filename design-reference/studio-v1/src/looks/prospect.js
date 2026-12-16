@@ -22,6 +22,12 @@
       { id: 'navy',   label: 'Navy', dark: true, bg: '#0C1320', surface: '#131C2B', ink: '#EAF0F7', muted: '#8B97A8', line: '#22304A', accent: '#5AA2FF', onAccent: '#0C1320' },
     ],
 
+    // What the cover already shows: the Profile table leaves these out rather than repeating them (Astra T13).
+    coverFacts(d, x) {
+      return [x.sportName, x.year && x.year.long, d.classYear, d.position, d.schoolOrTeam, d.jerseyNumber && `No. ${d.jerseyNumber}`, A.location(d),
+        d.heightIn && A.heightLabel(d.heightIn), d.weightLb && `${d.weightLb} lb`, d.gpa, d.division, d.league];
+    },
+
     hero(c) {
       const { esc } = c.h;
       const keys = [
@@ -33,14 +39,15 @@
       // Up to four numbers sit in one row; five or six wrap to three columns, the last cell filling the row.
       const cols = keys.length <= 4 ? keys.length : 3;
       const span = keys.length % cols ? cols - (keys.length % cols) + 1 : 1;
-      const chips = [...c.statuses, c.d.level === 'college' && c.d.division, c.d.level === 'pro' && c.d.league, c.d.jerseyNumber && `No. ${c.d.jerseyNumber}`, A.location(c.d)].filter(Boolean);
+      // The hometown is plain text in the line under the name, not a chip (chips read as buttons; Astra T13).
+      const chips = [...c.statuses, c.d.level === 'college' && c.d.division, c.d.level === 'pro' && c.d.league, c.d.jerseyNumber && `No. ${c.d.jerseyNumber}`].filter(Boolean);
       // Without a photo the header runs full width with a small initials badge, not an empty frame.
       return `<section class="hero" data-section="hero"><div class="wrap hero-grid${c.photo ? '' : ' is-solo'}">
         ${c.photo ? `<figure class="pr-photo"><img src="${esc(c.photo.url)}" decoding="async" alt="${esc(c.photo.alt)}" style="${c.photo.style}" data-field="heroPhoto"></figure>` : ''}
         <div class="pr-main">
           <p class="pr-kicker">${c.photo ? '' : `<span class="pr-badge" aria-hidden="true">${esc(c.initials)}</span>`}${c.h.items(c.kicker, '<i class="sep" aria-hidden="true">·</i>')}</p>
           <h1 class="hero-name" data-field="name">${esc(c.name)}</h1>
-          <p class="pr-line">${c.h.items([c.d.position, c.d.schoolOrTeam].filter(Boolean), '<i class="sep" aria-hidden="true">—</i>')}</p>
+          <p class="pr-line">${c.h.items([c.d.position, c.d.schoolOrTeam, A.location(c.d)].filter(Boolean), '<i class="sep" aria-hidden="true">—</i>')}</p>
           ${chips.length ? `<ul class="pr-chips">${chips.map((x, i) => `<li${i < c.statuses.length ? ' class="is-on"' : ''}>${esc(x)}</li>`).join('')}</ul>` : ''}
           ${keys.length ? `<dl class="pr-keys" style="--cols:${cols}">${keys.map(([v, l], i) => `<div${i === keys.length - 1 && span > 1 ? ` style="--span:${span}"` : ''}><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
           <div class="pr-actions">

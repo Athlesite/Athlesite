@@ -493,6 +493,10 @@ a.btn{text-decoration:none}
   .bar{gap:6px}
   .bar-end{gap:0}
   .bar .icon-btn{width:30px}
+  /* 44px-tall tap areas without changing the look (Astra T16). The bar is too narrow for 44px widths:
+     Undo and Redo keep 30px each (above WCAG's 24px minimum), without overlapping each other. */
+  .bar .icon-btn,.bar-mid .seg [role=radio]{position:relative}
+  .bar .icon-btn::after,.bar-mid .seg [role=radio]::after{content:"";position:absolute;inset:-6px 0}
   .save-state{margin:0 2px}
   .file-btn-menu span{display:none}
   .file-btn-menu,#play{padding:7px 8px}

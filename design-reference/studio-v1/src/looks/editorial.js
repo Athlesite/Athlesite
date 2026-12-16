@@ -50,7 +50,7 @@
           </div>
           ${c.photo ? `<figure class="hero-figure">
             <div class="hero-photo"><img src="${esc(c.photo.url)}" decoding="async" alt="${esc(c.photo.alt)}" style="${c.photo.style}" data-field="heroPhoto"></div>
-            <figcaption>${esc(c.name)}${c.d.schoolOrTeam ? `, ${esc(c.d.schoolOrTeam)}` : ''}</figcaption>
+            ${c.d.schoolOrTeam ? `<figcaption>${esc(c.name)}, ${esc(c.d.schoolOrTeam)}</figcaption>` : ''}
           </figure>` : ''}
         </div>
       </section>`;

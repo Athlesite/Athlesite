@@ -117,6 +117,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .hero-title .accent{color:var(--blue-light)}
 .hero-row{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;margin-top:clamp(20px,3vh,34px)}
 .hero-row p{max-width:420px;margin:0;color:#ffffffd0;font-size:clamp(15px,1.15vw,18px)}
+/* The small hero lines cross the bright towel on phones: a soft dark halo, and a deeper fade at the bottom of the
+   photo there, keep them readable without a box (Astra T15). */
+.hero-copy .eyebrow,.hero-row p{text-shadow:0 1px 2px #05070acc,0 0 18px #05070aa6}
+@media(max-width:640px){.hero-shade{background:linear-gradient(90deg,#05070acc 0%,#05070a66 38%,#05070a00 64%),linear-gradient(0deg,#05070ae0 0%,#05070a8c 30%,#05070a00 58%)}}
 .hero-cta{display:grid;justify-items:end;gap:10px;flex:none}
 .hero-cta small{color:#ffffffb3;font-size:13px}
 @media(max-width:480px){.hero-cta{justify-items:start}}
@@ -276,6 +280,8 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .modal-actions{display:flex;flex-wrap:wrap;gap:12px}
 .modal-actions .btn-ghost{color:#fff}
 .modal-info .modal-note{margin:16px 0 0;font-size:13px;color:#ffffff8c}
+.modal-info .modal-note+.modal-note{margin-top:8px}
+.modal-info .soon{flex:none;padding:2px 8px;border-radius:99px;border:1px solid #ffffff40;font:500 10px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#ffffffb3;white-space:nowrap}
 .modal-nav{position:absolute;z-index:2;top:50%;translate:0 -50%;display:grid;place-items:center;width:46px;height:46px;border:1px solid #ffffff2e;border-radius:50%;background:#ffffff1a;color:#fff;cursor:pointer;transition:background .2s}
 .modal-nav.prev{left:clamp(8px,2vw,28px)}.modal-nav.next{right:clamp(8px,2vw,28px)}
 /* Close: a white pill with its word, so it reads at a glance on the dark glass (a faint round × was easy to miss). */
@@ -404,6 +410,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .claim-line{margin:0;font:400 clamp(36px,8.4vw,150px)/.95 var(--display);text-transform:uppercase;letter-spacing:-.01em;white-space:nowrap}
 .claim-line .dom{color:#ffffff3d}
 .claim-line .slug{color:var(--blue-light)}
+.claim-alt{min-height:44px;margin-left:6px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .claim-line .caret{display:inline-block;width:.06em;height:.8em;margin-left:.04em;vertical-align:-.02em;background:var(--blue-light)}
 .claim-form{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:clamp(32px,5vh,52px) auto 0;max-width:560px}
 .claim-input{display:flex;align-items:center;flex:1 1 300px;min-width:0;height:56px;padding:0 20px;border-radius:999px;background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff26;font:500 15px var(--mono)}
@@ -621,7 +628,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
     <button class="btn btn-blue" type="submit">Claim it</button>
   </form>
   <p class="claim-note" id="claimNote" aria-live="polite"></p>
-  <p class="claim-fine">Accounts are open to athletes 18 and over for now.</p>
+  <p class="claim-fine">You’ll confirm your link when you publish. Accounts are open to athletes 18 and over for now.</p>
 </section>
 </main>
 
@@ -662,6 +669,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <ul id="modalList"></ul>
       <div class="modal-actions"><a class="btn btn-blue" href="../studio-v1/studio.html?start=1" id="modalStart">Start with this style</a><a class="btn btn-ghost" href="../studio-v1/site.html" id="modalFull" target="_blank" rel="noopener">See the full page</a></div>
       <p class="modal-note" id="modalNote"></p>
+      <p class="modal-note">A fictional example. Published pages show the basics at launch: name, sport, class, hometown, height and weight, bio, cover photo and film links. Stats and the parts marked “Coming soon” stay in your Studio for now.</p>
     </div>
   </div>
 </div>
@@ -808,7 +816,7 @@ const BEATS = [
   ['style-1', 'style-2', 'style-3', 'style-4', 'style-5'].map(n => beat(n)),
   ['live-1', 'live-2', 'live-3', 'live-4'].map(n => beat(n)),
   // Share starts on the Studio's own "Link copied" (share-0: the Copy link button after it is pressed).
-  [beat('share-0') || beat('live-4', { tap: null }), beat('share-1'), beat('share-page', { w: 3, scroll: true })],
+  [beat('share-0') || beat('live-4', { tap: null }), beat('share-kit'), beat('share-1'), beat('share-page', { w: 3, scroll: true })],
 ].map(list => list.filter(Boolean));
 const tapEl = Object.assign(document.createElement('i'), { className: 'tap' });
 howScreen.append(tapEl);
@@ -903,11 +911,14 @@ function choices(p, c) {
     lay.gallery === 'folio' && photos >= 3 ? 'Photos as a folio' :
     tone && p.design.photo !== (look.photo || 'color') ? tone :
     ({ hs: 'High school recruiting details', college: 'College recruiting details', pro: 'Team and league details', amateur: 'Club details' })[d.level] || 'Recruiting details';
+  // Only the photo treatment is public at launch among these extras; the rest live in the Studio for now and
+  // say so (CFul's rule: "Coming soon" on unlaunched features; Astra T01).
+  const extraPublic = !!tone && extra === tone;
   return [
     cover && `${/cover$/i.test(cover.label) ? cover.label : cover.label + ' cover'}${lay.mirror ? ', mirrored' : ''}`, // "Magazine cover", not "Magazine cover cover"
     `${c.palette.label} colors${p.design.accent ? ', their own accent' : ''}`,
     c.type.label && `${c.type.label} type${c.type.note ? ': ' + c.type.note.charAt(0).toLowerCase() + c.type.note.slice(1) : ''}`,
-    extra,
+    extraPublic ? extra : { t: extra, soon: true },
   ].filter(Boolean);
 }
 const SITES = A.renderCard ? [...ORDER.filter(k => EX[k]), ...Object.keys(EX).filter(k => !ORDER.includes(k))].map(slug => {
@@ -1108,7 +1119,7 @@ function fill(s) {
   $('#modalStyle').innerHTML = `<span class="ex">Example</span><span class="nb">${esc(s.style)} style ·</span> <span class="nb">${esc(s.sport)}</span>`;
   $('#modalTitle').textContent = s.name;
   $('#modalDesc').textContent = s.desc;
-  $('#modalList').innerHTML = s.list.map(t => `<li>${esc(t)}</li>`).join('');
+  $('#modalList').innerHTML = s.list.map(x => typeof x === 'string' ? `<li>${esc(x)}</li>` : `<li>${esc(x.t)} <span class="soon">Coming soon</span></li>`).join('');
   $('#modalStart').href = `${STUDIO}studio.html?start=1&from=${encodeURIComponent(s.slug)}`;
   $('#modalFull').href = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}`;
   $('#modalNote').textContent = `Your own words and photos, in ${s.first}’s design.`;
@@ -1332,7 +1343,15 @@ $('#claimForm').addEventListener('submit', e => {
   const v = slugify(claimInput.value);
   if (v !== claimInput.value) { claimInput.value = v; claimSlug.textContent = v || 'yourname'; }
   const problem = slugProblem(v);
-  if (problem) { claimNote.textContent = problem; claimInput.setAttribute('aria-invalid', 'true'); claimInput.focus(); return; }
+  if (problem) {
+    // A suggested free name is a button that fills it in, not something to retype on a phone (Astra T22).
+    const alt = TAKEN.has(v) && (problem.match(/Try ([a-z0-9-]+)\.$/) || [])[1];
+    if (alt) {
+      claimNote.innerHTML = `That one’s taken. <button type="button" class="claim-alt">Use ${esc(alt)}</button>`;
+      claimNote.querySelector('.claim-alt').addEventListener('click', () => { claimInput.value = alt; claimSlug.textContent = alt; claimNote.textContent = ''; claimInput.removeAttribute('aria-invalid'); fitClaim(); claimInput.focus(); });
+    } else claimNote.textContent = problem;
+    claimInput.setAttribute('aria-invalid', 'true'); claimInput.focus(); return;
+  }
   // Into the Studio setup; the link name they claimed goes with them onto their new page.
   location.href = `../studio-v1/studio.html?start=1&slug=${encodeURIComponent(v)}`;
 });

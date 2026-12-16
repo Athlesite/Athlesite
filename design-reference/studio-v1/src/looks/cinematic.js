@@ -25,9 +25,14 @@
 
     hero(c) {
       const { esc } = c.h;
+      // The credits: featured stats first, then the public facts, so a launch page (stats private) shows a
+      // complete row (height, weight, hometown) instead of one orphaned number (Astra T09).
+      const place = A.location(c.d);
       const strip = [
         ...c.featured.map((s) => [s.value, s.label, s]),
-        ...(c.featured.length < 4 && c.d.heightIn ? [[A.heightLabel(c.d.heightIn), 'Height']] : []),
+        ...(c.d.heightIn ? [[A.heightLabel(c.d.heightIn), 'Height']] : []),
+        ...(c.d.weightLb ? [[String(c.d.weightLb), 'Weight (lb)']] : []),
+        ...(place ? [[place, 'From', null, true]] : []),
       ].slice(0, 4);
       const hasFilm = c.sections.includes('film');
       return `<section class="hero" data-section="hero">
@@ -45,7 +50,7 @@
             ${c.contact ? `<a class="btn btn-ghost" href="${esc(c.contact)}">Contact</a>` : ''}
           </div>` : ''}
         </div>
-        ${strip.length ? `<dl class="hero-strip wrap">${strip.map(([v, l, s]) => `<div${s ? c.h.item('stats', s) : ''}><dd>${esc(v)}</dd><dt>${esc(l)}</dt></div>`).join('')}</dl>` : ''}
+        ${strip.length ? `<dl class="hero-strip wrap" data-n="${strip.length}">${strip.map(([v, l, s, text]) => `<div${s ? c.h.item('stats', s) : ''}${text ? ' class="is-text"' : ''}><dd>${esc(v)}</dd><dt>${esc(l)}</dt></div>`).join('')}</dl>` : ''}
       </section>`;
     },
 

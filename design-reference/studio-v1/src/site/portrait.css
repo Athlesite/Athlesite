@@ -151,3 +151,7 @@
 /* Results: quiet — serif marks, small placard type */
 .look-portrait .res-table{--res-key-font:var(--serif);--res-key-weight:400;--res-key-style:var(--d-style,normal);--res-key-size:calc(var(--d-scale,1) * clamp(26px,2.4vw,34px))}
 .look-portrait .res-table tbody th{font-weight:400}
+
+/* Film title card (no poster): a quiet gallery label, the provider in the serif, small and spaced. */
+.look-portrait .film-provider{font:400 clamp(26px,3vw,40px)/1 var(--serif);text-transform:none;letter-spacing:.02em}
+.look-portrait .film-poster.is-plain{background:var(--surface)}

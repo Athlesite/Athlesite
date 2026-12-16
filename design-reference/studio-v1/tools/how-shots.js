@@ -131,10 +131,14 @@ module.exports = async (t) => {
   // here, since headless Chrome has no clipboard to write to.
   await t.ev(`document.querySelector('.pub-copy').textContent = 'Link copied'; return 1`);
   await shot('share-0');
+  // The share kit under it: the QR code for camps and printouts, the story image, the coach sheet (v1.3+).
+  await t.ev(`document.querySelector('.pub-kit').scrollIntoView({ block: 'center' }); return 1`); await t.sleep(500);
+  await shot('share-kit');
 
   // ———— 4 · Share: his link, opened on someone else's phone ————
   // The opening, held where his name fills the screen, then the settled page (the homepage scrolls it).
-  const site = 'file:///' + path.join(STUDIO, 'site.html').split(path.sep).join('/') + '?ex=jordan-bell&embed=1';
+  // The public page, exactly what a coach opens at launch (the full example showed private things like his number).
+  const site = 'file:///' + path.join(STUDIO, 'site.html').split(path.sep).join('/') + '?ex=jordan-bell&embed=1&view=public';
   await t.send('Page.navigate', { url: site + '&introAt=p3' });
   // Wait until the held intro is really drawn (fonts in, name placed): a fixed wait caught a black frame.
   for (let i = 0; i < 40 && !(await t.ev(`return !!document.querySelector('.intro.is-p3') && document.fonts.status === 'loaded'`).catch(() => false)); i++) await t.sleep(200);

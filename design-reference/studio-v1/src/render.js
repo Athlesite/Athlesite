@@ -139,7 +139,7 @@
     ].filter(([, v]) => v);
   }
 
-  /** Poster for a film card: its own poster, else the first gallery photo, else the cover at its focal point. */
+  /** Poster for a film card: its own poster, else the first gallery photo, else none (a title card). */
   /** A gallery photo's or poster's focus point as object-position ('' = the middle). Numbers only. */
   function focusStyle(item) {
     if (!item || (typeof item.x !== 'number' && typeof item.y !== 'number')) return '';
@@ -152,7 +152,7 @@
     const own = item.poster ? item : null, g = own ? null : c.d.gallery.find((x) => x.src);
     const src = own ? own.poster : g && g.src;
     if (src) return `<img src="${esc(src)}" decoding="async" alt="" loading="lazy"${focusStyle(own || g)}>`;
-    if (c.photo) return `<img src="${esc(c.photo.url)}" decoding="async" alt="" loading="lazy" style="${c.photo.style}">`;
+    // Never the cover photo again: it read as a still from the video, and every clip looked the same (Astra T14).
     return '';
   }
 
@@ -212,7 +212,12 @@
     // "Your Name" is an editing prompt only: a real page never invents a name (Astra B03, "Kai Name").
     const editing = !!(opts && opts.prompts);
     const name = A.fullName(d) || (editing ? 'Your Name' : '');
-    const sections = A.visibleSections({ data: d, design }, look.order);
+    // A look whose cover already shows the facts (Prospect) keeps only the new ones in its details section, and
+    // drops that section when nothing new is left (Astra T13: the same six facts twice).
+    const onCover = look.coverFacts ? new Set(look.coverFacts(d, { sportName: sportName(d), year: yearLabels(d) }).filter(Boolean).map(String)) : null;
+    const detailFacts = onCover ? facts(d).filter(([, v]) => !onCover.has(String(v))) : facts(d);
+    let sections = A.visibleSections({ data: d, design }, look.order);
+    if (onCover && !detailFacts.length && !contactHref(d)) sections = sections.filter((k) => k !== 'details');
     const featured = d.stats.filter((s) => s.value).slice(0, 3);
     const titles = Object.assign(
       { film: sport.filmTitle, stats: sport.statsTitle, results: A.resultsSetup(d).title, story: 'About', milestones: 'Milestones', gallery: 'Gallery', details: 'Details', custom: d.custom.title || 'More', nil: d.firstName ? `Work with ${d.firstName}` : 'Work with me' },
@@ -230,7 +235,7 @@
       photo: d.heroPhotoUrl ? { url: d.heroPhotoUrl, alt: d.heroPhotoAlt || name, style: photoStyle(d) } : null,
       contact: contactHref(d),
       socials: socialLinks(d),
-      facts: facts(d),
+      facts: detailFacts,
       statuses: statuses(d),
       year: yearLabels(d),
       sportName: sportName(d),
@@ -278,7 +283,7 @@
           <h2 class="sec-title" data-reveal>${esc(c.titles.film)}</h2>
           <div class="film-body">
             <a class="film-lead" ${lead.url ? `href="${esc(lead.url)}" target="_blank" rel="noopener"` : ''} data-reveal${c.h.item('highlightLinks', lead)}>
-              <span class="film-poster">${poster}${lead.url ? '<span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>' : ''}</span>
+              <span class="film-poster${poster ? '' : ' is-plain'}">${poster || (lead.url ? `<span class="film-provider" aria-hidden="true">${esc(platformOf(lead.url))}</span>` : '')}${lead.url ? '<span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>' : ''}</span>
               <span class="film-caption"><strong>${esc(lead.label || 'Highlights')}</strong>${lead.url ? `<small>Watch on ${esc(platformOf(lead.url))} ↗</small>` : c.opts && c.opts.prompts ? '<small>No link yet: add one in Film to make it playable</small>' : ''}</span>
             </a>
             ${rest.length ? `<ul class="film-list">${rest.map((x, i) => `<li data-reveal${c.h.item('highlightLinks', x)}><a ${x.url ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span class="film-index">${String(i + 2).padStart(2, '0')}</span><span class="film-label">${esc(x.label || 'Highlights')}</span>${x.url ? `<span class="film-platform">${esc(platformOf(x.url))} ↗</span>` : ''}</a></li>`).join('')}</ul>` : ''}

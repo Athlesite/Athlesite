@@ -1490,17 +1490,17 @@
    ],
    "stats": [
     {
-     "label": "Podiums",
+     "label": "Podiums, 2025–26",
      "value": "7",
      "context": "2025–26 season"
     },
     {
-     "label": "Best finish",
+     "label": "Best Grand Prix",
      "value": "2nd",
      "context": "Grand Prix, slopestyle"
     },
     {
-     "label": "Contest wins",
+     "label": "Wins in 2025",
      "value": "2",
      "context": "2025"
     }

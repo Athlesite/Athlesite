@@ -208,3 +208,6 @@
    and a soft shadow of the page colour on the words. The stat tiles keep their own solid backs. ── */
 .look-highlight.shade-off .hero-shade.hero-shade{background:linear-gradient(0deg,color-mix(in srgb,var(--bg) 85%,transparent) 0%,transparent 28%)}
 .look-highlight.shade-off .hero-inner :is(.hero-tag,.hero-name,.hero-tagline){text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 60%,transparent),0 2px 28px color-mix(in srgb,var(--bg) 70%,transparent)}
+
+/* Small cover lines over a bright part of a photo: a soft halo in the page color (Astra T15). */
+.look-highlight .hero-inner :is(.hero-tag,.hero-tagline){text-shadow:0 1px 2px color-mix(in srgb,var(--bg) 70%,transparent),0 0 16px color-mix(in srgb,var(--bg) 65%,transparent)}
