@@ -61,7 +61,7 @@ describe("the Studio bridge in the preview document", () => {
 describe("the bridge script, run", () => {
   /** A frame whose parent is a spy: the script is run in a real (scriptless-by-default) DOM, in the frame's own window. */
   function run(edit: boolean) {
-    const dom = new JSDOM("<!doctype html><body><div data-section=\"film\" data-field=\"name\"><section data-section=\"stats\"><div data-field=\"bio\"><span id=\"inner\">x</span></div></section></div><div data-section=\"nav\"><a id=\"link\" href=\"#stats\">a link</a></div></body>", { runScripts: "outside-only", url: ORIGIN + "/" });
+    const dom = new JSDOM("<!doctype html><body><div data-section=\"film\"><section data-section=\"stats\"><div data-field=\"name\"><div data-field=\"bio\"><span id=\"inner\">x</span></div></div></section></div><div data-section=\"nav\"><a id=\"link\" href=\"#stats\">a link</a></div></body>", { runScripts: "outside-only", url: ORIGIN + "/" });
     const win = dom.window as unknown as Window & typeof globalThis & { eval(code: string): unknown };
     const sent: unknown[] = [];
     const scrolled: number[] = [];
@@ -69,6 +69,7 @@ describe("the bridge script, run", () => {
     (win as unknown as { scrollTo: (x: number, y: number) => void }).scrollTo = (_x, y) => void scrolled.push(y);
     // In a top-level window, parent is the window itself: the spy stands in for the shell.
     win.postMessage = ((message: unknown) => void sent.push(message)) as typeof win.postMessage;
+    const untouched = dom.serialize();
     win.eval(studioBridge(ORIGIN, edit));
     const from = (source: unknown, data: unknown) => win.dispatchEvent(new win.MessageEvent("message", { data, source: source as MessageEventSource }));
     // Another window of the same page: a nested frame.
@@ -76,7 +77,7 @@ describe("the bridge script, run", () => {
     win.document.body.appendChild(frame);
     // Values posted by the script come from another realm: compare them as JSON.
     const messages = () => JSON.parse(JSON.stringify(sent)) as unknown[];
-    return { dom, win, sent, scrolled, from, other: frame.contentWindow as Window, messages };
+    return { dom, win, sent, scrolled, from, other: frame.contentWindow as Window, messages, untouched, frame };
   }
 
   it("says it is ready when loaded, and reports the final position the moment the page goes away", () => {
@@ -109,15 +110,19 @@ describe("the bridge script, run", () => {
     }
   });
 
-  it("changes nothing in the page it is in, whatever happens", () => {
+  it("changes nothing in the page it is in, whatever happens, including at start-up and when its timer fires", async () => {
     for (const edit of [true, false]) {
       const t = run(edit);
+      // The only difference from the page as it was before the script ran is the frame the test itself added.
+      t.frame.remove();
+      assert.equal(t.dom.serialize(), t.untouched, "start-up wrote nothing");
       const before = t.dom.serialize();
       t.win.dispatchEvent(new t.win.Event("load"));
       t.win.dispatchEvent(new t.win.Event("scroll"));
       t.win.dispatchEvent(new t.win.Event("pagehide"));
       t.dom.window.document.getElementById("inner")!.dispatchEvent(new t.win.MouseEvent("click", { bubbles: true }));
       t.from(t.win, { studio: "scrollTo", y: 10 });
+      await new Promise((resolve) => setTimeout(resolve, 200)); // the throttled scroll report fires
       assert.equal(t.dom.serialize(), before, "the document is byte for byte the same (no DOM write of any kind)");
       // Everything it says is one of its four shapes.
       for (const m of t.messages() as { studio: string }[]) assert.ok(["ready", "scroll", "pick"].includes(m.studio), JSON.stringify(m));
@@ -234,7 +239,8 @@ describe("the render request", () => {
       // Styles may only point at data: or the page's own photos.
       const styles = [...everything.filter((e) => e.hasAttribute("style")).map((e) => e.getAttribute("style")!), ...[...dom.window.document.querySelectorAll("style")].map((e) => e.textContent ?? "")];
       for (const css of styles) {
-        for (const m of css.matchAll(/url\(\s*([^)]*)\)/g)) assert.ok(/^["']?(data:|assets\/img\/[A-Za-z0-9._\-/]+["']?$)/.test(m[1].trim()) && !m[1].includes(".."), "style url: " + m[1].slice(0, 60));
+        assert.ok(!/image-set\(|(^|[^\w-])src\(|expression\(|behavior:/i.test(css), "no other way to fetch from CSS");
+        for (const m of css.matchAll(/url\(\s*([^)]*)\)/gi)) assert.ok(/^["']?(data:|assets\/img\/[A-Za-z0-9._\-/]+["']?$)/.test(m[1].trim()) && !m[1].includes(".."), "style url: " + m[1].slice(0, 60));
         assert.ok(!/@import/i.test(css));
       }
       const injected = dom.window.document.querySelectorAll("img[src], script[src], link[href]");
