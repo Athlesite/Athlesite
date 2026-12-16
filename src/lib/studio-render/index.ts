@@ -107,3 +107,36 @@ export function withLook(profile: StudioPageProfile, look: LookId): StudioPagePr
   copy.design = { ...copy.design, look, palette: "", type: "", layout: { ...layout, cover: "" } };
   return copy;
 }
+
+/** What the Studio panel needs to know about a look. Plain data, safe to hand to the browser. */
+export type LookCatalogEntry = {
+  id: LookId;
+  name: string;
+  line: string;
+  order: string[];
+  filmLayout: string;
+  palettes: { id: string; label: string; dark: boolean; bg: string; ink: string; accent: string }[];
+  types: { id: string; label: string; note: string }[];
+  covers: { id: string; label: string }[];
+};
+
+export function lookCatalog(): LookCatalogEntry[] {
+  const looks = legacy().LOOKS as unknown as Record<string, Record<string, unknown>>;
+  const text = (value: unknown, fallback = "") => (typeof value === "string" ? value : fallback);
+  return LOOK_IDS.map((id) => {
+    const look = looks[id] ?? {};
+    const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? (value as Record<string, unknown>[]) : []);
+    return {
+      id,
+      name: text(look.name, id),
+      line: text(look.line),
+      order: Array.isArray(look.order) ? (look.order as unknown[]).filter((k): k is string => typeof k === "string") : [],
+      filmLayout: text(look.filmLayout),
+      palettes: list(look.palettes).map((p) => ({
+        id: text(p.id), label: text(p.label), dark: p.dark === true, bg: text(p.bg), ink: text(p.ink), accent: text(p.accent),
+      })),
+      types: list(look.types).map((t) => ({ id: text(t.id), label: text(t.label), note: text(t.note) })),
+      covers: list(look.covers).map((c) => ({ id: text(c.id), label: text(c.label) })),
+    };
+  });
+}

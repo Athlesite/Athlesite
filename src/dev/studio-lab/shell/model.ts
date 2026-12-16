@@ -1,0 +1,254 @@
+/**
+ * The Studio shell's state: one profile, its undo history, what is on screen, and a MOCK save.
+ * LOCAL DEVELOPMENT ONLY. Pure: no browser, no network, no storage.
+ *
+ * Willy's Studio (design-v1.2 `store.js`) keeps one profile `{ data, design }` as the whole truth;
+ * every change goes through `commit`, a burst of changes to one thing is one undo step, and the
+ * panel and the preview only read it. This is the same model, as a reducer.
+ *
+ * Saving is a stand-in. Nothing is written anywhere: not to storage, not to a server. "Saved"
+ * therefore only ever means "the mock accepted it", and the status says so. Anything the draft
+ * cannot keep (`studioToDraft(...).unsupported`) counts as unsaved work for as long as it has a
+ * value, so a navigation warning protects it too. See docs/proposals/studio-u2-shell.md.
+ */
+
+import { studioNameOf, studioToDraft, diffFields, type StudioProfile } from "@/lib/studio-draft-mapping";
+import { editorOrder, hiddenOf, normalizeForEditing, type Profile } from "@/lib/studio-render/sections";
+import type { LookCatalogEntry } from "@/lib/studio-render/index";
+
+export type Screen = "home" | "design" | `section:${string}`;
+export type View = "edit" | "visitor";
+export type Device = "desktop" | "phone";
+export type Sheet = "peek" | "half" | "full";
+
+export const HISTORY_LIMIT = 100;
+/** Changes to the same thing within this window share one undo step (Willy: 900 ms). */
+export const MERGE_MS = 900;
+
+export type ShellState = {
+  profile: Profile;
+  past: Profile[];
+  future: Profile[];
+  lastKey: string | null;
+  lastAt: number;
+  /** What the mock last accepted. Never anything real. */
+  saved: Profile;
+  savedAt: number | null;
+  /** A mock save is "in flight" until `finishMockSave`. */
+  saving: boolean;
+  view: View;
+  device: Device;
+  screen: Screen;
+  sheet: Sheet;
+  /** Counts "Play opening" presses; the preview plays the opening once per change. */
+  opening: number;
+  /** A field to bring into view and focus, set by clicking the page. */
+  focus: { section: string | null; field: string | null; nonce: number } | null;
+};
+
+const clone = <T,>(value: T): T => structuredClone(value);
+
+export function initialState(profile: Profile): ShellState {
+  return {
+    profile: clone(profile),
+    past: [],
+    future: [],
+    lastKey: null,
+    lastAt: 0,
+    saved: clone(profile),
+    savedAt: null,
+    saving: false,
+    view: "edit",
+    device: "desktop",
+    screen: "home",
+    sheet: "peek",
+    opening: 0,
+    focus: null,
+  };
+}
+
+export type Action =
+  | { type: "commit"; change: (draft: Profile) => void; key?: string | null; now: number }
+  | { type: "undo" }
+  | { type: "redo" }
+  | { type: "view"; view: View }
+  | { type: "device"; device: Device }
+  | { type: "go"; screen: Screen }
+  | { type: "sheet"; sheet: Sheet }
+  | { type: "play" }
+  | { type: "pick"; section: string | null; field: string | null }
+  | { type: "mock-save-start" }
+  | { type: "mock-save-finish"; now: number };
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export function reduce(state: ShellState, action: Action): ShellState {
+  switch (action.type) {
+    case "commit": {
+      const draft = clone(state.profile);
+      action.change(draft);
+      if (same(draft, state.profile)) return state;
+      const key = action.key ?? null;
+      const merge = key !== null && key === state.lastKey && action.now - state.lastAt < MERGE_MS;
+      const past = merge ? state.past : [...state.past, state.profile].slice(-HISTORY_LIMIT);
+      return { ...state, profile: draft, past, future: [], lastKey: key, lastAt: action.now };
+    }
+    case "undo": {
+      if (state.past.length === 0) return state;
+      const profile = state.past[state.past.length - 1];
+      return { ...state, profile, past: state.past.slice(0, -1), future: [...state.future, state.profile], lastKey: null };
+    }
+    case "redo": {
+      if (state.future.length === 0) return state;
+      const profile = state.future[state.future.length - 1];
+      return { ...state, profile, future: state.future.slice(0, -1), past: [...state.past, state.profile], lastKey: null };
+    }
+    case "view":
+      return state.view === action.view ? state : { ...state, view: action.view, sheet: action.view === "visitor" ? "peek" : state.sheet };
+    case "device":
+      return state.device === action.device ? state : { ...state, device: action.device };
+    case "go":
+      return state.screen === action.screen ? state : { ...state, screen: action.screen };
+    case "sheet":
+      return { ...state, sheet: action.sheet };
+    case "play":
+      return { ...state, opening: state.opening + 1 };
+    case "pick": {
+      const section = action.section && /^[a-z]+$/.test(action.section) ? action.section : null;
+      const field = action.field && /^[A-Za-z]+$/.test(action.field) ? action.field : null;
+      if (section === null && field === null) return state;
+      const target = fieldSection(field) ?? section;
+      const screen: Screen = target && target !== "hero" && target !== "nav" && target !== "footer" ? (`section:${target}` as Screen) : "section:cover";
+      return {
+        ...state,
+        screen,
+        sheet: state.sheet === "peek" ? "half" : state.sheet,
+        focus: { section: target, field, nonce: (state.focus?.nonce ?? 0) + 1 },
+      };
+    }
+    case "mock-save-start":
+      return state.saving ? state : { ...state, saving: true };
+    case "mock-save-finish":
+      // The mock accepts whatever the profile is NOW, which may be newer than when it started.
+      return { ...state, saving: false, saved: clone(state.profile), savedAt: action.now };
+  }
+}
+
+/** Page fields that open a section when clicked (Willy's `S.fieldFor`). */
+function fieldSection(field: string | null): string | null {
+  switch (field) {
+    case "name": case "tagline": case "number": case "heroPhoto": return "cover";
+    case "bio": return "story";
+    default: return null;
+  }
+}
+
+export const canUndo = (state: ShellState) => state.past.length > 0;
+export const canRedo = (state: ShellState) => state.future.length > 0;
+
+// ——— The mock save and the unsaved-work count ———
+
+export type SaveReport = {
+  /** For the status line's colour: "saving" while the mock works or edits wait, else "saved". */
+  state: "saving" | "saved";
+  /** Studio names of edits the mock has not accepted yet. */
+  pending: string[];
+  /** Studio names of fields with a value that a draft has no place for. They count as unsaved. */
+  cannotSave: string[];
+  /** Pending plus cannot-save: what leaving the page would lose. */
+  unsavedCount: number;
+  text: string;
+  detail: string;
+};
+
+/** Names for design pieces in plain words. */
+const DESIGN_WORDS: Record<string, string> = { design_settings: "page design" };
+
+/** Design settings the athlete has not touched are the look's own defaults: nothing of theirs to lose. */
+function untouchedDesign(profile: Profile, path: string): boolean {
+  const defaults = normalizeForEditing({});
+  const at = path.split(".");
+  return JSON.stringify(getAt(profile, ["design", ...at])) === JSON.stringify(getAt(defaults, ["design", ...at]));
+}
+
+export function describeSave(state: ShellState): SaveReport {
+  const now = studioToDraft(state.profile as StudioProfile);
+  const cannotSave = [
+    ...now.unsupported.data.map((key) => key),
+    ...now.unsupported.social.map((key) => `social.${key}`),
+    ...now.unsupported.design.filter((path) => !untouchedDesign(state.profile, path)).map((path) => `design.${path}`),
+  ].sort();
+  const blocked = new Set(cannotSave);
+  const before = studioToDraft(state.saved as StudioProfile);
+  const changed = Object.keys(diffFields(before.fields, now.fields));
+  const pending = changed.map((field) => DESIGN_WORDS[field] ?? studioNameOf(field)).filter((name) => !blocked.has(name));
+  const unsavedCount = pending.length + cannotSave.length;
+
+  const waiting = state.saving || pending.length > 0;
+  const mock = "Mock only: nothing is stored anywhere.";
+  let text: string;
+  if (state.saving) text = "Mock-saving…";
+  else if (pending.length > 0) text = pending.length === 1 ? "1 edit not mock-saved yet" : `${pending.length} edits not mock-saved yet`;
+  else if (state.savedAt === null && cannotSave.length === 0) text = "Mock save: nothing changed yet";
+  else text = "Mock-saved, nothing stored";
+  if (cannotSave.length > 0) text += ` · ${cannotSave.length} ${cannotSave.length === 1 ? "field" : "fields"} can’t be saved yet`;
+
+  const lines = [mock];
+  if (pending.length > 0) lines.push(`Waiting for the mock save: ${pending.join(", ")}.`);
+  if (cannotSave.length > 0) {
+    lines.push(
+      `${cannotSave.length} ${cannotSave.length === 1 ? "field has" : "fields have"} nowhere to be saved yet and would be lost if you left now: ${cannotSave.join(", ")}.`
+    );
+  }
+  return { state: waiting ? "saving" : "saved", pending, cannotSave, unsavedCount, text, detail: lines.join(" ") };
+}
+
+// ——— Edits ———
+
+/** Sets a value at a path inside the profile, creating objects on the way. Never touches other keys. */
+export function setAt(profile: Profile, path: readonly (string | number)[], value: unknown): void {
+  let at = profile as unknown as Record<string | number, unknown>;
+  for (let i = 0; i < path.length - 1; i += 1) {
+    const key = path[i];
+    if (key === "__proto__" || key === "constructor" || key === "prototype") return;
+    const next = at[key];
+    if (typeof next !== "object" || next === null) at[key] = typeof path[i + 1] === "number" ? [] : {};
+    at = at[key] as Record<string | number, unknown>;
+  }
+  const last = path[path.length - 1];
+  if (last === "__proto__" || last === "constructor" || last === "prototype") return;
+  at[last] = value;
+}
+
+export function getAt(profile: Profile, path: readonly (string | number)[]): unknown {
+  let at: unknown = profile;
+  for (const key of path) {
+    if (typeof at !== "object" || at === null) return undefined;
+    at = (at as Record<string | number, unknown>)[key];
+  }
+  return at;
+}
+
+export function moveSection(profile: Profile, look: LookCatalogEntry | undefined, key: string, by: -1 | 1): void {
+  const order = editorOrder(profile, look?.order ?? []);
+  const from = order.indexOf(key);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= order.length) return;
+  order.splice(to, 0, order.splice(from, 1)[0]);
+  profile.design.order = order;
+}
+
+export function toggleSection(profile: Profile, key: string): void {
+  const hidden = hiddenOf(profile);
+  profile.design.hidden = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key];
+}
+
+/** A look keeps the athlete's own accent, layouts and photo choice; palette, fonts and cover belong to the look. */
+export function chooseLook(profile: Profile, look: LookCatalogEntry): void {
+  if (profile.design.look === look.id) return;
+  const layout = (profile.design.layout ?? {}) as Record<string, unknown>;
+  profile.design.look = look.id;
+  profile.design.palette = look.palettes[0]?.id ?? "";
+  profile.design.type = "";
+  profile.design.layout = { ...layout, cover: "" };
+}

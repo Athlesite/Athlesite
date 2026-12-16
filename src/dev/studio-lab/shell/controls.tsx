@@ -1,0 +1,221 @@
+"use client";
+
+/**
+ * The Studio's controls, in React, using the approved class names so Willy's stylesheet styles
+ * them unchanged (`studio.css`, scoped under `.studio-root`). LOCAL DEVELOPMENT ONLY.
+ *
+ * Ported from `src/studio/panel.js` (Seg, Cards, Switch, Block) and `src/studio/fields.js` (Text,
+ * Select, List). Not ported: the pill's slide is done with a measured transform (as Willy's
+ * does), but screen slides, drag-to-reorder and the "is-new" entrance are not (U3).
+ */
+
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
+import { getAt } from "@/dev/studio-lab/shell/model";
+import type { Field, ListSpec } from "@/dev/studio-lab/shell/editors";
+import type { Profile } from "@/lib/studio-render/sections";
+
+export function Icon({ d, solid = false }: { d: string; solid?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={solid ? "solid" : undefined}>
+      <path d={d} />
+    </svg>
+  );
+}
+
+export const ICONS = {
+  back: "M15 5l-7 7 7 7",
+  go: "M9 5l7 7-7 7",
+  play: "M8 5v14l11-7z",
+  undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
+  up: "M6 15l6-6 6 6",
+  down: "M6 9l6 6 6-6",
+  remove: "M6 6l12 12M18 6L6 18",
+  add: "M12 5v14M5 12h14",
+  eyeOn: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  eyeOff: "M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.3 6.4C3.7 8.1 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4.1-.9",
+} as const;
+
+export function Block({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="block">
+      <header>
+        <h3>{title}</h3>
+        {hint ? <p>{hint}</p> : null}
+      </header>
+      <div className="block-body">{children}</div>
+    </section>
+  );
+}
+
+/** Arrow keys move through a radio group, like native radios. */
+function radioKeys(event: React.KeyboardEvent<HTMLElement>) {
+  const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+  if (!(event.key in keys)) return;
+  const group = event.currentTarget;
+  const items = [...group.querySelectorAll<HTMLElement>("[role=radio]:not(:disabled)")];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  if (at < 0) return;
+  event.preventDefault();
+  const next = items[(at + keys[event.key] + items.length) % items.length];
+  next.focus();
+  next.click();
+}
+
+export type Choice = { id: string; label: string; short?: string };
+
+/** Segmented choice with a pill that slides under the selected option. */
+export function Seg({ label, value, items, onPick, wrap = false }: { label: string; value: string; items: Choice[]; onPick: (id: string) => void; wrap?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const selected = root.current?.querySelector<HTMLElement>("[aria-checked=true]");
+    if (selected) setPill({ x: selected.offsetLeft, y: selected.offsetTop, w: selected.offsetWidth, h: selected.offsetHeight });
+  }, [value, items.length]);
+  return (
+    <div className={"seg" + (wrap ? " seg-wrap" : "")} role="radiogroup" aria-label={label} ref={root} onKeyDown={radioKeys}>
+      <span
+        className="pill"
+        aria-hidden="true"
+        style={pill ? { transform: `translate(${pill.x}px, ${pill.y}px)`, width: pill.w, height: pill.h } : { display: "none" }}
+      />
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="radio"
+          aria-checked={item.id === value}
+          tabIndex={item.id === value || (!items.some((i) => i.id === value) && item === items[0]) ? 0 : -1}
+          onClick={() => onPick(item.id)}
+        >
+          {item.short ? (<><span className="seg-long">{item.label}</span><span className="seg-short">{item.short}</span></>) : item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Switch({ label, checked, onToggle, disabled }: { label: string; checked: boolean; onToggle: (on: boolean) => void; disabled?: boolean }) {
+  return (
+    <button type="button" className="switch" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onToggle(!checked)}>
+      <span className="switch-label">{label}</span>
+      <span className="switch-track" aria-hidden="true"><span /></span>
+    </button>
+  );
+}
+
+/** A list of option cards (looks, fonts, palettes). */
+export function Cards({ label, className, value, items, onPick }: { label: string; className: string; value: string; items: { id: string; node: ReactNode }[]; onPick: (id: string) => void }) {
+  return (
+    <div className={className} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
+      {items.map((item, i) => (
+        <button
+          key={item.id}
+          type="button"
+          role="radio"
+          aria-checked={item.id === value}
+          tabIndex={item.id === value || (!items.some((x) => x.id === value) && i === 0) ? 0 : -1}
+          style={{ ["--i" as string]: i }}
+          onClick={() => onPick(item.id)}
+        >
+          {item.node}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const asText = (value: unknown) => (typeof value === "string" ? value : typeof value === "number" && Number.isFinite(value) ? String(value) : "");
+
+/** One field bound to a path in the profile. */
+export function FieldControl({ field, profile, onChange }: { field: Field; profile: Profile; onChange: (path: readonly string[], value: unknown) => void }) {
+  const id = useId();
+  const value = getAt(profile, field.path);
+  const key = field.path.join(".");
+  if (field.kind === "switch") {
+    return (
+      <div className="field" data-fieldkey={key}>
+        <Switch label={field.label} checked={value === true} onToggle={(on) => onChange(field.path, on)} />
+      </div>
+    );
+  }
+  const listId = field.suggestions && field.suggestions.length > 0 ? id + "-list" : undefined;
+  return (
+    <div className={"field" + (field.short ? " is-short" : "")} data-fieldkey={key}>
+      <label className="field-label" htmlFor={id}>{field.label}</label>
+      {field.kind === "textarea" ? (
+        <textarea id={id} rows={5} maxLength={field.maxLength} value={asText(value)} onChange={(e) => onChange(field.path, e.target.value)} />
+      ) : field.kind === "select" ? (
+        <select id={id} value={asText(value)} onChange={(e) => onChange(field.path, e.target.value)}>
+          {field.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      ) : field.kind === "number" ? (
+        <input
+          id={id} type="number" inputMode="numeric" min={0} value={asText(value)}
+          onChange={(e) => onChange(field.path, e.target.value === "" ? null : Math.max(0, Math.min(1000, Number(e.target.value))))}
+        />
+      ) : (
+        <input id={id} type="text" maxLength={field.maxLength} list={listId} autoComplete="off" value={asText(value)} onChange={(e) => onChange(field.path, e.target.value)} />
+      )}
+      {listId ? <datalist id={listId}>{field.suggestions?.map((s) => <option key={s} value={s} />)}</datalist> : null}
+      <small className="field-hint" hidden={!field.hint}>{field.hint ?? ""}</small>
+    </div>
+  );
+}
+
+/** Rows of fields: add, remove, move up and down. Nothing outside the listed keys is touched. */
+export function ListControl({ spec, profile, onList }: { spec: ListSpec; profile: Profile; onList: (path: readonly string[], next: unknown[], key: string) => void }) {
+  const base = useId();
+  const raw = getAt(profile, spec.path);
+  const rows: Record<string, unknown>[] = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
+  const key = spec.path.join(".");
+  const put = (next: unknown[], kind: string) => onList(spec.path, next, key + ":" + kind);
+  return (
+    <div className="list-field" data-fieldkey={key}>
+      <div className="list-rows">
+        {rows.map((row, i) => (
+          <div className="list-row" role="group" aria-label={`${spec.itemName} ${i + 1}`} key={i}>
+            <div className="row-fields">
+              {spec.fixedItems && typeof row.src === "string" && /^assets\/img\/[A-Za-z0-9._\-/]+$/.test(row.src) && !row.src.includes("..") ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={"/studio-lab/" + row.src} alt="" width={64} height={64} style={{ objectFit: "cover", borderRadius: 8 }} />
+              ) : null}
+              {spec.fields.map((f) => {
+                const id = `${base}-${i}-${f.key}`;
+                const set = (value: string) => {
+                  const copy = rows.map((r) => ({ ...r }));
+                  copy[i] = { ...copy[i], [f.key]: value };
+                  onList(spec.path, copy, `${key}.${i}.${f.key}`);
+                };
+                return (
+                  <div className={"field" + (f.short ? " is-short" : "")} key={f.key}>
+                    <label className="field-label" htmlFor={id}>{f.label}</label>
+                    {f.kind === "textarea" ? (
+                      <textarea id={id} rows={3} maxLength={f.maxLength} value={asText(row[f.key])} onChange={(e) => set(e.target.value)} />
+                    ) : (
+                      <input id={id} type="text" maxLength={f.maxLength} value={asText(row[f.key])} onChange={(e) => set(e.target.value)} autoComplete="off" />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="row-tools">
+              <button type="button" className="icon-btn row-up" aria-label="Move up" disabled={i === 0} onClick={() => { const c = rows.slice(); [c[i - 1], c[i]] = [c[i], c[i - 1]]; put(c, "move"); }}><Icon d={ICONS.up} /></button>
+              <button type="button" className="icon-btn row-down" aria-label="Move down" disabled={i === rows.length - 1} onClick={() => { const c = rows.slice(); [c[i + 1], c[i]] = [c[i], c[i + 1]]; put(c, "move"); }}><Icon d={ICONS.down} /></button>
+              {spec.fixedItems ? null : (
+                <button type="button" className="icon-btn row-remove" aria-label="Remove" onClick={() => put(rows.filter((_, j) => j !== i), "remove")}><Icon d={ICONS.remove} /></button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="list-empty" hidden={rows.length > 0}>{spec.empty}</p>
+      {spec.fixedItems ? null : (
+        <button type="button" className="btn add-row" disabled={rows.length >= spec.max} onClick={() => put([...rows, spec.blank()], "add")}>
+          <Icon d={ICONS.add} />{spec.addLabel}
+        </button>
+      )}
+    </div>
+  );
+}

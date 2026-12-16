@@ -1,3 +1,4 @@
+import { SANDBOX } from "@/dev/studio-lab/sandbox";
 import { lookName, type LookId } from "@/lib/studio-render/index";
 
 import { DEVICES, LOOK_IDS, hrefFor, type DeviceId, type LabPage } from "@/dev/studio-lab/state";
@@ -9,7 +10,7 @@ import { DEVICES, LOOK_IDS, hrefFor, type DeviceId, type LabPage } from "@/dev/s
  * opaque origin and cannot reach this app's cookies, storage or DOM), no allow-popups, no
  * allow-forms, no allow-top-navigation, no allow-modals.
  */
-export const SANDBOX = "allow-scripts";
+export { SANDBOX };
 
 function Chip({ href, on, children }: { href: string; on: boolean; children: React.ReactNode }) {
   return (

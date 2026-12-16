@@ -28,7 +28,36 @@ export type PreviewDocumentOptions = {
   origin: string;
   /** Allow the Google font hosts. Off for tests and deterministic runs. */
   fonts?: "fallback" | "google";
+  /**
+   * The Studio shell's bridge: the frame reports its scroll position (so a rebuilt page returns to
+   * the same place) and, in edit mode, which section or field was clicked. Messages go to the
+   * parent at `origin` only; the parent must still check that they come from its own frame.
+   */
+  studio?: { edit: boolean; scrollY: number };
 };
+
+/** The bridge text. Everything variable is a validated number or boolean, or the checked origin as a JSON string. */
+export function studioBridge(origin: string, edit: boolean, scrollY: number): string {
+  if (!isValidOrigin(origin)) throw new Error("preview origin is not a plain http(s) origin");
+  const y = Number.isFinite(scrollY) ? Math.min(Math.max(Math.round(scrollY), 0), 1_000_000) : 0;
+  return [
+    "(function(o,y,edit){",
+    "function send(m){try{parent.postMessage(m,o)}catch(e){}}",
+    "var t=null;",
+    "addEventListener('load',function(){if(y>0)scrollTo(0,y)});",
+    "addEventListener('scroll',function(){if(t)return;t=setTimeout(function(){t=null;send({studio:'scroll',y:Math.round(scrollY)})},120)},{passive:true});",
+    "if(edit)document.addEventListener('click',function(e){var n=e.target,f=null,s=null;",
+    "while(n&&n.nodeType===1){if(f===null&&n.getAttribute('data-field'))f=n.getAttribute('data-field');",
+    "if(n.getAttribute('data-section')){s=n.getAttribute('data-section');break}n=n.parentNode}",
+    "if(s!==null||f!==null)send({studio:'pick',section:s,field:f})},true);",
+    "})(" + JSON.stringify(origin) + "," + y + "," + (edit ? "true" : "false") + ");",
+  ].join("");
+}
+
+/** Edit mode only: every section can be clicked, and says so. */
+export const STUDIO_EDIT_CSS =
+  "[data-section]:not([data-section=nav]){cursor:pointer}" +
+  "[data-section]:not([data-section=nav]):hover{outline:2px solid rgba(37,99,235,.55);outline-offset:-2px}";
 
 export const PREVIEW_DIFFERENCES = [
   "A content-policy meta, noindex and no-referrer metas, and a fixed link-guard script are added to the head.",
@@ -122,11 +151,13 @@ export function toPreviewDocument(html: string, options: PreviewDocumentOptions)
     if (INTRO_SCRIPT.test(m[1])) inline.push(m[1]);
   }
 
-  const policy = buildPolicy(origin, inline, fonts);
+  const bridge = options.studio ? studioBridge(origin, options.studio.edit, options.studio.scrollY) : null;
+  const policy = buildPolicy(origin, bridge ? [...inline, bridge] : inline, fonts);
   const head =
     '<meta http-equiv="Content-Security-Policy" content="' + policy.replace(/"/g, "&quot;") + '">' +
     '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">' +
-    "<script>" + LINK_GUARD + "</script>";
+    "<script>" + LINK_GUARD + "</script>" +
+    (bridge ? "<script>" + bridge + "</script>" + (options.studio?.edit ? "<style>" + STUDIO_EDIT_CSS + "</style>" : "") : "");
 
   if (!doc.startsWith(prologue)) throw new Error("page does not start with the expected prologue");
   return prologue + head + doc.slice(prologue.length);

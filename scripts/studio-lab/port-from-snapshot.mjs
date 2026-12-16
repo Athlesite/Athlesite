@@ -112,7 +112,8 @@ for (const [file, content] of results) {
   const target = path.join(out, file);
   if (check) {
     const current = await readFile(target, "utf8").catch(() => null);
-    if (current !== content) { differs += 1; console.log(`differs: ${file}`); }
+    // Compared ignoring line endings: a checkout on Windows may turn LF into CRLF.
+    if (current === null || current.replace(/\r\n/g, "\n") !== content.replace(/\r\n/g, "\n")) { differs += 1; console.log(`differs: ${file}`); }
   } else {
     await mkdir(out, { recursive: true });
     await writeFile(target, content);

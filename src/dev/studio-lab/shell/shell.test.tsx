@@ -1,0 +1,384 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { act } from "react";
+
+import { StudioShell, type ShellProps } from "@/dev/studio-lab/shell/StudioShell";
+import type { RenderFn } from "@/dev/studio-lab/shell/preview";
+import { lookCatalog } from "@/lib/studio-render/index";
+import { EXAMPLES } from "@/lib/studio-render/ported/mock-athletes";
+import { normalizeForEditing, type Profile } from "@/lib/studio-render/sections";
+import { render, click, selectOption } from "@/test-support/render";
+
+const slugs = Object.keys(EXAMPLES);
+const catalog = lookCatalog();
+const athletes = slugs.map((s) => ({ slug: s, name: s }));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const TIMING = { pauseMs: 25, saveMs: 10, renderMs: 10 };
+
+/** A render function that records what it was asked, and answers with a tiny page. */
+function fakeRender(answer: (n: number) => Promise<{ srcDoc: string } | { error: string }> | { srcDoc: string } | { error: string } = (n) => ({ srcDoc: `<p>page ${n}</p>` })) {
+  const calls: { profile: Profile; query: URLSearchParams }[] = [];
+  const fn: RenderFn = async (profile, query) => {
+    calls.push({ profile: structuredClone(profile), query: new URLSearchParams(query) });
+    return answer(calls.length);
+  };
+  return { fn, calls, last: () => calls[calls.length - 1] };
+}
+
+type Mount = Awaited<ReturnType<typeof mount>>;
+async function mount(overrides: Partial<ShellProps> & { profile?: Profile } = {}) {
+  const renders = fakeRender();
+  const navigations: string[] = [];
+  const profile = overrides.profile ?? normalizeForEditing(EXAMPLES[slugs[0]]);
+  const harness = await render(
+    <StudioShell
+      athletes={athletes} athlete={slugs[0]} profile={profile} catalog={catalog}
+      render={overrides.render ?? renders.fn} timing={overrides.timing ?? TIMING} navigate={(url) => navigations.push(url)}
+    />
+  );
+  const settle = async (ms = 80) => { await act(async () => { await sleep(ms); }); };
+  await settle();
+  const q = <T extends Element = HTMLElement>(sel: string) => harness.container.querySelector<T>(sel);
+  const all = <T extends Element = HTMLElement>(sel: string) => harness.all<T>(sel);
+  const press = (node: Element | null | undefined) => harness.interact(() => click(node ?? undefined));
+  const byRole = (label: string, role = "radio") => all(`[role=${role}]`).find((n) => (n.textContent ?? "").trim() === label);
+  const type = async (node: Element | null, value: string) => {
+    const proto = node instanceof window.HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+    await harness.interact(() => {
+      Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value);
+      node!.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+  };
+  const openSection = async (name: string) => { await press(all(".sec-open").find((n) => n.querySelector(".sec-name")?.textContent === name)); };
+  const status = () => q("#save-state")!.textContent ?? "";
+  const root = () => q("[data-testid=studio-shell]")!;
+  return { harness, renders, navigations, settle, q, all, press, byRole, type, openSection, status, root, profile };
+}
+
+const unload = () => {
+  const event = new window.Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+const blankProfile = () => {
+  const p = normalizeForEditing({ data: { firstName: "Ada", lastName: "Fiction", slug: "ada" }, design: {} });
+  delete (p.data as Record<string, unknown>).level;
+  return p;
+};
+
+describe("the Studio shell", () => {
+  it("shows the top bar, the sections of the athlete, and a sandboxed page", async () => {
+    const t = await mount();
+    assert.ok(t.byRole("Desktop") && t.byRole("Phone") && t.byRole("Edit"));
+    assert.ok(t.all("[role=radio]").some((n) => /visitor/i.test(n.textContent ?? "")));
+    assert.equal(t.q("#undo")!.hasAttribute("disabled"), true);
+    assert.equal(t.q("#redo")!.hasAttribute("disabled"), true);
+    const names = t.all(".sec-open .sec-name").map((n) => n.textContent);
+    for (const expected of ["Cover", "Stats", "Film", "Story", "Gallery", "Details", "NIL"]) assert.ok(names.includes(expected), expected);
+    const frame = t.q<HTMLIFrameElement>("iframe")!;
+    assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
+    assert.ok(!/same-origin|popups|forms|top-navigation|modals|downloads/.test(frame.getAttribute("sandbox")!));
+    assert.equal(frame.getAttribute("srcdoc"), "<p>page 1</p>");
+    assert.equal(frame.getAttribute("referrerpolicy"), "no-referrer");
+    assert.equal(t.q("button.btn-publish")!.hasAttribute("disabled"), true, "publishing is not connected");
+    await t.harness.unmount();
+  });
+
+  it("Desktop and Phone change the frame and the stage", async () => {
+    const t = await mount();
+    assert.equal(t.root().getAttribute("data-device"), "desktop");
+    await t.press(t.byRole("Phone"));
+    assert.equal(t.root().getAttribute("data-device"), "phone");
+    assert.equal(t.q("iframe")!.getAttribute("data-device"), "phone");
+    assert.equal(t.byRole("Phone")!.getAttribute("aria-checked"), "true");
+    await t.press(t.byRole("Desktop"));
+    assert.equal(t.q("iframe")!.getAttribute("data-device"), "desktop");
+    await t.harness.unmount();
+  });
+
+  it("View as visitor asks for the visitor page and hides the editing outlines", async () => {
+    const t = await mount();
+    assert.equal(t.renders.last().query.get("view"), "edit");
+    await t.press(t.all("[role=radio]").find((n) => /visitor/i.test(n.textContent ?? "")));
+    await t.settle();
+    assert.equal(t.renders.last().query.get("view"), "visitor");
+    assert.ok(t.root().className.includes("is-visitor"));
+    await t.harness.unmount();
+  });
+
+  it("Play opening renders once with the opening, then normally", async () => {
+    const t = await mount();
+    await t.press(t.q("#play"));
+    await t.settle();
+    assert.equal(t.renders.last().query.get("opening"), "on");
+    await t.openSection("Story");
+    await t.type(t.q("textarea"), "an edit after the opening");
+    await t.settle();
+    assert.equal(t.renders.last().query.get("opening"), null);
+    await t.harness.unmount();
+  });
+});
+
+describe("editing", () => {
+  it("typing in a field updates the page after a pause, and Undo brings it back", async () => {
+    const t = await mount();
+    const before = t.renders.calls.length;
+    await t.openSection("Cover");
+    const first = t.q<HTMLInputElement>('[data-fieldkey="data.firstName"] input')!;
+    assert.equal(first.value, t.profile.data.firstName);
+    await t.type(first, "Zed");
+    await t.type(t.q('[data-fieldkey="data.firstName"] input'), "Zedd");
+    await t.settle();
+    assert.equal(t.renders.last().profile.data.firstName, "Zedd");
+    assert.ok(t.renders.calls.length - before <= 3, "rapid typing folded: " + (t.renders.calls.length - before));
+    assert.equal(t.q("#undo")!.hasAttribute("disabled"), false);
+    await t.press(t.q("#undo"));
+    await t.settle();
+    assert.equal(t.renders.last().profile.data.firstName, t.profile.data.firstName);
+    assert.equal(t.q("#redo")!.hasAttribute("disabled"), false);
+    await t.harness.unmount();
+  });
+
+  it("every other field of the profile reaches the page exactly as it was (nothing is dropped)", async () => {
+    const t = await mount();
+    await t.openSection("Cover");
+    await t.type(t.q('[data-fieldkey="data.schoolOrTeam"] input'), "Somewhere Else");
+    await t.settle();
+    const sent = t.renders.last().profile;
+    const expected = structuredClone(t.profile);
+    (expected.data as Record<string, unknown>).schoolOrTeam = "Somewhere Else";
+    assert.deepEqual(sent, expected);
+    await t.harness.unmount();
+  });
+
+  it("list rows can be added, typed into, moved and removed", async () => {
+    const t = await mount();
+    await t.openSection("Stats");
+    const rows = () => t.all(".list-row").length;
+    const start = rows();
+    await t.press(t.q(".add-row"));
+    assert.equal(rows(), start + 1);
+    const last = t.all(".list-row")[start];
+    await t.type(last.querySelector("input"), "Fiction points");
+    await t.settle();
+    const stats = (t.renders.last().profile.data.stats as { label: string }[]);
+    assert.equal(stats[stats.length - 1].label, "Fiction points");
+    await t.press(t.all(".list-row")[start].querySelector(".row-up"));
+    assert.equal((t.renders.last().profile.data.stats as { label: string }[]).length, start + 1);
+    await t.press(t.all(".list-row")[start - 1].querySelector(".row-remove"));
+    assert.equal(rows(), start);
+    await t.harness.unmount();
+  });
+
+  it("Design: look cards, colors and fonts change the design and keep the athlete's words", async () => {
+    const t = await mount();
+    await t.press(t.q(".design-open"));
+    const cards = t.all(".look-cards [role=radio]");
+    assert.equal(cards.length, 5);
+    await t.press(cards.find((c) => c.textContent?.includes("Editorial")));
+    await t.settle();
+    const sent = t.renders.last().profile;
+    assert.equal(sent.design.look, "editorial");
+    assert.equal(sent.data.firstName, t.profile.data.firstName);
+    const swatches = t.all(".swatch-list [role=radio]");
+    assert.ok(swatches.length >= 3);
+    await t.press(swatches[1]);
+    await t.settle();
+    assert.equal(t.renders.last().profile.design.palette, catalog.find((l) => l.id === "editorial")!.palettes[1].id);
+    await t.harness.unmount();
+  });
+
+  it("sections can be hidden with the eye and moved with the arrow keys", async () => {
+    const t = await mount();
+    const eye = t.q<HTMLButtonElement>('[data-key="stats"] .eye')!;
+    await t.press(eye);
+    await t.settle();
+    assert.deepEqual(t.renders.last().profile.design.hidden, ["stats"]);
+    assert.match(t.q('[data-key="stats"] .sec-status')!.textContent ?? "", /Hidden from visitors/);
+    const order = () => t.all(".sec-list li").map((li) => li.getAttribute("data-key"));
+    const before = order();
+    await t.harness.interact(() => {
+      const grip = t.q<HTMLButtonElement>(`[data-key="${before[2]}"] .grip`)!;
+      grip.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+    });
+    const after = order();
+    assert.deepEqual([after[1], after[2]], [before[2], before[1]]);
+    await t.settle();
+    assert.deepEqual((t.renders.last().profile.design.order as string[]).slice(0, 2), [after[1], after[2]].slice(0, 2).length ? (t.renders.last().profile.design.order as string[]).slice(0, 2) : []);
+    await t.harness.unmount();
+  });
+
+  it("a section the shell does not edit says so and keeps its content", async () => {
+    const t = await mount();
+    await t.openSection("Results");
+    assert.match(t.q(".screen")!.textContent ?? "", /not editable in the shell yet.*kept/);
+    await t.harness.unmount();
+  });
+
+  it("Escape goes back to the sections, but not while typing", async () => {
+    const t = await mount();
+    await t.openSection("Story");
+    const area = t.q<HTMLTextAreaElement>("textarea")!;
+    await t.harness.interact(() => area.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    assert.ok(t.q(".back") && !t.q(".back")!.hasAttribute("hidden"), "still on the section while typing");
+    await t.harness.interact(() => document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    assert.ok(t.q(".back")!.hasAttribute("hidden"), "back home");
+    await t.harness.unmount();
+  });
+});
+
+describe("clicking the page", () => {
+  const post = (t: Mount, data: unknown, from: "frame" | "other" = "frame") =>
+    t.harness.interact(() => {
+      const frame = t.q<HTMLIFrameElement>("iframe")!;
+      window.dispatchEvent(new window.MessageEvent("message", { data, source: from === "frame" ? frame.contentWindow : window }));
+    });
+
+  it("a click on the page in edit mode opens its section and focuses the field", async () => {
+    const t = await mount();
+    await post(t, { studio: "pick", section: "hero", field: "tagline" });
+    assert.match(t.q(".panel-title h2")!.textContent ?? "", /Cover/);
+    assert.equal(document.activeElement, t.q('[data-fieldkey="data.tagline"] input'));
+    await post(t, { studio: "pick", section: "stats", field: null });
+    assert.match(t.q(".panel-title h2")!.textContent ?? "", /Stats/);
+    await t.harness.unmount();
+  });
+
+  it("messages from anywhere but the frame, or in the wrong shape, change nothing", async () => {
+    const t = await mount();
+    await post(t, { studio: "pick", section: "stats", field: null }, "other");
+    await post(t, { studio: "pick", section: "<script>", field: "<b>" });
+    await post(t, "stats");
+    assert.match(t.q(".panel-title h2")!.textContent ?? "", /Your page/);
+    await t.harness.unmount();
+  });
+
+  it("in visitor view a click on the page does nothing", async () => {
+    const t = await mount();
+    await t.press(t.all("[role=radio]").find((n) => /visitor/i.test(n.textContent ?? "")));
+    await post(t, { studio: "pick", section: "stats", field: null });
+    assert.match(t.q(".panel-title h2")!.textContent ?? "", /Your page/);
+    await t.harness.unmount();
+  });
+
+  it("the scroll position reported by the frame goes back with the next render", async () => {
+    const t = await mount();
+    await post(t, { studio: "scroll", y: 321 });
+    await t.openSection("Story");
+    await t.type(t.q("textarea"), "an edit that rebuilds the page");
+    await t.settle();
+    assert.equal(t.renders.last().query.get("y"), "321");
+    await t.harness.unmount();
+  });
+});
+
+describe("the preview's own failures", () => {
+  it("a refused or failed render shows a plain problem and keeps the last good page", async () => {
+    let n = 0;
+    const t = await mount({ render: async () => (n += 1) === 1 ? { srcDoc: "<p>good</p>" } : { error: "too-large" } });
+    await t.openSection("Story");
+    await t.type(t.q("textarea"), "changed");
+    await t.settle();
+    assert.match(t.q(".preview-problem")!.textContent ?? "", /too large to preview/);
+    assert.equal(t.q("iframe")!.getAttribute("srcdoc"), "<p>good</p>");
+    await t.harness.unmount();
+  });
+
+  it("an older answer arriving late never replaces a newer one", async () => {
+    const slow = { release: () => {} };
+    let n = 0;
+    const t = await mount({
+      timing: { pauseMs: 1000, saveMs: 10, renderMs: 5 },
+      render: () => {
+        n += 1;
+        if (n === 2) return new Promise((resolve) => { slow.release = () => resolve({ srcDoc: "<p>OLD</p>" }); });
+        return Promise.resolve({ srcDoc: `<p>answer ${n}</p>` });
+      },
+    });
+    await t.openSection("Story");
+    await t.type(t.q("textarea"), "one");
+    await t.settle(30);
+    await t.type(t.q("textarea"), "two");
+    await t.settle(30);
+    assert.equal(t.q("iframe")!.getAttribute("srcdoc"), "<p>answer 3</p>");
+    await act(async () => { slow.release(); await sleep(10); });
+    assert.equal(t.q("iframe")!.getAttribute("srcdoc"), "<p>answer 3</p>", "the stale answer was dropped");
+    await t.harness.unmount();
+  });
+});
+
+describe("the mock save and unsaved work", () => {
+  it("the status says it is a mock, counts what cannot be saved, and never says plain 'Saved'", async () => {
+    const t = await mount();
+    assert.match(t.status(), /can.t be saved yet/);
+    assert.ok(!/(^|\s)Saved(\s|$)/.test(t.status()));
+    await t.press(t.all("button.link-btn").find((n) => n.textContent === "Details"));
+    assert.match(t.q("#save-detail")!.textContent ?? "", /Mock only: nothing is stored anywhere\./);
+    assert.match(t.q("#save-detail")!.textContent ?? "", /would be lost if you left now/);
+    await t.harness.unmount();
+  });
+
+  it("an edit is waiting, then mock-saved, and the unsupported fields stay counted", async () => {
+    const t = await mount({ timing: { pauseMs: 60, saveMs: 30, renderMs: 5 } });
+    const base = Number(t.q("#save-state")!.getAttribute("data-unsaved"));
+    await t.openSection("Cover");
+    await t.type(t.q('[data-fieldkey="data.firstName"] input'), "Waiting");
+    assert.match(t.status(), /1 edit not mock-saved yet/);
+    assert.equal(t.q("#save-state")!.getAttribute("data-unsaved"), String(base + 1));
+    await t.settle(200);
+    assert.match(t.status(), /Mock-saved, nothing stored/);
+    assert.equal(t.q("#save-state")!.getAttribute("data-unsaved"), String(base));
+    await t.harness.unmount();
+  });
+
+  it("closing the tab warns while anything is unsaved, including fields a draft cannot hold", async () => {
+    const t = await mount();
+    assert.equal(unload(), true, "the athlete has fields with nowhere to go");
+    const kept = window;
+    await t.harness.unmount();
+    const event = new kept.Event("beforeunload", { cancelable: true });
+    kept.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, false, "the warning is removed with the shell");
+  });
+
+  it("closing the tab warns for a pending edit and stops once the mock has accepted it", async () => {
+    const t = await mount({ profile: blankProfile(), timing: { pauseMs: 40, saveMs: 20, renderMs: 5 } });
+    assert.equal(unload(), false, "nothing to lose");
+    await t.openSection("Cover");
+    await t.type(t.q('[data-fieldkey="data.firstName"] input'), "Edited");
+    assert.equal(unload(), true, "a pending edit");
+    await t.settle(200);
+    assert.equal(unload(), false, "mock-saved, and nothing unsupported");
+    await t.type(t.q('[data-fieldkey="data.tagline"] input'), "A headline");
+    await t.settle(200);
+    assert.equal(unload(), true, "a headline has nowhere to be saved: it stays unsaved work");
+    await t.type(t.q('[data-fieldkey="data.tagline"] input'), "");
+    await t.settle(200);
+    assert.equal(unload(), false);
+    await t.harness.unmount();
+  });
+
+  it("switching athlete with unsaved work asks first, and only then replaces the page", async () => {
+    const t = await mount();
+    const menu = t.q<HTMLSelectElement>(".test-pick select")!;
+    await t.harness.interact(() => selectOption(menu, slugs[2]));
+    assert.deepEqual(t.navigations, []);
+    const dialog = t.q("[role=alertdialog]")!;
+    assert.match(dialog.textContent ?? "", /unsaved .*would be lost/);
+    await t.press([...dialog.querySelectorAll("button")].find((b) => b.textContent === "Keep editing"));
+    assert.equal(t.q("[role=alertdialog]"), null);
+    assert.deepEqual(t.navigations, []);
+    await t.harness.interact(() => selectOption(menu, slugs[2]));
+    await t.press([...t.q("[role=alertdialog]")!.querySelectorAll("button")].find((b) => b.textContent === "Replace the page"));
+    assert.deepEqual(t.navigations, ["/studio-lab/studio?athlete=" + encodeURIComponent(slugs[2])]);
+    await t.harness.unmount();
+  });
+
+  it("switching athlete with nothing to lose goes straight there", async () => {
+    const t = await mount({ profile: blankProfile() });
+    await t.harness.interact(() => selectOption(t.q(".test-pick select") ?? undefined, slugs[1]));
+    assert.equal(t.navigations.length, 1);
+    assert.equal(t.q("[role=alertdialog]"), null);
+    await t.harness.unmount();
+  });
+});

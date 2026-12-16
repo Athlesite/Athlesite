@@ -563,8 +563,17 @@ test("nothing in the app uses the client yet", () => {
   // The draft layer may use itself. Anything else that imports it has connected it.
   const layer = /(draft-(client|backend|autosave|editor|create|backend-mock)|studio-(draft-bridge|draft-mapping|save-status)|studio-fixtures)(\.test)?\.ts$|use-draft-editor(\.interaction\.test)?\.tsx?$|draft-editor-world\.ts$/;
   const layerImport = /(draft-(client|backend|autosave|editor|create|backend-mock)|studio-(draft-bridge|draft-mapping|save-status)|studio-fixtures)["']/;
+  // One development-only file may use the PURE mapping (never the client, backend, autosave or editor):
+  // the Studio shell's mock save counts the fields a draft cannot hold. The shell is a dev route that
+  // answers 404 in production, and it is connected to no draft, sign-in or database.
+  const shellModel = /src[\\/]dev[\\/]studio-lab[\\/]shell[\\/]model\.ts$/;
   const importers = files("src").filter(
-    (file) => !layer.test(file) && layerImport.test(readFileSync(file, "utf8"))
+    (file) => !layer.test(file) && !shellModel.test(file) && layerImport.test(readFileSync(file, "utf8"))
   );
   assert.deepEqual(importers, []);
+  const model = files("src").find((file) => shellModel.test(file));
+  assert.ok(model, "the shell model exists");
+  const text = readFileSync(model, "utf8");
+  assert.ok(/studio-draft-mapping["']/.test(text));
+  assert.ok(!/draft-(client|backend|autosave|editor|create|identity)["']|studio-(draft-bridge|save-status)["']/.test(text), "the shell uses the mapping only");
 });

@@ -67,8 +67,9 @@ const text = JSON.stringify(result, null, 1) + "\n";
 if (check) {
   let current = "";
   try { current = readFileSync(target, "utf8"); } catch { /* none yet */ }
-  console.log(current === text ? "the committed hashes match the reference renderer" : "the committed hashes DIFFER from the reference renderer");
-  process.exit(current === text ? 0 : 1);
+  const same = current.replace(/\r\n/g, "\n") === text; // line endings may differ after a Windows checkout
+  console.log(same ? "the committed hashes match the reference renderer" : "the committed hashes DIFFER from the reference renderer");
+  process.exit(same ? 0 : 1);
 }
 mkdirSync(path.dirname(target), { recursive: true });
 writeFileSync(target, text);

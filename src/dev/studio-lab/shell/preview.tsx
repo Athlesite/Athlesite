@@ -1,0 +1,185 @@
+"use client";
+
+/**
+ * The preview: the athlete's page in a sandboxed frame. LOCAL DEVELOPMENT ONLY.
+ *
+ * Willy's `preview.js` renders into two same-origin iframes and crossfades them, restoring the
+ * scroll position. Here the page comes from the server (`/studio-lab/render`, same approved
+ * renderer) and is shown in ONE frame with `sandbox="allow-scripts"` and no same-origin, so the
+ * parent cannot read the frame and the frame cannot touch the parent. What crosses is a bridge
+ * message (see `preview-document.ts`): the scroll position (so a rebuilt page returns to the same
+ * place) and, in edit mode, which section or field was clicked. Every message is checked here:
+ * it must come from this frame's window, and has a fixed shape. Not ported: the crossfade, the
+ * in-place recolor, the scroll thumb (U3).
+ */
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import type { Device, View } from "@/dev/studio-lab/shell/model";
+import { SANDBOX } from "@/dev/studio-lab/sandbox";
+import type { Profile } from "@/lib/studio-render/sections";
+
+export const DESKTOP_WIDTH = 1440;
+export const PHONE = { width: 390, height: 844, bezel: 12 } as const;
+export const RENDER_DEBOUNCE_MS = 320;
+
+export type BridgeMessage = { kind: "scroll"; y: number } | { kind: "pick"; section: string | null; field: string | null };
+
+/** A message from the frame, or null. Anything that is not exactly the bridge's own shape is dropped. */
+export function acceptBridgeMessage(event: { source: unknown; data: unknown }, frame: unknown): BridgeMessage | null {
+  if (!frame || event.source !== frame) return null;
+  const data = event.data;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+  const message = data as Record<string, unknown>;
+  if (message.studio === "scroll") {
+    const y = message.y;
+    return typeof y === "number" && Number.isFinite(y) ? { kind: "scroll", y: Math.min(Math.max(Math.round(y), 0), 1_000_000) } : null;
+  }
+  if (message.studio === "pick") {
+    const clean = (v: unknown, max: number) => (typeof v === "string" && v.length <= max && /^[A-Za-z]+$/.test(v) ? v : null);
+    const section = clean(message.section, 24);
+    const field = clean(message.field, 40);
+    return section === null && field === null ? null : { kind: "pick", section, field };
+  }
+  return null;
+}
+
+export type PreviewState = {
+  srcDoc: string | null;
+  status: "loading" | "ready" | "error";
+  problem: string | null;
+};
+
+const PROBLEMS: Record<string, string> = {
+  "too-large": "The page is too large to preview.",
+  "too-deep": "The page data is nested too deeply to preview.",
+  "too-complex": "The page data is too complex to preview.",
+  "not-json": "The preview could not read the page data.",
+  "wrong-shape": "The preview could not read the page data.",
+};
+
+export type RenderFn = (profile: Profile, query: string, signal: AbortSignal) => Promise<{ srcDoc: string } | { error: string }>;
+
+export const renderOverHttp: RenderFn = async (profile, query, signal) => {
+  const response = await fetch("/studio-lab/render?" + query, { method: "POST", body: JSON.stringify(profile), signal, headers: { "Content-Type": "application/json" } });
+  const body: unknown = await response.json().catch(() => null);
+  if (response.ok && body && typeof (body as { srcDoc?: unknown }).srcDoc === "string") return { srcDoc: (body as { srcDoc: string }).srcDoc };
+  const error = body && typeof (body as { error?: unknown }).error === "string" ? (body as { error: string }).error : "render";
+  return { error };
+};
+
+/**
+ * Renders after typing pauses, folds rapid changes into one request, and lets only the newest
+ * answer through (a generation counter, as Willy's does). `playing` renders once with the opening.
+ */
+export function usePreview(opts: { profile: Profile; view: View; opening: number; fonts: "fallback" | "google"; scrollY: React.MutableRefObject<number>; render?: RenderFn; delay?: number }): PreviewState {
+  const { profile, view, opening, fonts, scrollY, render = renderOverHttp, delay = RENDER_DEBOUNCE_MS } = opts;
+  const [state, setState] = useState<PreviewState>({ srcDoc: null, status: "loading", problem: null });
+  const generation = useRef(0);
+  const first = useRef(true);
+  const lastOpening = useRef(opening);
+  useEffect(() => {
+    const mine = (generation.current += 1);
+    const controller = new AbortController();
+    const playing = opening !== lastOpening.current;
+    lastOpening.current = opening;
+    const params = new URLSearchParams({ view, fonts, y: String(Math.round(scrollY.current)) });
+    if (playing) params.set("opening", "on");
+    const run = async () => {
+      try {
+        const result = await render(profile, params.toString(), controller.signal);
+        if (mine !== generation.current) return;
+        if ("srcDoc" in result) setState({ srcDoc: result.srcDoc, status: "ready", problem: null });
+        else setState((s) => ({ srcDoc: s.srcDoc, status: "error", problem: PROBLEMS[result.error] ?? "The preview could not be built." }));
+      } catch {
+        if (mine === generation.current && !controller.signal.aborted) setState((s) => ({ srcDoc: s.srcDoc, status: "error", problem: "The preview could not be built." }));
+      }
+    };
+    const wait = first.current || playing ? 0 : delay;
+    first.current = false;
+    const timer = setTimeout(run, wait);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [profile, view, opening, fonts, scrollY, render, delay]);
+  return state;
+}
+
+export type Fit = { scale: number; width: number; height: number; fill: boolean };
+
+/** How the page sits in the canvas: desktop is 1440 wide scaled to fit; phone is 390x844 plus its bezel; narrow canvases fill. */
+export function fitPage(device: Device, canvas: { width: number; height: number }): Fit {
+  if (canvas.width <= 0 || canvas.height <= 0) return { scale: 1, width: DESKTOP_WIDTH, height: 900, fill: false };
+  if (device === "phone") {
+    if (canvas.width < 520) return { scale: 1, width: canvas.width, height: canvas.height, fill: true };
+    const room = canvas.height - 40;
+    const scale = Math.min(1, room / (PHONE.height + PHONE.bezel * 2));
+    return { scale, width: PHONE.width, height: PHONE.height, fill: false };
+  }
+  if (canvas.width < 800) {
+    // A computer view on a small screen: the desktop page at a reduced size, on the stage.
+    const scale = (canvas.width - 24) / DESKTOP_WIDTH;
+    return { scale, width: DESKTOP_WIDTH, height: Math.round((canvas.height - 24) / scale), fill: false };
+  }
+  const scale = Math.min(1, canvas.width / DESKTOP_WIDTH);
+  return { scale, width: DESKTOP_WIDTH, height: Math.round(canvas.height / scale), fill: false };
+}
+
+export function PreviewStage({ preview, device, view, onMessage, label }: { preview: PreviewState; device: Device; view: View; onMessage: (message: BridgeMessage) => void; label: string }) {
+  const canvas = useRef<HTMLElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const listener = (event: MessageEvent) => {
+      const message = acceptBridgeMessage(event, frame.current?.contentWindow ?? null);
+      if (message) onMessage(message);
+    };
+    window.addEventListener("message", listener);
+    return () => window.removeEventListener("message", listener);
+  }, [onMessage]);
+
+  const fit = fitPage(device, size);
+  const phone = device === "phone" && !fit.fill;
+  const style: React.CSSProperties = fit.fill
+    ? { left: 0, top: 0, width: size.width, height: size.height }
+    : {
+        width: fit.width,
+        height: fit.height,
+        transform: `scale(${fit.scale})`,
+        left: Math.round((size.width - fit.width * fit.scale) / 2),
+        top: phone ? Math.round((size.height - fit.height * fit.scale) / 2) : 0,
+        ["--pv-s" as string]: fit.scale,
+      };
+  return (
+    <section className="canvas" id="canvas" aria-label={label} ref={canvas} data-device={device} data-view={view}>
+      <div className="pv-anim">
+        <div className={"pv-viewport" + (phone ? " is-phone" : "") + (fit.fill ? " is-fill" : "") + (device === "desktop" && size.width < 800 && size.width > 0 ? " is-shrunk" : "")} style={style}>
+          {preview.srcDoc !== null ? (
+            <iframe
+              ref={frame}
+              className="pv-frame is-front"
+              title="Your page"
+              sandbox={SANDBOX}
+              srcDoc={preview.srcDoc}
+              referrerPolicy="no-referrer"
+              data-device={device}
+            />
+          ) : null}
+        </div>
+      </div>
+      {preview.status === "error" ? <p className="preview-problem" role="alert" style={{ position: "absolute", left: 16, bottom: 16, margin: 0, padding: "8px 12px", background: "#fff", border: "1px solid var(--danger)", borderRadius: 9, color: "var(--danger)" }}>{preview.problem}</p> : null}
+      {preview.status === "loading" ? <p className="sr-only" role="status">Building your page…</p> : null}
+    </section>
+  );
+}
