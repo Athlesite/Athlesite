@@ -1,7 +1,7 @@
 /**
  * Ports Willy's approved renderer files to TypeScript modules, mechanically.
  *
- * LOCAL TOOL. Reads the approved design snapshot (design-v1.2, `3a1784a`) and writes
+ * LOCAL TOOL. Reads the approved design snapshot (design-v1.3, `7408451`) and writes
  * `src/lib/studio-render/ported/*.ts`. It changes nothing in the snapshot.
  *
  * What it does to each file, and nothing else:
@@ -13,28 +13,31 @@
  * must equal the output of the reference, and the golden tests (render.test.ts) check that it does.
  *
  * Usage:  node scripts/studio-lab/port-from-snapshot.mjs [--check]
- *   DESIGN_ROOT   the snapshot's design-reference folder (default ../athlesite-design-ref/design-reference)
+ *   DESIGN_ROOT   the snapshot's design-reference folder (default ../athlesite-design-ref-v1.3/design-reference)
  *   --check       write nothing; exit 1 if the committed files differ from what this would write
  */
-import { createHash } from "node:crypto";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { convert, sha } from "./convert-lib.mjs";
+import { verifySnapshotOrExit } from "./snapshot-pin.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = process.env.DESIGN_ROOT ?? path.resolve(here, "../../../athlesite-design-ref/design-reference");
+const root = process.env.DESIGN_ROOT ?? path.resolve(here, "../../../athlesite-design-ref-v1.3/design-reference");
+verifySnapshotOrExit(root); // before anything is read from it or written
 const studio = path.join(root, "studio-v1");
 const out = path.resolve(here, "../../src/lib/studio-render/ported");
 const check = process.argv.includes("--check");
 
-const sha = (text) => createHash("sha256").update(text).digest("hex");
 
 /** [source file, output file] for the code that runs; looks are registered by name. */
 const MODULES = [
   ["src/sports.js", "sports.ts"],
   ["src/profile.js", "profile.ts"],
   ["src/color.js", "color.ts"],
+  ["src/highlight-url.js", "highlight-url.ts"],
   ["src/render.js", "render.ts"],
+  ["src/qr.js", "qr.ts"],
   ["src/looks/cinematic.js", "look-cinematic.ts"],
   ["src/looks/editorial.js", "look-editorial.ts"],
   ["src/looks/highlight.js", "look-highlight.ts"],
@@ -42,43 +45,6 @@ const MODULES = [
   ["src/looks/prospect.js", "look-prospect.ts"],
   ["src/public-view.js", "public-view.ts"],
 ];
-
-function header(source, text, kind) {
-  return `/* eslint-disable */
-// @ts-nocheck
-/**
- * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
- *
- *   source : design-reference/studio-v1/${source}  (design-v1.2, commit 3a1784a)
- *   sha256 : ${sha(text)}
- *   how    : scripts/studio-lab/port-from-snapshot.mjs (${kind})
- *
- * The body is the approved code, unchanged: only the wrapper and the references to \`window\` differ,
- * so that importing this module does nothing and the code can run on the server. It is not typed
- * inside on purpose (a faithful port first; typing is later work). The typed entry point is
- * ../index.ts. If the snapshot changes, run the script again; the golden tests say whether the
- * output still matches.
- */
-type Dict = Record<string, any>;
-`;
-}
-
-function convert(source, text) {
-  const lines = text.replaceAll("\r\n", "\n").split("\n");
-  const first = lines.findIndex((l) => /^\(function \(\) \{\s*$/.test(l));
-  let last = -1;
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (/^\}\)\(\);\s*$/.test(lines[i])) { last = i; break; }
-  }
-  if (first < 0 || last < first) throw new Error(`${source}: wrapper not found`);
-  const body = lines.slice(first + 1, last).filter((l) => !/^\s*const A = (\(window\.Athlesite = window\.Athlesite \|\| \{\}\)|window\.Athlesite);\s*$/.test(l));
-  let code = body.join("\n")
-    .replaceAll("window.Athlesite.SPORT_CATALOG", "A.SPORT_CATALOG")
-    .replace("window.Athlesite = Object.assign(window.Athlesite || {}, {", "Object.assign(A, {");
-  if (/window\.Athlesite/.test(code)) throw new Error(`${source}: a reference to window.Athlesite is left`);
-  const comment = lines.slice(0, first).join("\n").trim();
-  return `${header(source, text, "wrapper and window references only")}${comment ? comment + "\n" : ""}export function install(A: Dict): void {\n${code}\n}\n`;
-}
 
 /** The examples are data: exported as they are, typed loosely. */
 function convertExamples(source, text) {
@@ -89,7 +55,7 @@ function convertExamples(source, text) {
  * FICTIONAL EXAMPLE ATHLETES, ported from the approved design snapshot. DO NOT EDIT BY HAND.
  * Every person, school, number and handle here is made up. No real athlete data.
  *
- *   source : design-reference/studio-v1/${source}  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/${source}  (design-v1.3, commit 7408451)
  *   sha256 : ${sha(text)}
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (the data, with its assignment rewritten as an export)
  *

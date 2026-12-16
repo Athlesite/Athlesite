@@ -11,7 +11,7 @@ import { resolve, sep } from "node:path";
 import { isAllowedImagePath } from "@/lib/studio-render/constrain";
 
 export const STATIC_DIR = resolve(process.cwd(), "src/dev/studio-lab/static");
-export const DEFAULT_ASSET_ROOT = resolve(process.cwd(), "..", "athlesite-design-ref", "design-reference", "studio-v1", "assets");
+export const DEFAULT_ASSET_ROOT = resolve(process.cwd(), "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "assets");
 
 const STATIC_FILES: Record<string, string> = {
   "base.css": "text/css; charset=utf-8",

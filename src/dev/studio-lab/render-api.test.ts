@@ -233,6 +233,8 @@ describe("the render request", () => {
         for (const attr of el.getAttributeNames()) {
           if ((el.tagName === "A" && attr === "href") || (el.tagName === "BASE" && attr === "href") || (el === metas[0] && attr === "content")) continue;
           const value = el.getAttribute(attr)!;
+          // An XML namespace name (on the inline QR code) is an identifier, never fetched. Only the two exact ones.
+          if (/^xmlns(:[a-z]+)?$/.test(attr) && ["http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink"].includes(value)) continue;
           assert.ok(!/(^|[\s,(])(https?:)?\/\/[a-z0-9]/i.test(value) || attr === "style", el.tagName + "[" + attr + "] holds an address: " + value.slice(0, 80));
         }
       }

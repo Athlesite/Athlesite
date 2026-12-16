@@ -211,4 +211,109 @@ describe("studio shell model: the mock save and unsaved work", () => {
       assert.ok(Number.isInteger(report.unsavedCount), slug);
     }
   });
+
+  it("a film link the product would refuse stays as typed and counts as unsaved; empty and valid links do not", () => {
+    let state = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [] }, design: {} }));
+    const links = (rows: unknown[]) => edit(state, ["data", "highlightLinks"], rows);
+    state = links([{ label: "Empty", url: "" }, { label: "Fine", url: "https://example.com/v" }, { label: "Tube", url: "youtu.be/dQw4w9WgXcQ" }]);
+    assert.deepEqual(describeSave(state).needsFixing, [], "empty, https and an accepted YouTube form are all fine");
+    state = links([{ label: "Empty", url: "" }, { label: "Bad", url: "http://example.com" }, { label: "Worse", url: "ftp://x.test" }]);
+    const report = describeSave(state);
+    assert.deepEqual(report.needsFixing, ["film link 2", "film link 3"]);
+    assert.ok(report.unsavedCount >= 2);
+    assert.match(report.text, /2 film links need fixing/);
+    assert.match(report.detail, /Kept exactly as typed, and not saved until fixed: film link 2, film link 3\. The rest of the page is not held back\./);
+    assert.deepEqual((getAt(state.profile, ["data", "highlightLinks"]) as { url: string }[]).map((r) => r.url), ["", "http://example.com", "ftp://x.test"], "never changed");
+    assert.ok(!report.pending.includes("film link 2"), "it is not a pending edit the mock quietly accepts");
+  });
+
+  it("the other fields are not held back by a bad link, and an intentionally cleared link is simply empty", () => {
+    let state = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "x", url: "https://example.com" }] }, design: {} }));
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "http://bad.example" }]);
+    state = edit(state, ["data", "bio"], "A new story");
+    state = reduce(state, { type: "mock-save-finish", now: 1 });
+    const report = describeSave(state);
+    assert.deepEqual(report.pending, [], "the story was accepted on its own");
+    assert.deepEqual(report.needsFixing, ["film link 1"]);
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "" }]);
+    assert.deepEqual(describeSave(state).needsFixing, [], "cleared on purpose: nothing to fix");
+  });
+
+  it("a refused replacement is never recorded as saved: the good saved link stays, and the status is not the green saved one", () => {
+    let state = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "x", url: "https://example.com/good" }] }, design: {} }));
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "http://bad.example" }]);
+    state = reduce(state, { type: "mock-save-start" });
+    state = reduce(state, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(state.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "https://example.com/good", "the saved picture keeps the old good link");
+    assert.equal((getAt(state.profile, ["data", "highlightLinks"]) as { url: string }[])[0].url, "http://bad.example", "the screen keeps what was typed");
+    const report = describeSave(state);
+    assert.equal(report.state, "saving", "not the green saved state while a link needs fixing");
+    assert.deepEqual(report.pending, [], "nothing left for the mock to retry, so it cannot loop");
+    assert.ok(report.unsavedCount >= 1);
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "https://example.com/better" }]);
+    assert.ok(describeSave(state).pending.length > 0, "the fixed link is a normal pending edit");
+    state = reduce(state, { type: "mock-save-finish", now: 2 });
+    assert.equal(describeSave(state).state, "saved");
+    // a brand-new row that is refused has nothing saved behind it: it is saved as empty, never as the bad text
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "https://example.com/better" }, { label: "y", url: "ftp://nope.test" }]);
+    state = reduce(state, { type: "mock-save-finish", now: 3 });
+    assert.equal((getAt(state.saved, ["data", "highlightLinks"]) as { url: string }[])[1].url, "");
+  });
+
+  it("deleting a row never hands its saved link to the row that moves up, and a profile that opens with a refused link has none saved", () => {
+    const open = normalizeForEditing({
+      data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "A", url: "https://example.com/a" }, { label: "B", url: "https://example.com/b" }] },
+      design: {},
+    });
+    let state = initialState(open);
+    state = edit(state, ["data", "highlightLinks"], [{ label: "A", url: "https://example.com/a" }, { label: "B", url: "http://bad.example" }]);
+    state = reduce(state, { type: "mock-save-finish", now: 1 });
+    state = edit(state, ["data", "highlightLinks"], [{ label: "B", url: "http://bad.example" }]);
+    state = reduce(state, { type: "mock-save-finish", now: 2 });
+    const saved = getAt(state.saved, ["data", "highlightLinks"]) as { label: string; url: string }[];
+    assert.deepEqual(saved, [{ label: "B", url: "https://example.com/b" }], "B keeps its own last good link, never A's");
+    const refused = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "X", url: "http://bad.example" }] }, design: {} }));
+    assert.equal((getAt(refused.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "", "nothing accepted was ever saved");
+    assert.equal((getAt(refused.profile, ["data", "highlightLinks"]) as { url: string }[])[0].url, "http://bad.example", "the screen keeps it");
+    assert.deepEqual(describeSave(refused).needsFixing, ["film link 1"]);
+    // reordering: each saved link follows its own title, a refused row keeps its last good link, valid rows save as typed
+    let moved = initialState(normalizeForEditing({
+      data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "One", url: "https://example.com/1" }, { label: "Two", url: "https://example.com/2" }, { label: "Three", url: "https://example.com/3" }] },
+      design: {},
+    }));
+    moved = edit(moved, ["data", "highlightLinks"], [{ label: "Three", url: "http://bad.example" }, { label: "One", url: "https://example.com/1b" }, { label: "Two", url: "https://example.com/2" }]);
+    moved = reduce(moved, { type: "mock-save-finish", now: 1 });
+    assert.deepEqual(getAt(moved.saved, ["data", "highlightLinks"]), [
+      { label: "Three", url: "https://example.com/3" },
+      { label: "One", url: "https://example.com/1b" },
+      { label: "Two", url: "https://example.com/2" },
+    ]);
+    assert.deepEqual(describeSave(moved).needsFixing, ["film link 1"]);
+    assert.deepEqual(describeSave(moved).pending, [], "nothing left to retry");
+    // imported data that is not text at all is never taken
+    let odd = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "N", url: 42 }] }, design: {} }));
+    odd = reduce(odd, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(odd.saved, ["data", "highlightLinks"]) as { url: unknown }[])[0].url, "");
+    // a non-text replacement keeps the matching row's last good link, and is reported as needing a fix
+    let odd2 = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "N", url: "https://example.com/n" }] }, design: {} }));
+    odd2 = edit(odd2, ["data", "highlightLinks"], [{ label: "N", url: 42 }]);
+    odd2 = reduce(odd2, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(odd2.saved, ["data", "highlightLinks"]) as { url: unknown }[])[0].url, "https://example.com/n");
+    assert.deepEqual(describeSave(odd2).needsFixing, ["film link 1"]);
+    odd2 = edit(odd2, ["data", "highlightLinks"], [{ label: "N", url: null }]);
+    odd2 = reduce(odd2, { type: "mock-save-finish", now: 2 });
+    assert.equal((getAt(odd2.saved, ["data", "highlightLinks"]) as { url: unknown }[])[0].url, "https://example.com/n", "null is refused, not an empty row");
+    assert.deepEqual(describeSave(odd2).needsFixing, ["film link 1"]);
+    // one untitled row still keeps its own last good link
+    let solo = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "", url: "https://example.com/solo" }] }, design: {} }));
+    solo = edit(solo, ["data", "highlightLinks"], [{ label: "", url: "http://bad.example" }]);
+    solo = reduce(solo, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(solo.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "https://example.com/solo");
+    // blank or shared titles are ambiguous: no saved link is ever handed across
+    let blank = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "", url: "https://example.com/a" }, { label: "", url: "https://example.com/b" }] }, design: {} }));
+    blank = edit(blank, ["data", "highlightLinks"], [{ label: "", url: "https://example.com/a" }, { label: "", url: "http://bad.example" }]);
+    blank = edit(blank, ["data", "highlightLinks"], [{ label: "", url: "http://bad.example" }]);
+    blank = reduce(blank, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(blank.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "", "never the deleted row's link");
+  });
 });

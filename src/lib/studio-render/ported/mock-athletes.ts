@@ -2,7 +2,7 @@
  * FICTIONAL EXAMPLE ATHLETES, ported from the approved design snapshot. DO NOT EDIT BY HAND.
  * Every person, school, number and handle here is made up. No real athlete data.
  *
- *   source : design-reference/studio-v1/examples/examples.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/examples/examples.js  (design-v1.3, commit 7408451)
  *   sha256 : e987facab69b8f968800f1276e6033d39b4db1edce1405a41daccf4fb64374fb
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (the data, with its assignment rewritten as an export)
  *

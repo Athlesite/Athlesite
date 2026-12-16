@@ -10,7 +10,7 @@
  * `NOT_IN_SHELL` lists what is left for U3.
  */
 
-import { positionsFor, sportChoices } from "@/lib/studio-render/sections";
+import { highlightUrlProblem, positionsFor, sportChoices } from "@/lib/studio-render/sections";
 
 export type FieldKind = "text" | "textarea" | "number" | "select" | "switch";
 
@@ -34,7 +34,15 @@ export type ListField = {
   label: string;
   kind: "text" | "textarea";
   short?: boolean;
+  /** Takes the whole row (Willy: the film Link box). */
+  wide?: boolean;
+  placeholder?: string;
   maxLength?: number;
+  /**
+   * What is wrong with this value ('' when nothing is): a link that will not save. Shown under the box once the
+   * athlete has left it (not while they are still typing), cleared the moment it is fixed. The text is never changed.
+   */
+  problem?: (value: string) => string;
 };
 
 export type ListSpec = {
@@ -103,7 +111,7 @@ export function editorFor(section: string, profileSport: unknown): EditorSpec | 
           blank: () => ({ label: "", url: "" }),
           fields: [
             { key: "label", label: "Title", kind: "text", maxLength: 80 },
-            { key: "url", label: "Link", kind: "text", maxLength: 300 },
+            { key: "url", label: "Link", kind: "text", wide: true, placeholder: "https://www.hudl.com/…", maxLength: 300, problem: highlightUrlProblem },
           ],
         }],
       };

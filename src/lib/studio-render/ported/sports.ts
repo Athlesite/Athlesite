@@ -3,7 +3,7 @@
 /**
  * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
  *
- *   source : design-reference/studio-v1/src/sports.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/src/sports.js  (design-v1.3, commit 7408451)
  *   sha256 : ae8b13087609a978d5db178b81d0b2b3bc2f17574faf4f75deec55ca0eb8c718
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (wrapper and window references only)
  *

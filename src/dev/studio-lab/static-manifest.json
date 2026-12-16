@@ -1,13 +1,13 @@
 {
-  "source": "design-v1.2 (3a1784aa6853e567a319923481862a5136ba73cf), studio-v1/src/site, copied unchanged",
+  "source": "design-v1.3 (7408451241248d92a238e8728a65eb821c8e2ba3), studio-v1/src/site, copied unchanged",
   "files": {
-    "base.css": "44aadbd9b39b1cf3786e0fee3ed0b3ddfce42d36908393db8e337289161a1317",
+    "base.css": "5acf969b7ed685e420e083a1b3bb21d3bc9a816a5b8536bfaaebf546eab1dc51",
     "cinematic.css": "9e48601d5a3b648ab78edb9732c86f4d367dafb424e020f2ef3a9ebfdc9a1c6d",
     "editorial.css": "0685cd8de63af765657f75ca2897000242bab2da29bb7b4c1cc1d742d6a276b9",
     "highlight.css": "c3e1be31bfbc3b540b0501f956c5b0dabf77dd6a6d841b04bf96ede35b87bc82",
     "portrait.css": "f47c176c124937211248a49ee7bcb4672bd805d5a6b073a1cbe039cf4bcd67fe",
     "prospect.css": "689c94491af391314efdd0e0e6dff2751518361211301cfdeb119983874b7d12",
     "showcase.css": "11a8f744ea66db4641f639a23071663b2d10a9686d03ba9fbb86eb53a03b48d8",
-    "site.js": "d9b688977ef27c9c5c47a0ea0bc39df3c3cd12afe896dffdbc5d28ba57a62664"
+    "site.js": "a31871199aa37be20ce9cdde1cc349250720da7078bcd06caa02ebf0510f0365"
   }
 }

@@ -440,3 +440,153 @@ describe("the mock save and unsaved work", () => {
     await t.harness.unmount();
   });
 });
+
+describe("film links (design-v1.3: the product's rule, shown under the box)", () => {
+  const linkBox = (t: Mount, row = 0) => t.all(".list-row")[row].querySelectorAll<HTMLInputElement>("input")[1];
+  const fieldOf = (t: Mount, row = 0) => linkBox(t, row).closest(".field")!;
+  const messageOf = (t: Mount, row = 0) => fieldOf(t, row).querySelector<HTMLElement>(".field-error")!;
+  const focus = (node: HTMLElement) => node.dispatchEvent(new window.FocusEvent("focusin", { bubbles: true }));
+  const blur = (t: Mount, node: HTMLElement) => t.harness.interact(() => node.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })));
+  const typeInto = async (t: Mount, node: HTMLInputElement, value: string) => {
+    await t.harness.interact(() => focus(node));
+    await t.type(node, value);
+  };
+
+  it("says nothing while the athlete is still typing, shows what to fix once they leave the box, and clears the moment it is fixed", async () => {
+    const t = await mount();
+    await t.openSection("Film");
+    await t.press(t.q(".add-row"));
+    const row = t.all(".list-row").length - 1;
+    const box = () => linkBox(t, row);
+    await typeInto(t, box(), "http://example.com/watch");
+    assert.equal(messageOf(t, row).hidden, true, "not while typing");
+    assert.equal(box().getAttribute("aria-invalid"), null);
+    await blur(t, box());
+    assert.equal(messageOf(t, row).hidden, false);
+    assert.match(messageOf(t, row).textContent ?? "", /change http:\/\/ to https:\/\//);
+    assert.ok(fieldOf(t, row).className.includes("is-invalid"));
+    assert.equal(box().getAttribute("aria-invalid"), "true");
+    const describedBy = box().getAttribute("aria-describedby")!;
+    assert.equal(document.getElementById(describedBy)?.textContent, messageOf(t, row).textContent, "aria-describedby points at the message");
+    await typeInto(t, box(), "https://example.com/watch");
+    assert.equal(messageOf(t, row).hidden, true, "gone the moment it is fixed");
+    assert.equal(messageOf(t, row).textContent, "");
+    assert.equal(box().getAttribute("aria-invalid"), null);
+    assert.equal(box().getAttribute("aria-describedby"), null);
+    assert.ok(!fieldOf(t, row).className.includes("is-invalid"));
+    await t.harness.unmount();
+  });
+
+  it("never changes what the athlete typed, in the box or in what the page is built from", async () => {
+    const t = await mount();
+    await t.openSection("Film");
+    await t.press(t.q(".add-row"));
+    const row = t.all(".list-row").length - 1;
+    const typed = "  http://exa mple.com/x?y=<b>  ";
+    await typeInto(t, linkBox(t, row), typed);
+    await blur(t, linkBox(t, row));
+    assert.equal(linkBox(t, row).value, typed, "the box holds exactly what was typed, spaces and all");
+    await t.settle();
+    const links = t.renders.last().profile.data.highlightLinks as { url: string }[];
+    assert.equal(links[links.length - 1].url, typed, "and so does the profile the page is built from");
+    assert.match(messageOf(t, row).textContent ?? "", /can.t have spaces/);
+    await t.harness.unmount();
+  });
+
+  it("empty and unfinished rows are accepted: no message, nothing marked", async () => {
+    const t = await mount();
+    const before = Number(t.q("#save-state")!.getAttribute("data-unsaved"));
+    await t.openSection("Film");
+    await t.press(t.q(".add-row"));
+    const row = t.all(".list-row").length - 1;
+    await typeInto(t, t.all(".list-row")[row].querySelectorAll<HTMLInputElement>("input")[0], "A title, no link yet");
+    await blur(t, t.all(".list-row")[row].querySelectorAll<HTMLInputElement>("input")[0]);
+    await t.harness.interact(() => focus(linkBox(t, row)));
+    await blur(t, linkBox(t, row));
+    assert.equal(messageOf(t, row).hidden, true, "an empty link is a row still being filled in");
+    assert.equal(linkBox(t, row).getAttribute("aria-invalid"), null);
+    assert.ok(!t.status().includes("needs fixing") && !t.status().includes("need fixing"));
+    // a title alone is a pending edit, not an unsaved problem
+    assert.ok(Number(t.q("#save-state")!.getAttribute("data-unsaved")) <= before + 1);
+    await t.harness.unmount();
+  });
+
+  it("a link that was already wrong when the page opened shows its message without being touched, and every row is judged alone", async () => {
+    const profile = normalizeForEditing(EXAMPLES[slugs[0]]);
+    profile.data.highlightLinks = [
+      { label: "Fine", url: "https://example.com/a" },
+      { label: "Insecure", url: "http://example.com/b" },
+      { label: "No scheme", url: "example.com/c" },
+      { label: "", url: "" },
+    ];
+    const t = await mount({ profile });
+    await t.openSection("Film");
+    assert.equal(messageOf(t, 0).hidden, true);
+    assert.match(messageOf(t, 1).textContent ?? "", /change http:\/\/ to https:\/\//);
+    assert.match(messageOf(t, 2).textContent ?? "", /Add https:\/\/ to the start/);
+    assert.equal(messageOf(t, 3).hidden, true);
+    await t.harness.unmount();
+  });
+
+  it("an invalid link stays visible and is marked unsaved, without holding the rest back, and fixing it clears the mark", async () => {
+    const t = await mount({ profile: blankProfile(), timing: { pauseMs: 30, saveMs: 10, renderMs: 5 } });
+    await t.openSection("Film");
+    await t.press(t.q(".add-row"));
+    await typeInto(t, linkBox(t, 0), "http://example.com");
+    await blur(t, linkBox(t, 0));
+    await t.settle(150);
+    assert.match(t.status(), /1 film link needs fixing/);
+    assert.match(t.q("#save-detail")!.textContent ?? "", /Kept exactly as typed, and not saved until fixed: film link 1\. The rest of the page is not held back\./);
+    assert.equal(unload(), true, "closing the tab warns: that link would be lost");
+    // another field still goes through the mock save on its own
+    await t.press(t.q(".back"));
+    await t.openSection("Story");
+    await t.type(t.q("textarea"), "A story, saved independently");
+    await t.settle(200);
+    assert.ok(!/edits? not mock-saved/.test(t.status()), "the other edit was accepted: " + t.status());
+    assert.match(t.status(), /1 film link needs fixing/);
+    await t.press(t.q(".back"));
+    await t.openSection("Film");
+    await typeInto(t, linkBox(t, 0), "https://example.com");
+    await t.settle(200);
+    assert.ok(!/fixing/.test(t.status()), t.status());
+    await t.harness.unmount();
+  });
+
+  it("moving or removing rows never leaves a message on the wrong row", async () => {
+    const profile = normalizeForEditing(EXAMPLES[slugs[0]]);
+    profile.data.highlightLinks = [{ label: "Bad", url: "ftp://example.com" }, { label: "Good", url: "https://example.com" }];
+    const t = await mount({ profile });
+    await t.openSection("Film");
+    assert.equal(messageOf(t, 0).hidden, false);
+    assert.equal(messageOf(t, 1).hidden, true);
+    await t.press(t.all(".list-row")[0].querySelector(".row-down"));
+    assert.equal(messageOf(t, 0).hidden, true, "the good link is now first");
+    assert.equal(messageOf(t, 1).hidden, false, "and the message went with the bad one");
+    await t.harness.unmount();
+  });
+});
+
+describe("motion (design-v1.3: a calmer Calm)", () => {
+  it("each setting explains itself in Willy's words; Off turns the opening switch and Play off", async () => {
+    const t = await mount();
+    await t.press(t.q(".design-open"));
+    const note = () => t.q("[data-testid=motion-note]")!.textContent;
+    const seg = (label: string) => t.all("[role=radiogroup][aria-label=Motion] [role=radio]").find((n) => n.textContent === label);
+    assert.equal(note(), "Everything moves: the opening, fade-ins and each look’s scroll moments.");
+    await t.press(seg("Calm"));
+    assert.equal(note(), "Things fade in, nothing moves: no sliding or zooming, no scroll effects, no moving tickers.");
+    await t.settle();
+    assert.equal(t.renders.last().profile.design.motion, "calm");
+    const opening = () => t.q<HTMLButtonElement>("button[role=switch]")!;
+    assert.equal(opening().disabled, false);
+    await t.press(seg("Off"));
+    assert.equal(note(), "Nothing moves, and the opening doesn’t play. Visitors who ask their phone for less motion always get this.");
+    assert.equal(opening().disabled, true);
+    assert.equal(opening().getAttribute("aria-checked"), "false");
+    assert.equal(t.all("button.btn").find((b) => b.textContent?.includes("Play it now"))!.hasAttribute("disabled"), true);
+    await t.press(seg("Full"));
+    assert.equal(opening().disabled, false);
+    await t.harness.unmount();
+  });
+});

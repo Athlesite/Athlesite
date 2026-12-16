@@ -3,7 +3,7 @@
 /**
  * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
  *
- *   source : design-reference/studio-v1/src/profile.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/src/profile.js  (design-v1.3, commit 7408451)
  *   sha256 : 621cad0ac0bb32e1b547412ba1359aab238041574c309af83a9c055e49eb48cd
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (wrapper and window references only)
  *

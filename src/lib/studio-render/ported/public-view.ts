@@ -3,7 +3,7 @@
 /**
  * PORTED FROM THE APPROVED DESIGN SNAPSHOT. DO NOT EDIT BY HAND.
  *
- *   source : design-reference/studio-v1/src/public-view.js  (design-v1.2, commit 3a1784a)
+ *   source : design-reference/studio-v1/src/public-view.js  (design-v1.3, commit 7408451)
  *   sha256 : 07857398abd2dc559e7c40decefd4a7bdcc8c7f1be4234aa0f75cdf962ce619e
  *   how    : scripts/studio-lab/port-from-snapshot.mjs (wrapper and window references only)
  *

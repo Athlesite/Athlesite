@@ -16,6 +16,7 @@
  */
 
 import { install as installColor } from "@/lib/studio-render/ported/color";
+import { install as installHighlightUrl } from "@/lib/studio-render/ported/highlight-url";
 import { install as installCinematic } from "@/lib/studio-render/ported/look-cinematic";
 import { install as installEditorial } from "@/lib/studio-render/ported/look-editorial";
 import { install as installHighlight } from "@/lib/studio-render/ported/look-highlight";
@@ -23,6 +24,7 @@ import { install as installPortrait } from "@/lib/studio-render/ported/look-port
 import { install as installProspect } from "@/lib/studio-render/ported/look-prospect";
 import { install as installProfile } from "@/lib/studio-render/ported/profile";
 import { install as installPublicView } from "@/lib/studio-render/ported/public-view";
+import { install as installQr } from "@/lib/studio-render/ported/qr";
 import { install as installRender } from "@/lib/studio-render/ported/render";
 import { install as installSports } from "@/lib/studio-render/ported/sports";
 
@@ -42,6 +44,8 @@ export type RenderOptions = {
   intro?: "session" | "always" | "never";
   /** The editor's click-to-fill prompts for empty sections. Never for a published page. */
   prompts?: boolean;
+  /** A time (ms since 1970) shown as "Updated Month Year" in the footer and on the coach sheet. Nothing when absent. */
+  updated?: number;
 };
 
 type LegacyLook = { id: string; name: string; line?: string };
@@ -60,9 +64,10 @@ let renderer: Legacy | null = null;
 function legacy(): Legacy {
   if (!renderer) {
     const registry: Record<string, unknown> = {};
-    // The order the approved Studio loads them in.
+    // The order the approved pages load them in (site.html, studio.html): the film-link rule before the
+    // renderer that uses it, the QR encoder after it.
     for (const install of [
-      installSports, installProfile, installColor, installRender,
+      installSports, installProfile, installColor, installHighlightUrl, installRender, installQr,
       installCinematic, installEditorial, installHighlight, installPortrait, installProspect,
       installPublicView,
     ]) {

@@ -13,7 +13,7 @@
  */
 
 import { studioNameOf, studioToDraft, diffFields, type StudioProfile } from "@/lib/studio-draft-mapping";
-import { editorOrder, hiddenOf, normalizeForEditing, type Profile } from "@/lib/studio-render/sections";
+import { editorOrder, hiddenOf, highlightUrlProblem, normalizeForEditing, type Profile } from "@/lib/studio-render/sections";
 import { PICK_FIELDS, PICK_SECTIONS, hasField } from "@/dev/studio-lab/shell/pick";
 import type { LookCatalogEntry } from "@/lib/studio-render/index";
 
@@ -56,7 +56,8 @@ export function initialState(profile: Profile): ShellState {
     future: [],
     lastKey: null,
     lastAt: 0,
-    saved: clone(profile),
+    // A profile that opens with a refused film link has no accepted copy of it.
+    saved: withAcceptedLinks(profile, { data: {} } as Profile),
     savedAt: null,
     saving: false,
     view: "edit",
@@ -133,7 +134,7 @@ export function reduce(state: ShellState, action: Action): ShellState {
       return state.saving ? state : { ...state, saving: true };
     case "mock-save-finish":
       // The mock accepts whatever the profile is NOW, which may be newer than when it started.
-      return { ...state, saving: false, saved: clone(state.profile), savedAt: action.now };
+      return { ...state, saving: false, saved: withAcceptedLinks(state.profile, state.saved), savedAt: action.now };
   }
 }
 
@@ -149,11 +150,54 @@ export type SaveReport = {
   pending: string[];
   /** Studio names of fields with a value that a draft has no place for. They count as unsaved. */
   cannotSave: string[];
-  /** Pending plus cannot-save: what leaving the page would lose. */
+  /**
+   * Film links the product's rule would refuse, as "film link 2". They stay on screen exactly as typed and are
+   * UNSAVED until fixed; nothing else is held back for them (design-v1.3 section 10, and the saving policy in
+   * docs/proposals/studio-design-v1.3-integration.md).
+   */
+  needsFixing: string[];
+  /** Pending, cannot-save and needs-fixing: what leaving the page would lose. */
   unsavedCount: number;
   text: string;
   detail: string;
 };
+
+/**
+ * What the mock save is willing to take of the profile as it is now. A film link the product's rule refuses is not
+ * taken: the row keeps whatever valid link was saved at that position (or none), so a refused replacement never
+ * overwrites a good saved link and never counts as saved. Everything else is taken as typed. The profile itself is
+ * never changed; this is only the picture of what is saved.
+ */
+/** A film link value the product would refuse: text it rejects, or a value that is not text at all (imported data). */
+function refusedLink(url: unknown): boolean {
+  if (url === undefined) return false; // no value yet is an empty row; anything else must be acceptable text
+  return typeof url !== "string" || highlightUrlProblem(url) !== "";
+}
+
+function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
+  const out = clone(profile);
+  const rows = getAt(out, ["data", "highlightLinks"]);
+  if (!Array.isArray(rows)) return out;
+  const before = getAt(saved, ["data", "highlightLinks"]);
+  rows.forEach((row) => {
+    const r = row as { url?: unknown } | null;
+    if (r === null || typeof r !== "object") return;
+    if (!refusedLink(r.url)) return;
+    // Rows carry no id, so "the same row" is the one with the same title, when exactly one row has it.
+    // KNOWN LIMIT (mock only): delete one row and rename another to its title in one pause and the survivor is taken
+    // for it. Real saving (U3) must carry a stable id on each row; titles cannot tell rows apart.
+    // A row that cannot be matched has nothing saved behind it. It is never given another row's link.
+    const label = (x: unknown) => (x as { label?: unknown } | null)?.label;
+    const rowsBefore = Array.isArray(before) ? before : [];
+    // A title shared by several rows (or blank) is ambiguous: then nothing is reused.
+    const mine = label(r);
+    const sharing = (list: unknown[]) => list.filter((x) => label(x) === mine).length;
+    const same = sharing(rows) === 1 && sharing(rowsBefore) === 1 ? rowsBefore.find((b) => label(b) === mine) : undefined;
+    const old = (same as { url?: unknown } | null | undefined)?.url;
+    (r as { url: string }).url = typeof old === "string" && highlightUrlProblem(old) === "" ? old : "";
+  });
+  return out;
+}
 
 /** Names for design pieces in plain words. */
 const DESIGN_WORDS: Record<string, string> = { design_settings: "page design" };
@@ -166,7 +210,7 @@ function untouchedDesign(profile: Profile, path: string): boolean {
 }
 
 export function describeSave(state: ShellState): SaveReport {
-  const now = studioToDraft(state.profile as StudioProfile);
+  const now = studioToDraft(withAcceptedLinks(state.profile, state.saved) as StudioProfile);
   const cannotSave = [
     ...now.unsupported.data.map((key) => key),
     ...now.unsupported.social.map((key) => `social.${key}`),
@@ -176,9 +220,13 @@ export function describeSave(state: ShellState): SaveReport {
   const before = studioToDraft(state.saved as StudioProfile);
   const changed = Object.keys(diffFields(before.fields, now.fields));
   const pending = changed.map((field) => DESIGN_WORDS[field] ?? studioNameOf(field)).filter((name) => !blocked.has(name));
-  const unsavedCount = pending.length + cannotSave.length;
+  const links = getAt(state.profile, ["data", "highlightLinks"]);
+  const needsFixing = (Array.isArray(links) ? links : []).flatMap((row, i) =>
+    row !== null && typeof row === "object" && refusedLink((row as { url?: unknown }).url) ? [`film link ${i + 1}`] : []
+  );
+  const unsavedCount = pending.length + cannotSave.length + needsFixing.length;
 
-  const waiting = state.saving || pending.length > 0;
+  const waiting = state.saving || pending.length > 0 || needsFixing.length > 0;
   const mock = "Mock only: nothing is stored anywhere.";
   let text: string;
   if (state.saving) text = "Mock-saving…";
@@ -186,6 +234,7 @@ export function describeSave(state: ShellState): SaveReport {
   else if (state.savedAt === null && cannotSave.length === 0) text = "Mock save: nothing changed yet";
   else text = "Mock-saved, nothing stored";
   if (cannotSave.length > 0) text += ` · ${cannotSave.length} ${cannotSave.length === 1 ? "field" : "fields"} can’t be saved yet`;
+  if (needsFixing.length > 0) text += ` · ${needsFixing.length} film ${needsFixing.length === 1 ? "link needs" : "links need"} fixing`;
 
   const lines = [mock];
   if (pending.length > 0) lines.push(`Waiting for the mock save: ${pending.join(", ")}.`);
@@ -194,7 +243,10 @@ export function describeSave(state: ShellState): SaveReport {
       `${cannotSave.length} ${cannotSave.length === 1 ? "field has" : "fields have"} nowhere to be saved yet and would be lost if you left now: ${cannotSave.join(", ")}.`
     );
   }
-  return { state: waiting ? "saving" : "saved", pending, cannotSave, unsavedCount, text, detail: lines.join(" ") };
+  if (needsFixing.length > 0) {
+    lines.push(`Kept exactly as typed, and not saved until fixed: ${needsFixing.join(", ")}. The rest of the page is not held back.`);
+  }
+  return { state: waiting ? "saving" : "saved", pending, cannotSave, needsFixing, unsavedCount, text, detail: lines.join(" ") };
 }
 
 // ——— Edits ———

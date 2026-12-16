@@ -40,7 +40,12 @@ const STATUS: Record<RawRefusal | "unreadable", number> = {
   "not-text": 400, "not-json": 400, "wrong-shape": 400, "too-deep": 413, "too-large": 413, "too-complex": 413, unreadable: 400,
 };
 
-export async function handleRender(request: Request, origin: string): Promise<Response> {
+/**
+ * `now` is the clock for the "Updated December 2026" footer line, which Willy's visitor preview shows (design-v1.3):
+ * it is today's date, not a published date. No page here has been published, and nothing stores a publish date
+ * (that needs a public field, a founder decision). The edit view shows no date.
+ */
+export async function handleRender(request: Request, origin: string, now: () => number = Date.now): Promise<Response> {
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   if (!isValidOrigin(origin)) return answer({ error: "origin" }, 400);
   const query = parseRenderQuery(new URL(request.url).searchParams);
@@ -55,6 +60,7 @@ export async function handleRender(request: Request, origin: string): Promise<Re
       base: origin + "/studio-lab/",
       intro: query.opening ? "always" : "never",
       prompts: query.view === "edit",
+      ...(query.view === "visitor" ? { updated: now() } : {}),
     });
     const srcDoc = toPreviewDocument(html, {
       origin,
