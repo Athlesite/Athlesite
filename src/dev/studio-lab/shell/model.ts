@@ -176,11 +176,14 @@ function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
   rows.forEach((row, i) => {
     const r = row as { url?: unknown } | null;
     if (typeof r?.url !== "string" || highlightUrlProblem(r.url) === "") return;
-    // Rows carry no id, so "the same row" is the one with the same label: at the same position first, else anywhere.
+    // Rows carry no id, so "the same row" is the one with the same label: at the the one row with that title.
     // A row that cannot be matched has nothing saved behind it. It is never given another row's link.
     const label = (x: unknown) => (x as { label?: unknown } | null)?.label;
     const rowsBefore = Array.isArray(before) ? before : [];
-    const same = label(rowsBefore[i]) === label(r) ? rowsBefore[i] : rowsBefore.find((b) => label(b) === label(r));
+    // A title shared by several rows (or blank) is ambiguous: then nothing is reused.
+    const mine = label(r);
+    const sharing = (list: unknown[]) => list.filter((x) => label(x) === mine).length;
+    const same = mine !== "" && sharing(rows) === 1 && sharing(rowsBefore) === 1 ? rowsBefore.find((b) => label(b) === mine) : undefined;
     const old = (same as { url?: unknown } | null | undefined)?.url;
     (r as { url: string }).url = typeof old === "string" && highlightUrlProblem(old) === "" ? old : "";
   });

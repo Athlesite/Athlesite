@@ -73,6 +73,8 @@ function convert(source, text) {
     if (/^\}\)\(\);\s*$/.test(lines[i])) { last = i; break; }
   }
   if (first < 0 || last < first) throw new Error(`${source}: wrapper not found`);
+  // Before the wrapper only blank lines and comments may stand (the header comment is kept; anything else would run at module level).
+  if (lines.slice(0, first).some((l) => l.trim() !== "" && !/^\s*(\/\/|\/\*|\*)/.test(l))) throw new Error(`${source}: code before the wrapper`);
   // Exactly one wrapper: a second one (or any extra code at the left margin) would be mangled or dropped.
   if (lines.filter((l) => /^\(function \(\) \{\s*$/.test(l)).length !== 1 || lines.filter((l) => /^\}\)\(\);\s*$/.test(l)).length !== 1) {
     throw new Error(`${source}: more than one wrapper`);
