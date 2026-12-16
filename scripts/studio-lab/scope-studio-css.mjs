@@ -19,11 +19,10 @@ const root = resolve(import.meta.dirname, "..", "..");
 const require = createRequire(join(root, "package.json"));
 const postcss = require("postcss");
 
-const source = process.env.DESIGN_ROOT
-  ? join(process.env.DESIGN_ROOT, "studio-v1", "src", "studio", "studio.css")
-  : resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "studio", "studio.css");
+// One root, used for the probe and for the stylesheet path (an empty DESIGN_ROOT means the default).
+const designRoot = resolve(process.env.DESIGN_ROOT || join(root, "..", "athlesite-design-ref-v1.3", "design-reference"));
+const source = join(designRoot, "studio-v1", "src", "studio", "studio.css");
 // Whenever the snapshot folder is there it must be the approved one, with its stylesheet in place.
-const designRoot = process.env.DESIGN_ROOT ?? resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference");
 if (isThere(designRoot)) verifySnapshotOrExit(designRoot);
 const target = join(root, "src/dev/studio-lab/shell/studio.css");
 const SCOPE = ".studio-root";
