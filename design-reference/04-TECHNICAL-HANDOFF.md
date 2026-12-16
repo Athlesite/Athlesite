@@ -1,12 +1,12 @@
 # 04 · Technical handoff: frontend → backend
 
-For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `design-v1.3` (§8–10).
+For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `design-v1.4` (§11).
 
 ## 1. Source of truth
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.3`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `0504744`. |
+| Latest approved frontend | tag **`design-v1.4`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `be32a66`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -243,3 +243,25 @@ would be refused while the athlete is mid-fix. The Studio keeps their text eithe
 **saving the rest of the draft with that row's `url` sent as `""`** (your empty-slot case) and keeping the typed
 text in the editor. Then the status line still says "Draft saved", and the row saves for real once it's fixed.
 The alternative is to hold the whole save and show "Not saved: fix the link". Your call.
+
+## 11. `design-v1.4`: Astra's audit, Phase 1 (2026-12-15)
+
+An outside review (GPT-6.3 Astra) of v1.3 found 46 issues across the Studio, the athlete pages and the homepage.
+Claude checked each one against the code and our decisions, and Willy approved the plan. v1.4 fixes the
+correctness, privacy and accessibility ones.
+
+**Every change, with its reason and whether it touches your side, is in `design-reference/CHANGES-v1.4.md`.**
+The ones that matter for the backend:
+1. **Film rows with no link, or a link your rule refuses, never reach visitors.** The published page should drop
+   them the same way.
+2. **"Publish changes" counts only changes a visitor would see** (`A.publicKey` in `public-view.js`). Hiding or
+   moving a private section isn't one.
+3. **A first name is required on every publish,** not just the first.
+4. **The save-failure UI retries every 5 seconds in the lab only** (browser storage). As you said, the product must
+   confirm an uncertain save before retrying.
+5. **Share images fit long names and links.** Your server-rendered versions need the same fitting.
+6. **"Updated …" is the publish date** (the `published_at` from §8).
+7. **FAQ 01 and 05 now describe exactly the 18 public fields.** If stats go public, they change back.
+8. **The age step's wording changed.** Mirror it in `/get-started` if you agree.
+
+From 2026-12-15 this session also owns the homepage, so homepage fixes come from here too.

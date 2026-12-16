@@ -33,7 +33,7 @@
   function numbers(c, n) {
     const out = c.featured.map((s) => [s.value, s.label]);
     if (out.length < n && c.d.heightIn) out.push([A.heightLabel(c.d.heightIn), 'Height']);
-    if (out.length < n && c.d.weightLb) out.push([String(c.d.weightLb), 'Weight']);
+    if (out.length < n && c.d.weightLb) out.push([String(c.d.weightLb), 'Weight (lb)']); // the unit, as on Prospect (Astra P06)
     return out.slice(0, n);
   }
   // Each phrase stays whole ("Class of 2026" never breaks); lines break between phrases.

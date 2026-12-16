@@ -30,7 +30,7 @@
         ${c.photo ? `<div class="hero-media"><img src="${esc(c.photo.url)}" decoding="async" alt="${esc(c.photo.alt)}" style="${c.photo.style}" data-field="heroPhoto"></div><div class="hero-shade" aria-hidden="true"></div>` : ''}
         <div class="hero-big ${c.photo && c.d.heroPhotoPositionX > 0.55 ? 'is-left' : ''}" data-len="${String(big).length}" aria-hidden="true">${esc(big)}</div>
         <div class="wrap hero-inner">
-          <p class="hero-tag">${c.h.items([c.d.position, c.year.short, c.d.schoolOrTeam].filter(Boolean), '<b class="sep" aria-hidden="true">/</b>')}</p>
+          <p class="hero-tag">${c.h.items([c.sportName, c.d.position, c.year.short, c.d.schoolOrTeam].filter(Boolean), '<b class="sep" aria-hidden="true">/</b>')}</p>
           <h1 class="hero-name" data-field="name"><span>${esc(c.first)}</span> <span>${esc(c.last)}</span></h1>
           ${c.d.tagline ? `<p class="hero-tagline" data-field="tagline">${esc(c.d.tagline)}</p>` : ''}
           ${tiles.length ? `<dl class="hero-board">${tiles.map((s) => `<div${c.h.item('stats', s)}><dd>${esc(s.value)}</dd><dt>${esc(s.label)}</dt></div>`).join('')}</dl>` : ''}

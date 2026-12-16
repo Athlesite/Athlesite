@@ -209,7 +209,9 @@
     const palette = look.palettes.find((p) => p.id === design.palette) || look.palettes[0];
     const type = (look.types || []).find((t) => t.id === design.type) || (look.types || [])[0] || {};
     const sport = A.sportOf(d);
-    const name = A.fullName(d) || 'Your Name';
+    // "Your Name" is an editing prompt only: a real page never invents a name (Astra B03, "Kai Name").
+    const editing = !!(opts && opts.prompts);
+    const name = A.fullName(d) || (editing ? 'Your Name' : '');
     const sections = A.visibleSections({ data: d, design }, look.order);
     const featured = d.stats.filter((s) => s.value).slice(0, 3);
     const titles = Object.assign(
@@ -223,7 +225,7 @@
       results: A.resultsSetup(d),
       nilContact: nilHref(d),
       profiles: profiles(d),
-      first: d.firstName || 'Your', last: d.lastName || 'Name',
+      first: d.firstName || (editing ? 'Your' : ''), last: d.lastName || (editing ? 'Name' : ''),
       initials: A.initials(d),
       photo: d.heroPhotoUrl ? { url: d.heroPhotoUrl, alt: d.heroPhotoAlt || name, style: photoStyle(d) } : null,
       contact: contactHref(d),
@@ -276,10 +278,10 @@
           <h2 class="sec-title" data-reveal>${esc(c.titles.film)}</h2>
           <div class="film-body">
             <a class="film-lead" ${lead.url ? `href="${esc(lead.url)}" target="_blank" rel="noopener"` : ''} data-reveal${c.h.item('highlightLinks', lead)}>
-              <span class="film-poster">${poster}<span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></span>
-              <span class="film-caption"><strong>${esc(lead.label || 'Highlights')}</strong>${lead.url ? `<small>Watch on ${esc(platformOf(lead.url))} ↗</small>` : ''}</span>
+              <span class="film-poster">${poster}${lead.url ? '<span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>' : ''}</span>
+              <span class="film-caption"><strong>${esc(lead.label || 'Highlights')}</strong>${lead.url ? `<small>Watch on ${esc(platformOf(lead.url))} ↗</small>` : c.opts && c.opts.prompts ? '<small>No link yet: add one in Film to make it playable</small>' : ''}</span>
             </a>
-            ${rest.length ? `<ul class="film-list">${rest.map((x, i) => `<li data-reveal${c.h.item('highlightLinks', x)}><a ${x.url ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span class="film-index">${String(i + 2).padStart(2, '0')}</span><span class="film-label">${esc(x.label || 'Highlights')}</span><span class="film-platform">${esc(platformOf(x.url))} ↗</span></a></li>`).join('')}</ul>` : ''}
+            ${rest.length ? `<ul class="film-list">${rest.map((x, i) => `<li data-reveal${c.h.item('highlightLinks', x)}><a ${x.url ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span class="film-index">${String(i + 2).padStart(2, '0')}</span><span class="film-label">${esc(x.label || 'Highlights')}</span>${x.url ? `<span class="film-platform">${esc(platformOf(x.url))} ↗</span>` : ''}</a></li>`).join('')}</ul>` : ''}
           </div>
         </div>
       </section>`;
@@ -629,15 +631,27 @@
    * public fields. The film links are written out, since paper can't be clicked, and a QR code leads
    * back to the live page.
    */
+  /** At most n characters, cut at the end of a sentence (or a word), with "…" when cut. */
+  function excerpt(text, n) {
+    const t = String(text || '').trim().replace(/\s+/g, ' ');
+    if (t.length <= n) return t;
+    const cut = t.slice(0, n), end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    return end > n * 0.5 ? cut.slice(0, end + 1) + ' …' : cut.replace(/\s+\S*$/, '') + ' …';
+  }
+
   function printSheet(c) {
     const d = c.d;
-    const facts = [
+    // Only what the page itself shows (Astra B01): a section the athlete hid stays off the paper too.
+    // The details only print while the Details section is on the page.
+    const shows = (k) => c.sections.includes(k);
+    const facts = !shows('details') ? [[c.year && c.year.long ? 'Class' : '', c.year && c.year.long ? c.year.long.replace(/^Class of /, '') : '']].filter(([k, v]) => k && v) : [
       ['Height', d.heightIn ? A.heightLabel(d.heightIn) : ''], ['Weight', d.weightLb ? `${d.weightLb} lb` : ''],
       [c.year && c.year.long ? 'Class' : '', c.year && c.year.long ? c.year.long.replace(/^Class of /, '') : ''],
       ['From', A.location(d)], ['School or team', d.schoolOrTeam], ['GPA', d.gpa],
     ].filter(([k, v]) => k && v);
-    const film = d.highlightLinks.filter((x) => x && x.url).slice(0, 5);
-    const stats = c.featured.concat(d.stats.filter((s) => s.value && !c.featured.includes(s))).slice(0, 6);
+    const allFilm = shows('film') ? d.highlightLinks.filter((x) => x && x.url) : [];
+    const film = allFilm.slice(0, 5);
+    const stats = shows('stats') ? c.featured.concat(d.stats.filter((s) => s.value && !c.featured.includes(s))).slice(0, 6) : [];
     const link = d.slug ? `athlesite.com/${d.slug}` : '';
     const qr = link && A.qrSvg ? A.qrSvg(`https://${link}`, { label: `QR code for ${link}` }) : '';
     const updated = updatedLabel(c);
@@ -652,18 +666,19 @@
         </div>
       </div>
       ${stats.length ? `<section class="ps-sec"><h3>${esc(c.titles.stats || 'Stats')}</h3><dl class="ps-stats">${stats.map((s) => `<div><dd>${esc(s.value)}</dd><dt>${esc(s.label)}</dt></div>`).join('')}</dl></section>` : ''}
-      ${film.length ? `<section class="ps-sec"><h3>${esc(c.titles.film || 'Film')}</h3><ol class="ps-film">${film.map((x) => `<li><span>${esc(x.label || 'Highlights')}</span><code>${esc(String(x.url).replace(/^https?:\/\/(www\.)?/, ''))}</code></li>`).join('')}</ol></section>` : ''}
-      ${String(d.bio || '').trim() ? `<section class="ps-sec ps-bio"><h3>${esc(c.titles.story || 'About')}</h3><p>${esc(d.bio)}</p></section>` : ''}
+      ${film.length ? `<section class="ps-sec"><h3>${esc(c.titles.film || 'Film')}</h3><ol class="ps-film">${film.map((x) => `<li><span>${esc(x.label || 'Highlights')}</span><a href="${esc(x.url)}">${esc(String(x.url).replace(/^https?:\/\/(www\.)?/, ''))}</a></li>`).join('')}</ol>${allFilm.length > film.length ? `<p class="ps-more">+${allFilm.length - film.length} more ${allFilm.length - film.length === 1 ? 'video' : 'videos'} on the page</p>` : ''}</section>` : ''}
+      ${shows('story') && String(d.bio || '').trim() ? `<section class="ps-sec ps-bio"><h3>${esc(c.titles.story || 'About')}</h3><p>${esc(excerpt(d.bio, 900))}</p></section>` : ''}
       <footer class="ps-foot">
         ${qr ? `<div class="ps-qr">${qr}</div>` : ''}
-        <div><p class="ps-url">${esc(link || c.name)}</p><p class="ps-note">${qr ? 'Scan for film, the full page and the latest updates.' : 'The full page has film and the latest updates.'}${updated ? ` Updated ${esc(updated)}.` : ''}</p></div>
+        <div><p class="ps-url">${esc(link || c.name)}</p><p class="ps-note">${qr ? `Scan for ${film.length ? 'film, ' : ''}the full page and the latest updates.` : `The full page has ${film.length ? 'film and ' : ''}the latest updates.`}${updated ? ` Updated ${esc(updated)}.` : ''}</p></div>
         <p class="ps-brand">Athlesite</p>
       </footer>
     </aside>`;
   }
 
   function introParts(c, mode) {
-    if (!c.design.intro || c.design.motion === 'off' || mode === 'never' || !c.look.intro) return { head: '', body: '' };
+    // The opening is full motion by nature, so Calm and Off both skip it (Astra B08).
+    if (!c.design.intro || (c.design.motion && c.design.motion !== 'full') || mode === 'never' || !c.look.intro) return { head: '', body: '' };
     const key = JSON.stringify(`athlesite-intro-${c.d.slug || c.name}`).replace(/</g, '\\u003c');
     const head = `<script>(function(){var m=${JSON.stringify(mode)},k=${key},d=document.documentElement;
 if(matchMedia('(prefers-reduced-motion: reduce)').matches||location.hash||/[?&]static=1/.test(location.search))return;

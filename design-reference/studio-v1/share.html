@@ -55,7 +55,7 @@ html,body{background:#E7E4DD}
   fonts.rel = 'stylesheet'; fonts.href = A.cardFonts(A.publicView(A.normalizeProfile(src)));
   document.head.append(fonts);
   document.getElementById('out').innerHTML = A.shareImage(src, format);
-  document.fonts.ready.then(() => { A.fitCards(document); document.body.dataset.ready = '1'; });
+  document.fonts.ready.then(() => { A.fitCards(document); A.fitShare(document); document.body.dataset.ready = '1'; });
 })();
 </script>
 </body>

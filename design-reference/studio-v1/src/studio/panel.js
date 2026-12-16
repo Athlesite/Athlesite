@@ -531,13 +531,14 @@
       const play = h(`<button type="button" class="btn"><svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Play it now</button>`);
       play.addEventListener('click', () => preview.play());
       const b5 = block('Opening', 'Plays once per visit and skips on any tap.');
-      b5.querySelector('.block-body').append(intro.el, play);
+      const introNote = h('<p class="hint" hidden>Motion is set to Calm or Off, so there’s no opening. Choose Full to have one.</p>');
+      b5.querySelector('.block-body').append(intro.el, play, introNote);
 
       // Motion: how much the page moves for visitors. A visitor's own "reduce motion" setting always wins.
       const MOTION_NOTES = {
         full: 'Everything moves: the opening, fade-ins and each look’s scroll moments.',
-        calm: 'Things fade in, nothing moves: no sliding or zooming, no scroll effects, no moving tickers.',
-        off: 'Nothing moves, and the opening doesn’t play. Visitors who ask their phone for less motion always get this.',
+        calm: 'Things fade in, nothing moves: no opening, no sliding or zooming, no scroll effects, no moving tickers.',
+        off: 'Nothing moves at all, and there’s no opening. Visitors who ask their phone for less motion always get this.',
       };
       const motion = Seg({ label: 'Motion', onPick: (v) => store.commit((p) => { p.design.motion = v; }, { kind: 'design', key: 'motion' }) });
       motion.items([{ id: 'full', label: 'Full' }, { id: 'calm', label: 'Calm' }, { id: 'off', label: 'Off' }]);
@@ -562,9 +563,11 @@
           const lookTone = { color: 'Color', mono: 'B&W', duotone: 'Duotone' }[look.photo || 'color'];
           photo.items([{ id: '', label: `Look default (${lookTone})` }, { id: 'color', label: 'Color' }, { id: 'mono', label: 'B&W' }, { id: 'duotone', label: 'Duotone' }]);
           photo.set(p.design.photo || '');
-          intro.set(p.design.intro && p.design.motion !== 'off');
-          intro.disable(p.design.motion === 'off');
-          play.disabled = p.design.motion === 'off';
+          const fullMotion = !p.design.motion || p.design.motion === 'full';
+          intro.set(p.design.intro && fullMotion);
+          intro.disable(!fullMotion);
+          play.disabled = !fullMotion;
+          introNote.hidden = fullMotion;
           motion.set(p.design.motion || 'full');
           motionNote.textContent = MOTION_NOTES[p.design.motion] || MOTION_NOTES.full;
           // Accent: the athlete's color, nudged to stay readable; say so when it was.

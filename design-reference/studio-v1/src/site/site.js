@@ -6,6 +6,8 @@
   // setting; 'calm' keeps the soft fade-ins but drops the scroll moments (see `still` below).
   const motion = root.dataset.motion || 'full';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || motion === 'off';
+  // Calm: tapped-open details (Folio's project view) appear without travelling, like reduced motion.
+  const calm = motion === 'calm';
 
   // Reveal: stagger siblings that enter together.
   const items = [...document.querySelectorAll('[data-reveal]')];
@@ -161,6 +163,12 @@
   async function playIntro(intro) {
     const real = document.querySelector('.hero-name');
     if (!real) return endIntro(intro, null);
+    // A tap or key while fonts are still loading counts too: it used to be missed (the skip listeners came
+    // after the wait), so a coach's first tap was spent on the opening (Astra T17).
+    let early = false;
+    const earlySkip = () => { early = true; };
+    const SKIP_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    SKIP_EVENTS.forEach((ev) => addEventListener(ev, earlySkip, { once: true, passive: true }));
     // Fonts change the name's size; measure only once they're in (or after a short wait).
     await Promise.race([document.fonts ? document.fonts.ready : null, new Promise((r) => setTimeout(r, 1200))]);
     fitAll(); // final sizes before anything is measured
@@ -216,9 +224,11 @@
     steps.forEach(([n, t]) => timers.push(setTimeout(() => (n === 'out' ? finish(false) : intro.classList.add('is-' + n)), t)));
     countUp(intro);
 
-    // Any intent to get going skips straight to the page.
+    // Any intent to get going skips straight to the page (including one that came during the wait above).
+    SKIP_EVENTS.forEach((ev) => removeEventListener(ev, earlySkip));
+    if (early) return finish(true);
     const skip = () => finish(true);
-    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, skip, { once: true, passive: true }));
+    SKIP_EVENTS.forEach((ev) => addEventListener(ev, skip, { once: true, passive: true }));
   }
 
   /** Fly the copy onto the real headline while the look plays its exit, then hand over. */
@@ -875,7 +885,7 @@
     const titles = [...folio.querySelectorAll('.folio-t')];
     const n = slots.length;
     let box = null;
-    const T = (ms) => (reduced ? 0 : ms);
+    const T = (ms) => (reduced || calm ? 0 : ms);
     folio.open = (i) => {
       if (box) return;
       const slot = slots[i], img = slot.querySelector('img'), opener = slot.querySelector('.folio-open');

@@ -16,7 +16,7 @@
   const SHEET = ['peek', 'half', 'full'];
   let onSheet = null; // set once the preview exists
   // How much of the page each sheet height covers (the preview keeps picked things above it).
-  const sheetCover = (state) => (!narrow() ? 0 : state === 'full' ? innerHeight : state === 'half' ? innerHeight * 0.52 : 132);
+  const sheetCover = (state) => (!narrow() || state === 'away' ? 0 : state === 'full' ? innerHeight : state === 'half' ? innerHeight * 0.52 : 132);
   function setSheet(state) {
     panelEl.dataset.sheet = state;
     if (onSheet) onSheet(state);
@@ -139,7 +139,8 @@
   const smallWrap = document.createElement('div');
   smallWrap.className = 'pv-size';
   smallWrap.append(small.el);
-  $('#canvas').append(smallWrap);
+  // Its own strip above the page on phones (visitor view only), so it never sits on the page (Astra B06).
+  $('#canvas').before(smallWrap);
 
   let sheetBeforeVisit = '';
   const showMode = (v) => {
@@ -148,10 +149,14 @@
     // Phones: a visitor sees the page, not the tools. The sheet drops to its handle and comes back
     // to where it was on Edit (a full sheet used to cover the whole page in visitor view).
     if (narrow()) {
-      if (v === 'visitor') { sheetBeforeVisit = panelEl.dataset.sheet; setSheet('peek'); }
+      // The tools slide fully away so the whole page is the visitor's; Edit brings them back where they were.
+      if (v === 'visitor') { sheetBeforeVisit = panelEl.dataset.sheet; setSheet('away'); }
       else if (sheetBeforeVisit) { setSheet(sheetBeforeVisit); sheetBeforeVisit = ''; }
+      requestAnimationFrame(() => preview.layout());
     }
     announce(v === 'visitor' ? 'Viewing as a visitor: only what your published page shows. Clicks work like on your real page.' : 'Editing. Click anything on your page to change it.');
+    // Visitor view shows the draft as it would be published, so say so when it differs from the live page (Astra T23).
+    if (v === 'visitor' && S.publishState && S.publishState.pending() && S.toast) S.toast('Public preview, with changes you haven’t published yet.');
   };
   const mode = S.ui.Seg({ label: 'Preview mode', onPick: showMode });
   mode.items([{ id: 'edit', label: 'Edit' }, { id: 'visitor', label: 'View as visitor', short: 'Visitor' }]);
@@ -163,9 +168,15 @@
   $('#redo').addEventListener('click', () => { if (store.redo()) announce('Redone'); });
 
   const saveEl = $('#save-state');
+  let lastSave = 'saved';
   store.onSaveState((s) => {
     saveEl.dataset.state = s;
     saveEl.textContent = s === 'error' ? 'Couldn’t save your draft' : s === 'saving' ? 'Saving…' : 'Draft saved';
+    // A failed save must never be just a colored dot (Astra T04): narrow screens show "Not saved", and the toast
+    // says what to do. It's announced once per failure, and the status stays until a save succeeds.
+    saveEl.dataset.short = s === 'error' ? 'Not saved' : '';
+    if (s === 'error' && lastSave !== 'error' && S.toast) S.toast('Your latest changes aren’t saved yet. Keep this tab open: we’ll keep trying.', { error: true });
+    lastSave = s;
   });
 
   // — Toast: a short confirmation (saved, opened) or problem, also read out to screen readers —
@@ -189,6 +200,8 @@
     setSlug: (slug) => store.commit((d) => { d.data.slug = slug; }, { kind: 'content', key: 'slug' }),
     visit: () => { mode.set('visitor'); showMode('visitor'); },
     subscribe: store.subscribe,
+    // "Add your first name to publish": straight to the field (the Cover screen holds the name).
+    editName: () => { mode.set('edit'); showMode('edit'); panel.go('section:cover'); setTimeout(() => panel.focusField('name'), 380); },
   });
 
   // — File: save the page to a file, open one, start a new page (files.js, firstrun.js) —

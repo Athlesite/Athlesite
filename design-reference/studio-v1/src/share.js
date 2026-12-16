@@ -30,5 +30,27 @@
           <div class="sh-foot"><span class="sh-url">${esc(url)}</span></div></div></div>`;
   }
 
+  /**
+   * After fonts load: the link must always fit whole on one line (a clipped last letter sends people to a
+   * different page), so it shrinks to its column; and a long name shrinks until the side column fits
+   * (Astra T24). Works on any document (the Studio's dialog, share.html, the story window).
+   */
+  function fitShare(root = document) {
+    root.querySelectorAll('.shimg').forEach((img) => {
+      img.querySelectorAll('.sh-url').forEach((u) => {
+        u.style.fontSize = '';
+        const room = (u.closest('.sh-side') || img).clientWidth - (img.classList.contains('sh-story') ? 220 : 0);
+        const w = u.getBoundingClientRect().width / (parseFloat(getComputedStyle(img).transform.split(',')[0].replace('matrix(', '')) || 1);
+        if (w > room) u.style.fontSize = Math.floor(parseFloat(getComputedStyle(u).fontSize) * (room / w) * 0.98) + 'px';
+      });
+      const side = img.querySelector('.sh-side'), name = img.querySelector('.sh-name');
+      if (side && name) {
+        name.style.fontSize = '';
+        for (let px = 72; side.scrollHeight > side.clientHeight + 1 && px > 36; px -= 6) name.style.fontSize = px - 6 + 'px';
+      }
+    });
+  }
+
   A.shareImage = shareImage;
+  A.fitShare = fitShare;
 })();

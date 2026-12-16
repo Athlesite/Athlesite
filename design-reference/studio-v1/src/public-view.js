@@ -23,7 +23,10 @@
     const src = A.normalizeProfile(profile), out = A.createEmptyProfile();
     for (const k of PUBLIC_FIELDS) out.data[k] = structuredClone(src.data[k]);
     // Highlight links are public as label + link only; video posters need their own Storage review.
-    out.data.highlightLinks = src.data.highlightLinks.map((x) => ({ label: x.label, url: x.url }));
+    // Only rows with a link the product accepts (highlight-url.js): a title with no link, or a link that won't
+    // save, would show a coach a play button that goes nowhere (Astra B02). The athlete keeps them in the Studio.
+    const playable = (x) => !!String(x.url || '').trim() && (!A.isAcceptableHighlightUrl || A.isAcceptableHighlightUrl(String(x.url).trim()));
+    out.data.highlightLinks = src.data.highlightLinks.filter(playable).map((x) => ({ label: x.label, url: x.url }));
     // The design is a proposed public addition (an allow-listed presentation config), kept so the page
     // keeps its look.
     out.design = structuredClone(src.design);
@@ -44,7 +47,22 @@
   // the editor marks them "Private" (CFul, 2026-11-10: the Studio supports them now, public later).
   const PRIVATE_SECTIONS = ['stats', 'results', 'custom', 'milestones', 'gallery', 'nil'];
 
+  /**
+   * What a visitor would actually get, as one comparable string: the public fields, the presentation that
+   * reaches a published page, and the sections the page shows, in order. Publish uses it to tell real public
+   * changes from private ones (Astra B10). Hiding, moving or re-laying-out a private section (Stats, Gallery…)
+   * changes nothing a visitor sees, so it doesn't count.
+   */
+  function publicKey(profile, mode = 'adult') {
+    const v = publicView(profile, mode);
+    const look = (A.LOOKS || {})[v.design.look];
+    const sections = A.visibleSections ? A.visibleSections(v, look && look.order) : [];
+    const design = Object.assign({}, v.design, { hidden: undefined, order: undefined, layout: Object.assign({}, v.design.layout, { stats: '', gallery: '' }) });
+    return JSON.stringify({ data: v.data, design, sections });
+  }
+
   A.publicView = publicView;
+  A.publicKey = publicKey;
   A.PUBLIC_FIELDS = PUBLIC_FIELDS;
   A.PRIVATE_SECTIONS = PRIVATE_SECTIONS;
 })();

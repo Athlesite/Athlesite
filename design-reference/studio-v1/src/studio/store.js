@@ -89,8 +89,11 @@
       localStorage.setItem(KEY, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), profile }));
       setSaveState('saved');
     } catch (e) {
-      // Full storage (big photos) or storage blocked: say so instead of failing silently.
+      // Full storage (big photos) or storage blocked: say so instead of failing silently, and keep trying
+      // every few seconds (the next edit tries again too).
       setSaveState('error');
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(writeNow, 5000);
     }
   }
 

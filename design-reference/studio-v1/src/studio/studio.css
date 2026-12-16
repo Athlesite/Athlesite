@@ -211,6 +211,8 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 @media (max-width:1180px){
   .test-pick span{display:none}
   .save-state{font-size:0;gap:0}
+  .save-state[data-state=error]{gap:6px}
+  .save-state[data-state=error]::after{content:attr(data-short);font-size:11px}
   #play span{display:none}
 }
 
@@ -230,10 +232,12 @@ body:not(.is-ready) .pv-viewport{opacity:0}
   .seg-short{display:inline}
   .work{display:block;position:relative}
   .canvas{position:absolute;inset:0}
-  /* Phone / Computer, over the page just above the sheet's handle, in visitor view only. */
-  .is-visitor .pv-size{display:block;position:absolute;left:50%;bottom:146px;transform:translateX(-50%);z-index:5}
-  .pv-size .seg{background:color-mix(in srgb,var(--paper) 90%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 24px -10px rgba(0,0,0,.4)}
-  .pv-size .seg [role=radio]{padding:7px 14px;font-size:14px}
+  /* Phone / Computer: its own strip above the page in visitor view, so it never covers the page (B06). */
+  .is-visitor .pv-size{display:flex;position:absolute;top:0;left:0;right:0;height:48px;align-items:center;justify-content:center;background:var(--paper);border-bottom:1px solid var(--line);z-index:5}
+  .is-visitor .canvas{top:48px}
+  .pv-size .seg [role=radio]{padding:6px 14px;font-size:14px}
+  /* Visitor view: the tools slide fully away (Edit brings them back). */
+  .panel[data-sheet=away]{transform:translateY(100%);visibility:hidden;transition:transform .45s var(--spring),visibility 0s .45s}
   .panel{position:fixed;left:0;right:0;bottom:0;height:88dvh;border-left:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -12px 40px -16px rgba(0,0,0,.35);z-index:10;grid-template-rows:auto minmax(0,1fr);transform:translateY(calc(100% - 132px));transition:transform .45s var(--spring)}
   .panel[data-sheet=half]{transform:translateY(calc(100% - 52dvh))}
   .panel[data-sheet=full]{transform:none}
@@ -613,6 +617,10 @@ a.btn{text-decoration:none}
 @media (hover:hover) and (pointer:fine){.pub-kit-btn:hover{border-color:#B9B3A8}}
 .pub-kit-btn:active{transform:scale(.98)}
 @media (max-width:420px){.pub-kit{grid-template-columns:minmax(0,1fr)}.pub-qr svg{width:140px;height:140px}}
+.pub-need{margin:0;padding:10px 12px;border-radius:10px;background:#FEF3F2;color:#B42318;font-size:13.5px;line-height:1.45}
+.pub-need .link-btn{color:inherit;font-weight:600}
+.pub-h-live{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.pub-unpub{justify-self:start;margin-top:8px;color:var(--muted);font-size:13px}
 .pub-proto{margin:6px 0 0;font:500 11px/1.4 "Geist Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 /* Phones: a sheet from the bottom, thumb-reachable. */
 @media (max-width:640px){

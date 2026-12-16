@@ -28,7 +28,8 @@
 
     hero(c) {
       const { esc } = c.h;
-      const lines = [c.d.position, c.year.long, c.d.schoolOrTeam, A.location(c.d)].filter(Boolean);
+      // The sport leads the placard: a position alone ("Center", "Contemporary") can't say which sport (Astra T11).
+      const lines = [c.sportName, c.d.position, c.year.long, c.d.schoolOrTeam, A.location(c.d)].filter(Boolean);
       return `<section class="hero" data-section="hero">
         <div class="wrap hero-grid">
           <div class="hero-copy">

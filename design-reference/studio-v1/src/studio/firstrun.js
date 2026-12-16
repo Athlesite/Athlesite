@@ -126,7 +126,7 @@
     const accountSteps = [
       // Age, before anything else. Only its answer is used, and the form forgets the date at once.
       () => {
-        const el = h(`<div class="fr-step">${headA('Before we start', 'What’s your date of birth?', 'We ask so we know which parts of Athlesite you can use. We don’t save your date of birth.')}
+        const el = h(`<div class="fr-step">${headA('Before we start', 'What’s your date of birth?', 'For now you need to be 18 or older to make a page. We don’t save your date of birth.')}
           <form class="fr-form" novalidate>
             <div class="field-row fr-dob">
               <label class="field"><span class="field-label">Month</span><select name="m"><option value="">Month</option>${MONTHS.map((n, k) => `<option value="${k + 1}">${n}</option>`).join('')}</select></label>
@@ -233,7 +233,7 @@
     const setup = [
       // 1 · Level, then the class year
       () => {
-        const el = h(`<div class="fr-step">${head(0, 'Where do you play?', 'About a minute. Everything can be changed later.')}
+        const el = h(`<div class="fr-step">${head(0, 'What level do you compete at?', 'It picks the right questions for you, and stays private. About a minute; everything can be changed later.')}
           <div class="fr-choices" role="group" aria-label="Level">
             <button type="button" class="fr-choice" data-v="hs"><b>High school</b><span>${ADULTS_ONLY ? 'Seniors and recent graduates' : 'Class year, recruiting'}</span></button>
             <button type="button" class="fr-choice" data-v="college"><b>College</b><span>Eligibility, NIL, the portal</span></button>

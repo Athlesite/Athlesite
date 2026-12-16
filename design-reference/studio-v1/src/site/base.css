@@ -343,7 +343,8 @@ html[data-motion=calm] main{animation:calm-in .7s ease both}
   .ps-film{margin:0;padding:0;list-style:none;display:grid;gap:5pt}
   .ps-film li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:12pt}
   .ps-film span{font-weight:600}
-  .ps-film code{font:400 9pt/1.5 var(--mono);overflow-wrap:anywhere;color:#333}
+  .ps-film a{font:400 9pt/1.5 var(--mono);overflow-wrap:anywhere;color:#333;text-decoration:none}
+  .ps-more{margin:6pt 0 0;font-size:9pt;color:#555}
   .ps-bio p{margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:14;line-clamp:14;overflow:hidden}
   .ps-foot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14pt;align-items:center;border-top:.75pt solid #bbb;padding-top:12pt;break-inside:avoid}
   .ps-qr svg{display:block;width:1.05in;height:1.05in}
@@ -351,3 +352,6 @@ html[data-motion=calm] main{animation:calm-in .7s ease both}
   .ps-note{margin:3pt 0 0;font-size:9pt;color:#555}
   .ps-brand{margin:0;font:600 9pt/1 var(--sans);letter-spacing:.02em;color:#555}
 }
+
+/* A one-name athlete (no surname): the empty second line takes no room, in every look and on the cards. */
+.hero-name>span:empty,.hero-name>em:empty,.foot-name>span:empty,.foot-name>em:empty,.intro-name span:empty,.intro-name em:empty,.ps-name:empty{display:none}

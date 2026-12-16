@@ -118,6 +118,13 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       rafId = requestAnimationFrame(() => renderNow(false));
     }
 
+    // Visitor view's "Updated …": the real publish date for a live page with nothing waiting, otherwise today's
+    // (the date it would say if published now). Never the date the preview happened to be opened (Astra T23).
+    function visitorDate() {
+      const st = A.studio.publishState;
+      return st && st.live() && !st.pending() ? st.publishedAt() : Date.now();
+    }
+
     function renderNow(build) {
       if (!latest) return;
       const playing = pendingIntro;
@@ -125,7 +132,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       // as the product's 'view as visitor' must use the same projection as the public page.
       const shown = mode === 'visitor' && A.publicView ? A.publicView(latest) : latest;
       // Photos stored on this device become object URLs just for this render.
-      let html = A.renderSite(A.studio.photos ? A.studio.photos.resolve(shown) : shown, { intro: playing ? 'always' : 'never', prompts: mode === 'edit', updated: mode === 'visitor' ? Date.now() : '' }); // visitor view: the date it would say if published now
+      let html = A.renderSite(A.studio.photos ? A.studio.photos.resolve(shown) : shown, { intro: playing ? 'always' : 'never', prompts: mode === 'edit', updated: mode === 'visitor' ? visitorDate() : '' });
       html = html.replace('</head>', `<style id="studio-css">${SETTLE_CSS}${mode === 'edit' ? EDIT_CSS : ''}</style></head>`);
       // The opening keeps its own motion; everything else settles while the new frame is prepared.
       if (!playing) html = html.replace('<html lang="en">', '<html lang="en" class="studio-settle">');

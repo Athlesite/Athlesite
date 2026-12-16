@@ -24,6 +24,7 @@ const drive = (steps, page, opts = {}) => ({ kind: 'drive', steps, page, env: op
 const TESTS = [
   ['check-freedom', node('check-freedom.js', /problems: 0 \[\]/)],
   ['check-links', node('check-links.js', /problems: 0 \[\]/)],
+  ['check-visibility', node('check-visibility.js', /problems: 0 \[\]/)],
   ['check-mirror', node('check-mirror.js', /problems: 0 \[\]/)],
   ['studio-rapid', drive('studio-rapid.js', 'studio.html'), [DESK]], // desktop-only by design
   ['studio-content', drive('studio-content.js', 'studio.html'), [DESK]], // desktop-only by design

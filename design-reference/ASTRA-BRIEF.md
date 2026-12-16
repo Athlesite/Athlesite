@@ -41,8 +41,9 @@ Plain HTML, CSS and JS; open the files in a browser. No build step.
 ## Rules you can't infer from the code
 1. **Five truly different looks are the product's edge.** Competitors share one template ("giant condensed name +
    Watch highlights + Contact"). Don't converge the looks toward each other or toward that pattern.
-2. **No Apple look-alikes.** No device bezels, notches or Dynamic Islands, and no copy of Apple's "liquid glass"
-   style one-for-one.
+2. **No Apple look-alikes.** No Apple device bezels, notches or Dynamic Islands, and no copy of Apple's "liquid
+   glass" style one-for-one. The plain, generic phone frame on the homepage and in the Studio is approved: it
+   has no brand details.
 3. **The athlete's page is the loudest thing.** The Studio's own interface stays quiet and neutral.
 4. **No AI-looking design.** Avoid generic gradients, glow, templated cards, and copy that sounds generated. Real
    photos only; no AI-generated athletes.

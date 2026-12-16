@@ -53,7 +53,7 @@ module.exports = async (t) => {
   await t.ev(`const c = document.querySelector('input[name=terms]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); return 1`);
   await t.shot('code-' + W);
   await t.clickSel('.fr-form .btn-go'); await t.sleep(1200);
-  expect('then the setup’s first question', (await q()) === 'Where do you play?', await q());
+  expect('then the setup’s first question', (await q()) === 'What level do you compete at?', await q());
   expect('nothing was saved yet', await t.ev(`return localStorage.getItem('athlesite-studio-v1') === null`), 'saved');
 
   // — Visitor view and Publish, on a full example page —
@@ -61,7 +61,9 @@ module.exports = async (t) => {
   await t.ev(`document.querySelector('[data-v=visitor]').click(); return 1`); await t.sleep(2200);
   const vis = await t.ev(`const f = document.querySelector('#canvas iframe.is-front') || document.querySelector('#canvas iframe'); const d = f.contentDocument; return { stats: !!d.querySelector('[data-section=stats]'), contact: !!d.querySelector('.nav-cta:not(.nav-cta-film)'), film: !!d.querySelector('.nav-cta-film'), hero: !!d.querySelector('[data-section=hero]') }`);
   expect('visitor view: only what a published page shows', vis.hero && !vis.stats && !vis.contact, vis);
-  expect('visitor view: the nav button is the film (no contact at launch)', vis.film, vis);
+  // The examples are fictional, with no real video links, so a visitor gets no film button at all (Astra B02;
+  // a page with a working link is covered by check-visibility.js). And never a contact button at launch.
+  expect('visitor view: no film button without a working link', !vis.film, vis);
   await t.ev(`document.querySelector('[data-v=edit]').click(); return 1`); await t.sleep(800);
   await t.clickSel('#publish-btn'); await t.sleep(700);
   const slug = (v) => t.ev(`const i = document.querySelector('#pub-slug'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return { v: i.value, msg: document.querySelector('.pub-check').textContent, go: !document.querySelector('.pub-go').disabled }`);
@@ -92,7 +94,15 @@ module.exports = async (t) => {
   await t.clickSel('.pub-go'); await t.sleep(500);
   expect('publishing the changes brings it up to date', (await bar()) === 'Published' && (await t.ev(`return document.querySelector('#pub-title').textContent`)) === 'Your changes are live', await bar());
   expect('the editor marks the six private sections', (await t.ev(`return document.querySelectorAll('.sec-row .sec-lock').length`)) === 6, await t.ev(`return document.querySelectorAll('.sec-row .sec-lock').length`));
-  await t.clickSel('.pub-unpub'); await t.sleep(500);
+  // Unpublish asks first (Astra T08): "Keep it live" changes nothing, "Unpublish" takes it down.
+  await t.ev(`document.querySelector('.pub-unpub').scrollIntoView({ block: 'center' }); return 1`);
+  await t.clickSel('.pub-unpub'); await t.sleep(400);
+  expect('unpublish asks first, with Keep it live focused', (await t.ev(`return document.activeElement.classList.contains('pub-keep') && /Unpublish athlesite/.test(document.querySelector('#pub-title').textContent)`)), await t.ev(`return document.querySelector('#pub-title').textContent`));
+  await t.clickSel('.pub-keep'); await t.sleep(300);
+  expect('Keep it live keeps it live', (await bar()) === 'Published', await bar());
+  await t.ev(`document.querySelector('.pub-unpub').scrollIntoView({ block: 'center' }); return 1`);
+  await t.clickSel('.pub-unpub'); await t.sleep(300);
+  await t.clickSel('.pub-unpub-yes'); await t.sleep(500);
   expect('unpublish takes it back', (await t.ev(`return document.querySelector('#publish-btn').textContent`)) === 'Publish' && !(await t.ev(`return document.querySelector('dialog.pub').open`)), 'still live');
   expect('no sideways scroll', !(await t.ev('return document.documentElement.scrollWidth > innerWidth')), 'scrolls');
   t.log('PROBLEMS ' + (P.length ? P.join('; ') : 'none'));

@@ -320,7 +320,7 @@
 
   // ———————————————————————————— Film ————————————————————————————
   function film() {
-    return [group('Your videos', 'Paste links from Hudl, YouTube or Vimeo. Your first video is the big one.', [
+    return [group('Your videos', 'Paste links from Hudl, YouTube or Vimeo. Your first video with a working link leads. Published pages list your videos for now; posters and the Reel layout are just for your preview until they’re approved.', [
       F.List({
         path: 'data.highlightLinks', field: 'film', itemName: 'Video', addLabel: 'Add a video', max: 8, ignore: ['x', 'y'],
         empty: 'No videos yet. Paste a Hudl, YouTube or Vimeo link to add one.',
@@ -486,6 +486,8 @@
     const inch = [{ id: '', label: '–' }, ...Array.from({ length: 12 }, (_, i) => ({ id: String(i), label: `${i} in` }))];
     const feet = (p) => (p.data.heightIn ? String(Math.floor(p.data.heightIn / 12)) : '');
     const inches = (p) => (p.data.heightIn ? String(p.data.heightIn % 12) : '');
+    // A height is only ever what the athlete chose: feet first (inches wait until then), and clearing feet clears
+    // the height. Nothing is guessed (Astra B07: picking inches first used to store 5 ft).
     const setHeight = (p, f, i) => { const F_ = parseInt(f, 10), I = parseInt(i, 10) || 0; p.data.heightIn = Number.isFinite(F_) ? F_ * 12 + I : null; };
     const divisionOpts = [{ id: '', label: 'Choose…' }, ...A.LEVELS.college.details.find((x) => x.key === 'division').options.map((o) => ({ id: o, label: o }))];
 
@@ -558,8 +560,8 @@
       group('About you', '', [
         row([T({ label: 'Hometown', path: 'data.city', max: 40, placeholder: 'Columbus' }), T({ label: 'State', path: 'data.state', max: 20, short: true, placeholder: 'OH' })]),
         row([
-          Sel({ label: 'Height', path: 'data.heightIn', short: true, options: ft, read: feet, write: (p, v) => setHeight(p, v, inches(p)) }),
-          Sel({ label: 'and', path: 'data.heightIn', short: true, options: inch, read: inches, write: (p, v) => setHeight(p, feet(p) || '5', v) }),
+          Sel({ label: 'Height: feet', path: 'data.heightIn', short: true, options: ft, read: feet, write: (p, v) => setHeight(p, v, inches(p)) }),
+          Sel({ label: 'Inches', path: 'data.heightIn', short: true, options: inch, read: inches, disabled: (p) => !feet(p), write: (p, v) => { if (feet(p)) setHeight(p, feet(p), v); } }),
           T({ label: 'Weight (lb)', path: 'data.weightLb', short: true, max: 3, inputmode: 'numeric', spell: false, read: (p) => (p.data.weightLb ? String(p.data.weightLb) : ''), write: (p, v) => { const n = parseInt(v, 10); p.data.weightLb = Number.isFinite(n) && n > 0 ? n : null; } }),
         ]),
         row([T({ label: 'GPA', path: 'data.gpa', short: true, max: 5, inputmode: 'decimal', spell: false, placeholder: '3.8' }), T({ label: 'Intended major', path: 'data.intendedMajor', max: 40, placeholder: 'Kinesiology' })]),

@@ -90,7 +90,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* Log in sits beside the button; on phones it moves into Menu with the page links. */
 .nav-end{display:flex;align-items:center;gap:20px}
 .nav-login{font-size:14px;font-weight:500;text-decoration:none;opacity:.82;transition:opacity .2s}
-.nav-menu-btn{display:none;align-items:center;gap:8px;min-height:38px;padding:0 14px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 32%,transparent);font:500 13px/1 var(--sans);color:inherit;cursor:pointer;user-select:none;-webkit-user-select:none}
+.nav-menu-btn{display:none;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 32%,transparent);font:500 13px/1 var(--sans);color:inherit;cursor:pointer;user-select:none;-webkit-user-select:none}
 .nav-menu-btn i{width:14px;height:6px;border-block:1.5px solid currentColor}
 .nav-menu-btn:active{transform:scale(.97)}
 .nav-menu{position:absolute;top:calc(100% - 8px);right:var(--gutter);display:grid;min-width:220px;padding:8px;border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px #0000000f,0 24px 50px -20px #0b0b0f73}
@@ -461,6 +461,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .hero-scene{height:200vh}
   .how{height:auto}.how-sticky{position:relative}
   .tap{display:none}
+  /* All four steps as a still, readable list (it jumped to step 4 and hid the other three on phones: Astra B09). */
+  .step,.step:not(.is-active){display:grid;opacity:1}
+  .step p{height:auto}
+  .how-progress{display:none}
 }
 </style>
 </head>
@@ -599,11 +603,11 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       </a>
     </div>
     <div class="rise" id="qas">
-      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">01</span><span class="qa-q">What is an Athlesite?</span><i></i></button><div class="qa-body"><div><p>A professional website for an athlete, at one link you own: your story, your film, your stats and the details people look for first, from your sport and position to your height and hometown.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">01</span><span class="qa-q">What is an Athlesite?</span><i></i></button><div class="qa-body"><div><p>A professional website for an athlete, at one link you own: your story, your film and the details people look for first, from your sport and position to your height and hometown.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">02</span><span class="qa-q">Who can sign up?</span><i></i></button><div class="qa-body"><div><p>Athletes who are 18 or older, at any level: high school seniors, college athletes, pros, and club and amateur athletes. Accounts for athletes under 18 aren’t available.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">03</span><span class="qa-q">Do I need to know how to build a website?</span><i></i></button><div class="qa-body"><div><p>No. A guided setup asks for your information and media, and the studio handles the design. You choose the style; it always looks finished.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">04</span><span class="qa-q">Do I need to be recruited or have sponsors?</span><i></i></button><div class="qa-body"><div><p>No. Start where you are today. Your page can introduce you before a coach, a brand or a sponsor gets in touch.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">05</span><span class="qa-q">Who controls what’s public?</span><i></i></button><div class="qa-body"><div><p>You do. Your page stays private until you publish it, and you can unpublish it at any time.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">05</span><span class="qa-q">Who controls what’s public?</span><i></i></button><div class="qa-body"><div><p>You do. Your page stays private until you publish it, and you can unpublish it at any time. A published page shows your name, sport and position, class, hometown, height and weight, bio, cover photo and film links. Everything else you add, like stats and contact details, stays private in your Studio for now.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">06</span><span class="qa-q">Are the athletes shown here real customers?</span><i></i></button><div class="qa-body"><div><p>No. The athletes and pages here are fictional examples, and the images are illustrative. No endorsements or recruiting outcomes are implied.</p></div></div></div>
     </div>
   </div>
@@ -1258,10 +1262,17 @@ document.addEventListener('pointerdown', e => { if (!navMenu.hidden && !e.target
 addEventListener('keydown', e => { if (e.key === 'Escape' && !navMenu.hidden) { setMenu(false); menuBtn.focus(); } });
 
 /* ---------- FAQ: one open at a time ---------- */
+// Each answer is tied to its question (aria-controls) and, while closed, is out of the reading order and
+// unfocusable (inert), not just clipped (Astra T26).
+document.querySelectorAll('.qa').forEach((qa, i) => {
+  const btn = qa.querySelector('button'), body = qa.querySelector('.qa-body');
+  body.id = `qa-answer-${i + 1}`; btn.setAttribute('aria-controls', body.id);
+  body.inert = !qa.classList.contains('is-open');
+});
 document.querySelectorAll('.qa button').forEach(btn => btn.addEventListener('click', () => {
   const qa = btn.parentElement, open = !qa.classList.contains('is-open');
-  document.querySelectorAll('.qa').forEach(q => { q.classList.remove('is-open'); q.querySelector('button').setAttribute('aria-expanded', 'false'); });
-  if (open) { qa.classList.add('is-open'); btn.setAttribute('aria-expanded', 'true'); }
+  document.querySelectorAll('.qa').forEach(q => { q.classList.remove('is-open'); q.querySelector('button').setAttribute('aria-expanded', 'false'); q.querySelector('.qa-body').inert = true; });
+  if (open) { qa.classList.add('is-open'); btn.setAttribute('aria-expanded', 'true'); qa.querySelector('.qa-body').inert = false; }
 }));
 
 /* ---------- Claim your name ---------- */
@@ -1314,7 +1325,7 @@ claimInput.addEventListener('input', () => {
   clearTimeout(demoTimer);
   claimSlug.textContent = v || 'yourname';
   claimNote.textContent = ''; claimInput.removeAttribute('aria-invalid');
-  if (!v) demoTimer = setTimeout(demoType, 1200);
+  if (!v && !reduced) demoTimer = setTimeout(demoType, 1200); // no moving demo copy for reduced motion (B09)
 });
 $('#claimForm').addEventListener('submit', e => {
   e.preventDefault();

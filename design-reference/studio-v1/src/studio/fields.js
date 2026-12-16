@@ -132,6 +132,7 @@
         const v = String(read(p) ?? '');
         if (sel.value !== v) sel.value = v;
         if (o.note) { hint.textContent = o.note(p) || o.hint || ''; hint.hidden = !hint.textContent; }
+        if (o.disabled) sel.disabled = !!o.disabled(p);
       },
     };
   }

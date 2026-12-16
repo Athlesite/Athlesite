@@ -183,3 +183,6 @@
 .ac-prospect.ac-cv-compact:not(.no-photo) .ac-main{top:27cqw}
 .ac-prospect.ac-cv-compact .ac-name{font-size:min(11cqw,calc(170cqw / var(--len)))}
 .ac-prospect.ac-cv-compact.is-mirror .ac-band{left:auto;right:7cqw}
+
+/* A one-name athlete: no empty second line. */
+.ac-name>span:empty,.ac-name>em:empty{display:none}
