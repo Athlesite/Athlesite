@@ -168,6 +168,12 @@ export type SaveReport = {
  * overwrites a good saved link and never counts as saved. Everything else is taken as typed. The profile itself is
  * never changed; this is only the picture of what is saved.
  */
+/** A film link value the product would refuse: text it rejects, or a value that is not text at all (imported data). */
+function refusedLink(url: unknown): boolean {
+  if (url === undefined || url === null) return false;
+  return typeof url !== "string" || highlightUrlProblem(url) !== "";
+}
+
 function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
   const out = clone(profile);
   const rows = getAt(out, ["data", "highlightLinks"]);
@@ -176,9 +182,7 @@ function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
   rows.forEach((row) => {
     const r = row as { url?: unknown } | null;
     if (r === null || typeof r !== "object") return;
-    // A value that is not text at all (imported data) is never accepted either.
-    if (typeof r.url !== "string") { r.url = ""; return; }
-    if (highlightUrlProblem(r.url) === "") return;
+    if (!refusedLink(r.url)) return;
     // Rows carry no id, so "the same row" is the one with the same title, when exactly one row has it.
     // KNOWN LIMIT (mock only): delete one row and rename another to its title in one pause and the survivor is taken
     // for it. Real saving (U3) must carry a stable id on each row; titles cannot tell rows apart.
@@ -218,7 +222,7 @@ export function describeSave(state: ShellState): SaveReport {
   const pending = changed.map((field) => DESIGN_WORDS[field] ?? studioNameOf(field)).filter((name) => !blocked.has(name));
   const links = getAt(state.profile, ["data", "highlightLinks"]);
   const needsFixing = (Array.isArray(links) ? links : []).flatMap((row, i) =>
-    typeof (row as { url?: unknown } | null)?.url === "string" && highlightUrlProblem((row as { url: string }).url) !== "" ? [`film link ${i + 1}`] : []
+    row !== null && typeof row === "object" && refusedLink((row as { url?: unknown }).url) ? [`film link ${i + 1}`] : []
   );
   const unsavedCount = pending.length + cannotSave.length + needsFixing.length;
 

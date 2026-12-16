@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, symlinkSync, mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -34,6 +34,11 @@ describe("the converter refuses sources that are not exactly one wrapper", async
     assert.throws(() => convert("a.js", WRAPPED.replace("})();\n", "})();\u2028steal();\n")), /code outside the one wrapper/);
     assert.throws(() => convert("a.js", "(function (x) {\n  A.x = 1;\n})(1);\n"), /code outside the one wrapper/);
     assert.throws(() => convert("a.js", "// (function () {\n(function () {\n  1;\n})();\n// })();\n(function () {\n 2;\n})();\n"), /code outside the one wrapper/);
+  });
+  it("takes the wrapper from the parse, so wrapper-looking lines inside comments change nothing", () => {
+    const tricky = "/*\n(function () {\n*/\n(function () {\n  A.x = 1;\n})();\n/*\n})();\n*/\n";
+    const out = convert("a.js", tricky);
+    assert.match(out, /export function install\(A: Dict\): void \{\n {2}A\.x = 1;\n\}\n$/);
   });
   it("rejects a leftover reference to window.Athlesite and a missing wrapper", () => {
     assert.throws(() => convert("a.js", "(function () {\n  window.Athlesite.zzz = 1;\n})();\n"), /window\.Athlesite/);
@@ -87,6 +92,17 @@ describe("the snapshot pin", async () => {
       assert.ok(problems.includes("modified: studio-v1/src/render.js"));
       assert.ok(problems.includes("missing: studio-v1/src/qr.js"));
       assert.ok(problems.includes("unexpected: studio-v1/src/extra.js"));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  maybe("a symbolic link anywhere in the tree is refused", (t) => {
+    const dir = copy();
+    try {
+      const aside = join(dir, "aside.js");
+      writeFileSync(aside, readFileSync(join(dir, "studio-v1", "src", "qr.js"), "utf8"));
+      rmSync(join(dir, "studio-v1", "src", "qr.js"));
+      try { symlinkSync(aside, join(dir, "studio-v1", "src", "qr.js")); } catch { t.skip("this machine does not allow symbolic links"); return; }
+      assert.ok(snapshotProblems(dir).some((m: string) => /symbolic link/.test(m)));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 

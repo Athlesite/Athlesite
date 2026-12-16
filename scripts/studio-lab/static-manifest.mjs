@@ -1,7 +1,7 @@
 // Writes (or --check verifies) the SHA-256 manifest for the approved look CSS and
 // site.js copied unchanged from the design-v1.3 snapshot into src/dev/studio-lab/static.
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, existsSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { verifySnapshotOrExit, pinnedUnder, localSha } from "./snapshot-pin.mjs";
 
@@ -25,7 +25,9 @@ const approved = pinnedUnder("studio-v1/src/site/");
 const files = readdirSync(dir).filter((f) => /\.(css|js)$/.test(f)).sort();
 const current = Object.fromEntries(files.map((f) => [f, sha(join(dir, f))]));
 
+const links = files.filter((f) => lstatSync(join(dir, f)).isSymbolicLink()).map((f) => `symbolic link: ${f}`);
 const wrong = [
+  ...links,
   ...Object.keys(approved).filter((f) => !files.includes(f)).map((f) => `missing: ${f}`),
   ...files.filter((f) => !(f in approved)).map((f) => `unexpected: ${f}`),
   ...files.filter((f) => f in approved && localSha(join(dir, f)) !== approved[f]).map((f) => `differs from the approved file: ${f}`),

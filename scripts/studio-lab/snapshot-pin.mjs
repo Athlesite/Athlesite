@@ -25,6 +25,10 @@ export function snapshotProblems(designRoot, pin = JSON.parse(readFileSync(PIN_P
 function snapshotProblemsUnchecked(designRoot, pin) {
   const problems = [];
   if (!existsSync(designRoot)) return [`${designRoot} does not exist`];
+  // The folders themselves may not be links either: a linked tree could hold the right bytes from somewhere else.
+  for (const dir of [designRoot, join(designRoot, "studio-v1"), join(designRoot, "studio-v1", "src"), join(designRoot, "studio-v1", "examples")]) {
+    if (existsSync(dir) && lstatSync(dir).isSymbolicLink()) problems.push(`${dir} is a symbolic link`);
+  }
   const present = new Set();
   for (const sub of ["studio-v1/src", "studio-v1/examples"]) {
     const dir = join(designRoot, ...sub.split("/"));

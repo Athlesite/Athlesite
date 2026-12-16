@@ -294,6 +294,12 @@ describe("studio shell model: the mock save and unsaved work", () => {
     let odd = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "N", url: 42 }] }, design: {} }));
     odd = reduce(odd, { type: "mock-save-finish", now: 1 });
     assert.equal((getAt(odd.saved, ["data", "highlightLinks"]) as { url: unknown }[])[0].url, "");
+    // a non-text replacement keeps the matching row's last good link, and is reported as needing a fix
+    let odd2 = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "N", url: "https://example.com/n" }] }, design: {} }));
+    odd2 = edit(odd2, ["data", "highlightLinks"], [{ label: "N", url: 42 }]);
+    odd2 = reduce(odd2, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(odd2.saved, ["data", "highlightLinks"]) as { url: unknown }[])[0].url, "https://example.com/n");
+    assert.deepEqual(describeSave(odd2).needsFixing, ["film link 1"]);
     // one untitled row still keeps its own last good link
     let solo = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "", url: "https://example.com/solo" }] }, design: {} }));
     solo = edit(solo, ["data", "highlightLinks"], [{ label: "", url: "http://bad.example" }]);
