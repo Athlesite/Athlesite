@@ -327,9 +327,10 @@
         blank: () => ({ label: '', url: '' }),
         fields: [
           { key: 'label', label: 'Title', placeholder: 'Junior season highlights', max: 60 },
-          { key: 'url', label: 'Link', placeholder: 'https://www.hudl.com/…', inputmode: 'url', spell: false, wide: true },
+          { key: 'url', label: 'Link', placeholder: 'https://www.hudl.com/…', inputmode: 'url', spell: false, wide: true, problem: (p, v) => (A.highlightUrlProblem ? A.highlightUrlProblem(v) : '') },
         ],
-        rowNote: (x) => linkNote(x.url, 'video'),
+        // A link that won't save shows its problem under the Link box instead (CFul's rule, highlight-url.js).
+        rowNote: (x) => (A.highlightUrlProblem && A.highlightUrlProblem(x.url) ? '' : linkNote(A.highlightHref ? A.highlightHref(x.url) || x.url : x.url, 'video')),
         after: (row, i) => posterControl(row, i),
         each: (row, x) => {
           const box = row.querySelector('.poster-ctl'), img = box.querySelector('img'), src = x.poster ? P().url(x.poster) : '';

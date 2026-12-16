@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Athlesite — share image</title>
+<link rel="icon" href="assets/brand/athlesite-mark-on-light.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/card.css">
+<!--
+  The images that go with an athlete's link, drawn at their exact pixel sizes from the athlete's own
+  cover card and only the public fields (public-view.js), so a shared image never shows anything
+  private.
+
+    share.html?ex=<slug>&format=link   1200×630: the preview when the link is pasted in a text, DM or post
+    share.html?ex=<slug>&format=story  1080×1920: an Instagram / TikTok story to download
+    (&a=<test athlete> works too; &frame=1 adds a grey surround for review)
+
+  In the product these are server routes rendered to PNG (Next.js opengraph-image / ImageResponse),
+  built from the published copy. This page is the design they follow.
+-->
+<link rel="stylesheet" href="src/share.css">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{background:#E7E4DD}
+.frame .shimg{margin:40px auto;box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
+</style>
+</head>
+<body>
+<main id="out"></main>
+<script src="src/sports.js"></script>
+<script src="src/profile.js"></script>
+<script src="src/color.js"></script>
+<script src="src/render.js"></script>
+<script src="src/public-view.js"></script>
+<script src="src/looks/cinematic.js"></script>
+<script src="src/looks/editorial.js"></script>
+<script src="src/looks/highlight.js"></script>
+<script src="src/looks/portrait.js"></script>
+<script src="src/looks/prospect.js"></script>
+<script src="src/athletes.js"></script>
+<script src="examples/examples.js"></script>
+<script src="src/card.js"></script>
+<script src="src/share.js"></script>
+<script>
+(function () {
+  const A = window.Athlesite, q = new URLSearchParams(location.search);
+  const EX = A.EXAMPLES || {};
+  const src = EX[q.get('ex')] || A.ATHLETES[q.get('a')] || EX['jordan-bell'] || A.ATHLETES.jordan;
+  // A.shareImage uses only what a visitor may see: the same projection the published page uses.
+  const format = q.get('format') === 'story' ? 'story' : 'link';
+  if (q.get('frame')) document.body.classList.add('frame');
+  const fonts = document.createElement('link');
+  fonts.rel = 'stylesheet'; fonts.href = A.cardFonts(A.publicView(A.normalizeProfile(src)));
+  document.head.append(fonts);
+  document.getElementById('out').innerHTML = A.shareImage(src, format);
+  document.fonts.ready.then(() => { A.fitCards(document); document.body.dataset.ready = '1'; });
+})();
+</script>
+</body>
+</html>

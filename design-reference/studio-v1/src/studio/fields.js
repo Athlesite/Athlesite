@@ -31,6 +31,9 @@
    * Text box or text area.
    * opts: label, path, placeholder, hint, note(p) → dynamic hint, multiline, rows, type, inputmode,
    * max (maxlength), field (focus key), read(p) / write(p, value) to map other shapes, wide.
+   * problem(p, value) → '' or what's wrong (a link that won't save): shown under the box in the error style once
+   * the athlete leaves it (not while they're still typing), and cleared the moment it's fixed. What they typed
+   * is never changed or removed.
    * picks(p) → labels shown as toggle chips under the box, each one added to or taken out of the
    * box's line ("Defender & Midfielder", A.positions); the box itself stays free to edit.
    */
@@ -43,9 +46,27 @@
       ${tag} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''} autocomplete="${o.autocomplete || 'off'}" spellcheck="${o.spell === false ? 'false' : 'true'}"${o.multiline ? '></textarea>' : '>'}
       ${lid ? `<datalist id="${lid}"></datalist>` : ''}
       ${o.picks ? `<div class="field-picks" role="group" aria-label="${esc(o.picksLabel || o.label)}"></div>` : ''}
-      <small class="field-hint"${o.hint ? '' : ' hidden'}>${esc(o.hint || '')}</small>
+      <small class="field-hint" id="${fid}-hint"${o.hint ? '' : ' hidden'}>${esc(o.hint || '')}</small>
+      ${o.problem ? `<small class="field-error" id="${fid}-err" hidden></small>` : ''}
     </div>`);
     const input = el.querySelector('input,textarea'), hint = el.querySelector('.field-hint'), dl = el.querySelector('datalist');
+    const errEl = el.querySelector('.field-error');
+    let shown = false; // a problem is only shown after the athlete has left the box once
+    function checkProblem(p) {
+      if (!errEl) return;
+      const msg = o.problem(p, input.value);
+      const show = !!msg && (shown || document.activeElement !== input);
+      errEl.textContent = show ? msg : '';
+      errEl.hidden = !show;
+      el.classList.toggle('is-invalid', show);
+      if (show) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', `${fid}-err`); }
+      else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+      shown = show;
+    }
+    if (errEl) {
+      input.addEventListener('blur', () => { if (input.value.trim()) shown = true; checkProblem(store.get()); });
+      input.addEventListener('input', () => { if (shown) checkProblem(store.get()); });
+    }
     const picks = el.querySelector('.field-picks');
     let dsig = '', psig = '';
     const read = o.read || ((p) => get(p, o.path) ?? '');
@@ -78,6 +99,7 @@
         if (o.note) { const n = o.note(p, input.value); hint.textContent = n || o.hint || ''; hint.hidden = !hint.textContent; }
         if (dl) { const list = o.suggest(p) || [], next = list.join('|'); if (next !== dsig) { dsig = next; dl.innerHTML = list.map((x) => `<option value="${esc(x)}">`).join(''); } }
         if (picks) syncPicks(p);
+        if (errEl) checkProblem(p);
         if (o.placeholderFor) input.placeholder = o.placeholderFor(p) || '';
       },
     };

@@ -1,0 +1,24 @@
+/* Athlesite — the share images (src/share.js): the link preview (1200×630) and the story (1080×1920).
+   Sizes are fixed pixels: these are images. Colors come from the athlete's look (--bg, --ink…). */
+.shimg{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.shimg *{box-sizing:border-box;margin:0}
+.shimg .sh-card{position:absolute;border-radius:28px;overflow:hidden;box-shadow:0 40px 80px -30px rgba(0,0,0,.55)}
+.shimg .sh-mark{display:flex;align-items:center;gap:14px;font:600 26px/1 Geist,system-ui,sans-serif;letter-spacing:-.01em}
+.shimg .sh-mark img{height:34px;width:auto}
+.shimg .sh-url{font:500 24px/1 "Geist Mono",monospace;letter-spacing:.02em;white-space:nowrap}
+.shimg .sh-name{font:600 72px/1.02 Geist,system-ui,sans-serif;letter-spacing:-.025em;overflow-wrap:anywhere}
+.shimg .sh-meta{font:500 24px/1.45 Geist,system-ui,sans-serif;color:var(--muted)}
+/* 1200×630: the card on the left, the athlete and their link on the right. */
+.shimg.sh-link{width:1200px;height:630px}
+.sh-link .sh-card{left:56px;top:36px;width:412px;height:558px}
+.sh-link .sh-side{position:absolute;left:532px;right:64px;top:64px;bottom:60px;display:flex;flex-direction:column}
+.sh-link .sh-who{margin-top:auto;display:grid;gap:18px}
+.sh-link .sh-foot{margin-top:40px;padding-top:26px;border-top:2px solid var(--line)}
+/* 1080×1920: the card large, the link under it. Story apps cover the top ~14% and bottom ~12% with
+   their own buttons, so nothing important sits there. */
+.shimg.sh-story{width:1080px;height:1920px}
+.sh-story .sh-card{left:110px;top:300px;width:860px;height:1164px;border-radius:44px}
+.sh-story .sh-foot{position:absolute;left:110px;right:110px;top:1530px;display:grid;justify-items:center;gap:26px;text-align:center}
+.sh-story .sh-url{font-size:40px;padding:26px 40px;border-radius:999px;background:var(--ink);color:var(--bg)}
+.sh-story .sh-mark{font-size:32px;color:var(--muted)}
+.sh-story .sh-mark img{height:40px}

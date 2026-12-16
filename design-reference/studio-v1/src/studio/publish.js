@@ -18,6 +18,10 @@
  * Prototype: nothing goes to a server. The example pages' names count as taken, and the published state
  * lives in memory only (no device storage of anything new).
  *
+ * Once live, the dialog is also the share kit: how the link looks when pasted (share.js), a QR code for
+ * camps and printouts (qr.js), a story image to save, and the one-page coach sheet (render.js printSheet).
+ * All of it is built from what is published, never the private draft.
+ *
  *   S.publish.attach(button, { get(), setSlug(slug), visit(), subscribe(fn) })
  */
 (function () {
@@ -136,6 +140,7 @@
         <p class="pub-sub">${changes ? 'Your page is live. The changes you’ve made since are private until you publish them.' : 'Anyone with your link can view it. New changes stay private until you publish them.'}</p>
         <div class="pub-live"><span class="pub-url">athlesite.com/${esc(live)}</span><button type="button" class="btn pub-copy">Copy link</button></div>
         ${changes ? '<button type="button" class="link-btn pub-visit">See the changes as a visitor</button>' : ''}
+        ${shareKit()}
         <div class="pub-actions">${changes ? '<button type="button" class="btn btn-go pub-go">Publish changes</button><button type="button" class="fr-skip pub-later">Not yet</button>' : '<button type="button" class="btn btn-go pub-done">Done</button>'}<button type="button" class="fr-skip pub-unpub">Unpublish</button></div>
       </div>`;
       // The dialog sits above the toasts, so the button itself says it worked.
@@ -146,6 +151,10 @@
         setTimeout(() => { if (copy.isConnected) copy.textContent = 'Copy link'; }, 2400);
       });
       const on = (sel, fn) => { const b = dlg.querySelector(sel); if (b) b.addEventListener('click', fn); };
+      fitPreview();
+      on('.pub-qr-dl', downloadQr);
+      on('.pub-story', openStory);
+      on('.pub-print', printSheet);
       on('.pub-visit', () => goVisit('This is how visitors will see your page once you publish.'));
       on('.pub-go', () => { publishNow(); showLive('Your changes are live'); });
       on('.pub-later', () => dlg.close());
@@ -157,6 +166,81 @@
         S.toast && S.toast('Unpublished. Only you can see your page now.');
       });
       (dlg.querySelector('.pub-go') || dlg.querySelector('.pub-done')).focus();
+    }
+
+    // — The share kit: always the published version (what the link shows), never the draft —
+    const shared = () => {
+      const pub = JSON.parse(published);
+      pub.data.slug = live;
+      return S.photos ? S.photos.resolve(pub) : pub;
+    };
+    const pageUrl = () => `https://athlesite.com/${live}`;
+    function shareKit() {
+      if (!A.shareImage || !A.qrSvg) return '';
+      const p = shared();
+      const fonts = A.cardFonts(p);
+      if (fonts && !document.querySelector(`link[data-card-fonts="${CSS.escape(fonts)}"]`)) {
+        const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = fonts; l.dataset.cardFonts = fonts; document.head.append(l);
+      }
+      return `<h3 class="pub-h">Share it</h3>
+        <figure class="pub-og"><div class="pub-og-img">${A.shareImage(p, 'link')}</div>
+          <figcaption>How your link looks when you text it, DM it or post it.</figcaption></figure>
+        <div class="pub-kit">
+          <div class="pub-qr">${A.qrSvg(pageUrl(), { label: `QR code for athlesite.com/${live}` })}</div>
+          <div class="pub-kit-list">
+            <button type="button" class="pub-kit-btn pub-qr-dl"><b>Download QR code</b><span>For camps, showcases and printouts</span></button>
+            <button type="button" class="pub-kit-btn pub-story"><b>Story image</b><span>For Instagram and TikTok stories</span></button>
+            <button type="button" class="pub-kit-btn pub-print"><b>One-page sheet</b><span>Print it, or save a PDF to email coaches</span></button>
+          </div>
+        </div>
+        ${pending() ? '<p class="pub-note">These share your published page. Publish your changes to update them.</p>' : ''}
+        <p class="pub-proto">Prototype: the story image opens to save. The product downloads it as a picture.</p>`;
+    }
+    // The preview is the real 1200×630 design, scaled to the dialog's width.
+    function fitPreview() {
+      const box = dlg.querySelector('.pub-og-img'), img = box && box.firstElementChild;
+      if (!img) return;
+      const fit = () => { const k = box.clientWidth / 1200; img.style.transform = `scale(${k})`; box.style.height = `${630 * k}px`; };
+      fit();
+      document.fonts.ready.then(() => { fit(); A.fitCards && A.fitCards(box); });
+    }
+    function downloadQr() {
+      const svg = A.qrSvg(pageUrl());
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 1200;
+        const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, 1200, 1200);
+        cv.toBlob((blob) => {
+          const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `athlesite-${live}-qr.png` });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        }, 'image/png');
+      };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+    function openStory() {
+      const p = shared(), base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+      const w = window.open('', '_blank');
+      if (!w) { S.toast && S.toast('Allow pop-ups for the Studio to open the story image.', { error: true }); return; }
+      w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Story image · athlesite.com/${esc(live)}</title>
+        <meta name="viewport" content="width=1080"><base href="${esc(base)}">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+        <link rel="stylesheet" href="${esc(A.cardFonts(p))}"><link rel="stylesheet" href="src/card.css"><link rel="stylesheet" href="src/share.css">
+        <style>html,body{margin:0;background:#111}</style></head><body>${A.shareImage(p, 'story', { base })}</body></html>`);
+      w.document.close();
+      w.document.fonts.ready.then(() => A.fitCards && A.fitCards(w.document));
+    }
+    // The coach sheet: the published page, printed (only its sheet prints, see base.css), from a hidden frame.
+    function printSheet() {
+      const f = document.createElement('iframe');
+      f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+      Object.assign(f.style, { position: 'fixed', right: '0', bottom: '0', width: '816px', height: '1056px', border: '0', opacity: '0', pointerEvents: 'none' });
+      f.srcdoc = A.renderSite(shared(), { intro: 'never', updated: Date.now() });
+      f.onload = () => setTimeout(() => {
+        f.contentWindow.focus(); f.contentWindow.print();
+        setTimeout(() => f.remove(), 1000);
+      }, 400);
+      document.body.append(f);
     }
 
     dlg.addEventListener('click', (e) => {

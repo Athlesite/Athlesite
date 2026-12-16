@@ -11,6 +11,9 @@ module.exports = async (t) => {
     for (const a of who) for (const cover of covers) {
       await t.ev(`location.href = location.pathname + '?a=${a}&look=${look}&cover=${cover}&intro=never&r=' + Math.random()`);
       await t.sleep(2900); // entrances settle and the nav re-measures
+      // A hot, throttled laptop runs the entrances slower than 2.9s: wait until they've really finished
+      // (endless loops like Highlight's ticker excepted), then one more frame for the nav to re-measure.
+      await t.ev(`await Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 8000))]); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1`);
       const r = await t.ev(`
         document.documentElement.style.scrollBehavior = 'auto';
         const nav = document.querySelector('.nav'), hero = document.querySelector('.hero');

@@ -1,12 +1,12 @@
 # 04 · Technical handoff: frontend → backend
 
-For CFul, answering his five questions (2026-12-12). Updated 2026-12-14 for `design-v1.2` (§7).
+For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `design-v1.3` (§8–10).
 
 ## 1. Source of truth
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.2`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `93f77ec`. |
+| Latest approved frontend | tag **`design-v1.3`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `0504744`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -168,7 +168,7 @@ The full reasoning is in `studio-v1/DECISIONS-SESSION-10.md`.
 | **Several positions** (your note). Up to three, picked in setup or the editor: "Defender & Midfielder", "Singles, Doubles & Mixed doubles". The first one leads. | None. One line in the existing `position` field. The line keeps to 50 characters, well inside your validator's 500. |
 | **Film button on every published page.** With Contact hidden at launch, the nav's button becomes "▶ Watch film" ("▶ Film" on phones), in every look. A coach reaches film in one tap from any screen. | None |
 | **"Darken the photo behind your words"** (Cover panel). Off shows the cover photo as shot. This is the plan's "no-tint hero". | New `design.layout.shade`: boolean, default `true` |
-| **Motion: Full / Calm / Off** (Design screen). Calm = soft fade-ins only. Off = the same as reduce-motion, and no opening. A visitor's own reduce-motion setting always wins. | New `design.motion`: `"full" \| "calm" \| "off"`, default `"full"` |
+| **Motion: Full / Calm / Off** (Design screen). Calm = things fade, nothing travels: no slides, zooms, tickers or scroll effects (fixed in v1.3; before, Calm still ran the cover entrances). Off = the same as reduce-motion, and no opening. A visitor's own reduce-motion setting always wins. | New `design.motion`: `"full" \| "calm" \| "off"`, default `"full"` |
 | **Crimson is a true red** (`#E5202E`, was pink-leaning `#F0284A`). | None. Palette ids are unchanged. |
 
 **Contract work for you:** `design-settings.ts` needs the two new keys above. Your parser rejects unknown keys, so
@@ -184,3 +184,62 @@ unchanged, so `normalizeDesignSettings` can fill them for older rows.
   improvement for a coach's first look. It's your call.
 - **Done in the design:** the colour accents (a true crimson, a yellow), reduced motion, the mobile preview, and
   section show/hide and order.
+
+## 8. `design-v1.3`: sharing (2026-12-14)
+
+| Change | Backend need |
+| --- | --- |
+| **Link preview tags** (description, Open Graph, Twitter) from public fields only | In the app: `generateMetadata` for `/[slug]` |
+| **Link preview image:** the athlete's cover card plus name, sport, class and link, at 1200×630 (`share.html?format=link`) | A server route that renders it to PNG from the **published** copy (Next.js `opengraph-image` / `ImageResponse`) |
+| **Story image** at 1080×1920 (`share.html?format=story`) | The same kind of route, downloaded from the share kit |
+| **Share kit in Publish:** preview, QR code (PNG download), story image, coach sheet. Always the published version, never the draft. | The routes above. The QR can be made in the browser (`src/qr.js`, or an npm package). |
+| **Coach sheet:** printing any athlete page prints one clean US Letter page (photo, facts, film links written out, bio, QR code, "Updated …") | None. It's print styles on the page itself. |
+| **"Updated December 2026"** on the page and the sheet | The page needs its last-published date. Your published copy has it (or `updated_at`), but it isn't in the public read yet. Adding a `published_at` to `get_published_profile_by_slug` is the one new public field this asks for. |
+
+Nothing here changes what a visitor can see beyond that date. Every image and the sheet are built from the public
+projection.
+
+## 9. Proposal for you: four private fields (not built yet)
+
+From the competitor research (Athlete Intro shows a source on every stat; SportsPage has a schedule) and the
+competitive plan ("verified/sourced stats", "athletic schedule"). Each would start **private**, like the other extras,
+until you approve it for the public read:
+
+1. **Stat source.** Each stat gets an optional source: Self-reported / Coach or program / Laser-timed / Fully
+   automatic timing (FAT). Coaches discount self-reported numbers, so this is cheap credibility. One enum per stat
+   item.
+2. **Schedule ("See me play").** Upcoming games, showcases and camps: date, event, place, and an optional link.
+   Coaches scout live. A bounded list, with past dates dropped on render.
+3. **Coach reference.** The athlete's high school or club coach (name, role, team). Their contact should go through
+   the Contact relay, never a public email.
+4. **More academics:** class rank, test scores and honors, all optional. Today we have GPA and intended major only.
+
+Also for you to weigh: **playing film on the page** in a viewer, instead of sending coaches off to YouTube or Hudl.
+That keeps them on the athlete's page, but it loads a third-party player (YouTube's privacy-enhanced
+`youtube-nocookie` embed, Hudl, Vimeo) on every visit. That's a privacy and cookie-banner question, so it isn't
+built.
+
+All four are bounded JSON like the other private extras. If you agree, I'll design the Studio and page side against
+whatever shape you'd like to store.
+
+## 10. Film links follow your rule (2026-12-15, your request)
+
+The Studio now uses **your exact rule** (`src/lib/highlight-url.ts` on main). It's copied step for step into
+`studio-v1/src/highlight-url.js`. Both were run on 60,027 addresses (your edge cases plus generated ones) and
+gave **0 differences**.
+
+| You asked | What the Studio does |
+| --- | --- |
+| Require HTTPS for non-empty film links | Anything your rule refuses gets a message: `http://`, no scheme (except the YouTube forms you allow), IP addresses, user names, `xn--` names, bad ports, spaces, other schemes. |
+| Allow an empty URL while the row is being filled in | An empty Link shows nothing. |
+| A clear message right under the field | A red line under the Link box, saying what to fix: "change http:// to https://", "Add https:// to the start", "A link can't have spaces", and so on. It appears once the athlete leaves the box, not mid-typing, and clears the moment the link is fixed. The input gets `aria-invalid` and `aria-describedby`. |
+| Don't delete what the athlete typed | Nothing is changed or removed. The text stays exactly as typed. |
+
+**On the page:** only links your rule accepts are linked. The YouTube forms typed without `https` (your embeddable
+ones) get `https://` added for the link.
+
+**One thing for your adapter:** a draft holding an invalid link fails your `insecure-url` check, so an autosave
+would be refused while the athlete is mid-fix. The Studio keeps their text either way. For the save, I'd suggest
+**saving the rest of the draft with that row's `url` sent as `""`** (your empty-slot case) and keeping the typed
+text in the editor. Then the status line still says "Draft saved", and the row saves for real once it's fixed.
+The alternative is to hold the whole save and show "Not saved: fix the link". Your call.

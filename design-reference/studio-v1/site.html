@@ -15,7 +15,9 @@
 <script src="src/sports.js"></script>
 <script src="src/profile.js"></script>
 <script src="src/color.js"></script>
+<script src="src/highlight-url.js"></script>
 <script src="src/render.js"></script>
+<script src="src/qr.js"></script>
 <script src="src/looks/cinematic.js"></script>
 <script src="src/looks/editorial.js"></script>
 <script src="src/looks/highlight.js"></script>
@@ -40,7 +42,7 @@
   const view = q.get('view');
   if (view === 'public' || view === 'minor') p = A.publicView(p, view === 'minor' ? 'minor' : 'adult');
   // Previews play the opening on every load; real sites use 'session' (once per visit).
-  let html = A.renderSite(p, { intro: q.get('static') ? 'never' : (q.get('intro') || 'always') });
+  let html = A.renderSite(p, { intro: q.get('static') ? 'never' : (q.get('intro') || 'always'), updated: q.get('updated') || '' });
   // static=1 settles every animation, for screenshots and review.
   if (q.get('static')) html = html.replace('</head>', '<style>.js [data-reveal]{opacity:1!important;transform:none!important;transition:none!important}*,*::before,*::after{animation:none!important}</style></head>');
   // A review label, so the reduced view is never mistaken for the full design.

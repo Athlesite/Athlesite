@@ -125,7 +125,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       // as the product's 'view as visitor' must use the same projection as the public page.
       const shown = mode === 'visitor' && A.publicView ? A.publicView(latest) : latest;
       // Photos stored on this device become object URLs just for this render.
-      let html = A.renderSite(A.studio.photos ? A.studio.photos.resolve(shown) : shown, { intro: playing ? 'always' : 'never', prompts: mode === 'edit' });
+      let html = A.renderSite(A.studio.photos ? A.studio.photos.resolve(shown) : shown, { intro: playing ? 'always' : 'never', prompts: mode === 'edit', updated: mode === 'visitor' ? Date.now() : '' }); // visitor view: the date it would say if published now
       html = html.replace('</head>', `<style id="studio-css">${SETTLE_CSS}${mode === 'edit' ? EDIT_CSS : ''}</style></head>`);
       // The opening keeps its own motion; everything else settles while the new frame is prepared.
       if (!playing) html = html.replace('<html lang="en">', '<html lang="en" class="studio-settle">');
@@ -196,6 +196,8 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       if (doc.startViewTransition) {
         try { if (front._vt) front._vt.skipTransition(); } catch (e) {}
         front._vt = doc.startViewTransition(apply);
+        // Skipping an older transition for a newer one is expected; its promises then reject, which isn't an error.
+        for (const k of ['ready', 'finished', 'updateCallbackDone']) if (front._vt[k]) front._vt[k].catch(() => {});
         return true;
       }
       doc.documentElement.classList.add('studio-tint');

@@ -57,3 +57,52 @@ His strict parser rejects unknown keys, so these must be added there before the 
   launch is the biggest coach-scan lever, and it's a founder decision, not a design one.
 - **Three starters:** the plan itself calls this "not finalized". Cutting finished, tested looks saves nothing.
 - **A React rewrite of the lab:** porting into the Next.js app is the integration step (04 §4.2).
+
+## design-v1.3: sharing (Willy: "do whatever it takes")
+Research behind it: our pages had no link preview, no print version, no "last updated" date and no QR code, and
+Publish stopped at "copy link". For a product that is "one link you share", sharing is the product.
+
+9. **Link preview.** The page head has description, Open Graph and Twitter tags, built from public fields only.
+   The preview image is `share.html?format=link`: the athlete's own cover card plus their name, sport, class and
+   link, at 1200×630. In the product it's a server route (Next.js `opengraph-image`), so `og:image` comes from
+   `opts.shareImage`.
+10. **Share kit in Publish, once live:**
+    - the link preview itself ("How your link looks when you text it");
+    - a QR code, downloadable as a 1200px PNG;
+    - a story image (1080×1920, `share.html?format=story`);
+    - the coach sheet.
+
+    It always shares the **published** version, never the draft. With waiting changes it says so.
+11. **The coach sheet:** one printed US Letter page, built into every athlete page and hidden on screen. Printing
+    any Athlesite page prints only this (`base.css` `@media print`), so a coach who prints a page gets the sheet,
+    not a messy printout.
+    - It holds the photo, name, sport and position, and the facts (height, weight, class, from; school and GPA
+      once public).
+    - It holds the stats once public, the film links written out (paper can't be clicked) and the bio.
+    - A QR code leads back to the page, with "Updated December 2026".
+    - Verified as exactly one page for three examples and a full test athlete.
+12. **"Updated December 2026"** at the end of the page and on the sheet, from `opts.updated`: the last publish
+    date. The Studio's visitor view shows today's date, as it would read if published now.
+13. **QR codes without a library** (`src/qr.js`): byte mode, error correction level M, versions 1–10. An
+    independent decoder in the test checked six links. It reads back the format bits, unmasks, de-interleaves and
+    checks the Reed–Solomon maths, and all six decoded back exactly. Willy's phone gets the final say. The product
+    can use an npm package instead.
+
+## Film links follow the product's rule (CFul, 2026-12-15)
+14. **`src/highlight-url.js` is a step-for-step copy of CFul's `src/lib/highlight-url.ts`.** 60,027 addresses
+    compared, 0 differences.
+    - In the film editor, the Link field shows a red message right under it when a link won't save: it requires
+      https, and allows an empty row while it's being filled in.
+    - The message appears once the athlete leaves the field and clears as soon as the link is fixed. What they
+      typed is never removed.
+    - The page links only accepted links; accepted YouTube forms get https.
+    - Recruiting-profile links aren't covered by his rule and are unchanged.
+15. **Fixed while testing:** fast typing could leave "Transition was skipped" errors in the console. The preview
+    skips an older colour cross-fade for a newer one on purpose; its promises are now handled.
+16. **Calm now really is calmer (Willy spotted Full and Calm moving the same).** Calm had only turned off the scroll
+    moments. The covers' entrances (Highlight's photo punch, name slide and number slam, the other looks' zooms
+    and rises) and Highlight's endless ticker still ran.
+    - Calm now means "things fade, nothing travels": every animation inside `<main>` is replaced by one soft fade.
+    - Measured on all five looks: Full has 4–5 moving animations, Calm has 0.
+    - Off was already fully still on the page. The one "running" animation it showed was the lab's "Example"
+      label, not part of an athlete's page.

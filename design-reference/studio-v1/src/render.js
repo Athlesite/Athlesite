@@ -196,7 +196,8 @@
   function cleanData(raw) {
     return Object.assign({}, raw, {
       heroPhotoUrl: safeImage(raw.heroPhotoUrl),
-      highlightLinks: raw.highlightLinks.map((h) => Object.assign({}, h, { url: safeLink(h.url), poster: safeImage(h.poster) })),
+      // Film links follow the product's rule (highlight-url.js); accepted YouTube links typed without https get it.
+      highlightLinks: raw.highlightLinks.map((h) => Object.assign({}, h, { url: A.highlightHref ? A.highlightHref(h.url) : safeLink(h.url), poster: safeImage(h.poster) })),
       gallery: raw.gallery.map((g) => Object.assign({}, g, { src: safeImage(g.src) })),
       profileLinks: raw.profileLinks.map((l) => ({ url: safeLink(l && l.url) })),
     });
@@ -548,6 +549,7 @@
         <div class="wrap">
           <p class="foot-name">${esc(c.name)}</p>
           <div class="foot-row">${DEFAULTS.socials(c)}${DEFAULTS.credit(c)}</div>
+          ${updatedLabel(c) ? `<p class="foot-updated">Updated ${esc(updatedLabel(c))}</p>` : ''}
         </div>
       </footer>`;
     },
@@ -592,6 +594,74 @@
    * page never flashes; site.js plays the look's choreography and hands the name off
    * into the real headline.
    */
+  /**
+   * The link preview: what a text, DM or post shows when the athlete's link is pasted. Only public
+   * fields (name, sport, position, class, place), so it never says more than the page. The image is
+   * share.html's 1200×630 design; in the product a server route renders it (opts.shareImage), and
+   * Next.js writes these tags through its metadata API.
+   */
+  function shareMeta(c, opts = {}) {
+    const desc = [c.sportName, c.d.position, c.year && c.year.long, A.location(c.d)].filter(Boolean).join(' · ');
+    const title = c.name + (c.d.position ? ` · ${c.d.position}` : '');
+    return [
+      desc && `<meta name="description" content="${esc(desc)}">`,
+      `<meta property="og:type" content="profile">`,
+      `<meta property="og:title" content="${esc(title)}">`,
+      desc && `<meta property="og:description" content="${esc(desc)}">`,
+      `<meta property="og:site_name" content="Athlesite">`,
+      opts.url && `<meta property="og:url" content="${esc(opts.url)}">`,
+      opts.shareImage && `<meta property="og:image" content="${esc(opts.shareImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(c.name)}">`,
+      `<meta name="twitter:card" content="${opts.shareImage ? 'summary_large_image' : 'summary'}">`,
+    ].filter(Boolean).join('');
+  }
+
+  /** "December 2026": when the page was last published (opts.updated), shown in the footer and on
+   *  the printed sheet so a coach knows it's current. Nothing when the date isn't known. */
+  function updatedLabel(c) {
+    const at = c.opts && c.opts.updated ? new Date(c.opts.updated) : null;
+    return at && !isNaN(at) ? at.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '';
+  }
+
+  /**
+   * The coach sheet: one printed page (US Letter) a coach can carry at a camp or file away, and the PDF
+   * an athlete attaches to an email. Hidden on screen; printing the page prints only this (base.css
+   * @media print). Built from the same fields as the page, so a published page's sheet shows only
+   * public fields. The film links are written out, since paper can't be clicked, and a QR code leads
+   * back to the live page.
+   */
+  function printSheet(c) {
+    const d = c.d;
+    const facts = [
+      ['Height', d.heightIn ? A.heightLabel(d.heightIn) : ''], ['Weight', d.weightLb ? `${d.weightLb} lb` : ''],
+      [c.year && c.year.long ? 'Class' : '', c.year && c.year.long ? c.year.long.replace(/^Class of /, '') : ''],
+      ['From', A.location(d)], ['School or team', d.schoolOrTeam], ['GPA', d.gpa],
+    ].filter(([k, v]) => k && v);
+    const film = d.highlightLinks.filter((x) => x && x.url).slice(0, 5);
+    const stats = c.featured.concat(d.stats.filter((s) => s.value && !c.featured.includes(s))).slice(0, 6);
+    const link = d.slug ? `athlesite.com/${d.slug}` : '';
+    const qr = link && A.qrSvg ? A.qrSvg(`https://${link}`, { label: `QR code for ${link}` }) : '';
+    const updated = updatedLabel(c);
+    const kicker = [c.sportName, d.position].filter(Boolean).join(' · ');
+    return `<aside class="print-sheet" aria-hidden="true">
+      <div class="ps-top">
+        ${c.photo ? `<img class="ps-photo" src="${esc(c.photo.url)}" alt="" style="object-position:${Math.round(d.heroPhotoPositionX * 100)}% ${Math.round(d.heroPhotoPositionY * 100)}%">` : ''}
+        <div class="ps-id">
+          ${kicker ? `<p class="ps-kicker">${esc(kicker)}</p>` : ''}
+          <h2 class="ps-name">${esc(c.name)}</h2>
+          ${facts.length ? `<dl class="ps-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+        </div>
+      </div>
+      ${stats.length ? `<section class="ps-sec"><h3>${esc(c.titles.stats || 'Stats')}</h3><dl class="ps-stats">${stats.map((s) => `<div><dd>${esc(s.value)}</dd><dt>${esc(s.label)}</dt></div>`).join('')}</dl></section>` : ''}
+      ${film.length ? `<section class="ps-sec"><h3>${esc(c.titles.film || 'Film')}</h3><ol class="ps-film">${film.map((x) => `<li><span>${esc(x.label || 'Highlights')}</span><code>${esc(String(x.url).replace(/^https?:\/\/(www\.)?/, ''))}</code></li>`).join('')}</ol></section>` : ''}
+      ${String(d.bio || '').trim() ? `<section class="ps-sec ps-bio"><h3>${esc(c.titles.story || 'About')}</h3><p>${esc(d.bio)}</p></section>` : ''}
+      <footer class="ps-foot">
+        ${qr ? `<div class="ps-qr">${qr}</div>` : ''}
+        <div><p class="ps-url">${esc(link || c.name)}</p><p class="ps-note">${qr ? 'Scan for film, the full page and the latest updates.' : 'The full page has film and the latest updates.'}${updated ? ` Updated ${esc(updated)}.` : ''}</p></div>
+        <p class="ps-brand">Athlesite</p>
+      </footer>
+    </aside>`;
+  }
+
   function introParts(c, mode) {
     if (!c.design.intro || c.design.motion === 'off' || mode === 'never' || !c.look.intro) return { head: '', body: '' };
     const key = JSON.stringify(`athlesite-intro-${c.d.slug || c.name}`).replace(/</g, '\\u003c');
@@ -663,9 +733,11 @@ d.classList.add('intro-running')})()</script>`;
         : c.sections.map(part)),
       `</main>`,
       part('footer'),
+      printSheet(c),
     ].join('\n');
     return `<!doctype html><html lang="en"${c.design.motion === 'calm' || c.design.motion === 'off' ? ` data-motion="${c.design.motion}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${esc(c.palette.bg)}"><meta name="color-scheme" content="${c.palette.dark ? 'dark' : 'light'}">
 <title>${esc(c.name)}${c.d.position ? ' · ' + esc(c.d.position) : ''}</title>
+${shareMeta(c, opts)}
 ${base ? `<base href="${esc(base)}">` : ''}
 <link rel="icon" href="${favicon(c)}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

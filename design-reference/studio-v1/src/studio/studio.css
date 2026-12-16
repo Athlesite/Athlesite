@@ -263,6 +263,11 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 @media (hover:hover) and (pointer:fine){.field input:hover,.field textarea:hover,.field select:hover{border-color:#C4BFB5}}
 .field input:focus,.field textarea:focus,.field select:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.14)}
 .field-hint{font-size:12px;line-height:1.4;color:var(--muted)}
+/* A value that won't save (a film link outside the product's rule): the message under the box, in red. */
+.field-error{font-size:12.5px;line-height:1.4;color:#B42318}
+.field-error::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:currentColor;vertical-align:1px}
+.field.is-invalid input{border-color:#D92D20}
+.field.is-invalid input:focus{border-color:#D92D20;box-shadow:0 0 0 3px rgba(217,45,32,.14)}
 .field.is-short{max-width:120px}
 .field-row{display:flex;flex-wrap:wrap;gap:10px;min-width:0}
 .field-row>.field{flex:1 1 140px}
@@ -593,6 +598,21 @@ a.btn{text-decoration:none}
 .pub-live{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .pub-url{flex:1;min-width:0;font:600 16px/1.3 Geist,system-ui,sans-serif;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .pub-live .btn{border-radius:999px}
+/* Share kit (once live): the link preview at the dialog's width, the QR code, and what to make. */
+.pub-og{margin:0;display:grid;gap:8px}
+.pub-og-img{position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--line);background:#fff}
+.pub-og-img>.shimg{position:absolute;left:0;top:0;transform-origin:0 0}
+.pub-og figcaption{font-size:13px;color:var(--muted)}
+.pub-kit{display:grid;grid-template-columns:112px minmax(0,1fr);gap:14px;align-items:start;margin-top:6px}
+.pub-qr svg *{stroke:none!important} /* the Studio outlines its icons; a QR code's squares must stay crisp */
+.pub-qr svg{display:block;width:112px;height:112px;border-radius:8px;border:1px solid var(--line)}
+.pub-kit-list{display:grid;gap:6px}
+.pub-kit-btn{display:grid;gap:1px;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;transition:border-color .2s,transform .18s var(--ease)}
+.pub-kit-btn b{font-weight:600;font-size:14px}
+.pub-kit-btn span{font-size:12.5px;color:var(--muted)}
+@media (hover:hover) and (pointer:fine){.pub-kit-btn:hover{border-color:#B9B3A8}}
+.pub-kit-btn:active{transform:scale(.98)}
+@media (max-width:420px){.pub-kit{grid-template-columns:minmax(0,1fr)}.pub-qr svg{width:140px;height:140px}}
 .pub-proto{margin:6px 0 0;font:500 11px/1.4 "Geist Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 /* Phones: a sheet from the bottom, thumb-reachable. */
 @media (max-width:640px){

@@ -536,7 +536,7 @@
       // Motion: how much the page moves for visitors. A visitor's own "reduce motion" setting always wins.
       const MOTION_NOTES = {
         full: 'Everything moves: the opening, fade-ins and each look’s scroll moments.',
-        calm: 'Soft fade-ins only. No scroll effects, nothing that moves with the page.',
+        calm: 'Things fade in, nothing moves: no sliding or zooming, no scroll effects, no moving tickers.',
         off: 'Nothing moves, and the opening doesn’t play. Visitors who ask their phone for less motion always get this.',
       };
       const motion = Seg({ label: 'Motion', onPick: (v) => store.commit((p) => { p.design.motion = v; }, { kind: 'design', key: 'motion' }) });
