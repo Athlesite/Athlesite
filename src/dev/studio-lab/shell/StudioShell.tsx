@@ -54,6 +54,9 @@ export function StudioShell({ athletes, athlete, profile, catalog, fonts = "fall
   // Kept current after each render, never during it.
   useEffect(() => {
     latestProfile.current = state.profile;
+    // The exemption is for that one state of the page. The moment the profile is anything else (an edit),
+    // it is gone for good: undoing back to the confirmed state does not bring it back.
+    if (confirmedProfile.current !== null && confirmedProfile.current !== state.profile) confirmedProfile.current = null;
   }, [state.profile]);
   // `ready` fades the page in once mounted (Willy: body.is-ready).
   useEffect(() => {

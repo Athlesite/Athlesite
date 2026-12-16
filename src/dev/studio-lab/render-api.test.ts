@@ -61,7 +61,7 @@ describe("the Studio bridge in the preview document", () => {
 describe("the bridge script, run", () => {
   /** A frame whose parent is a spy: the script is run in a real (scriptless-by-default) DOM, in the frame's own window. */
   function run(edit: boolean) {
-    const dom = new JSDOM("<!doctype html><body><section data-section=\"stats\"><p data-field=\"tagline\">x</p></section></body>", { runScripts: "outside-only", url: ORIGIN + "/" });
+    const dom = new JSDOM("<!doctype html><body><div data-section=\"film\"><section data-section=\"stats\"><div data-field=\"bio\"><span id=\"inner\">x</span></div></section></div><div data-section=\"nav\"><a id=\"link\" href=\"#stats\">a link</a></div></body>", { runScripts: "outside-only", url: ORIGIN + "/" });
     const win = dom.window as unknown as Window & typeof globalThis & { eval(code: string): unknown };
     const sent: unknown[] = [];
     const scrolled: number[] = [];
@@ -99,12 +99,20 @@ describe("the bridge script, run", () => {
     assert.deepEqual(t.scrolled, [50, 0, 1_000_000]);
   });
 
-  it("reports a click only in edit mode, with the nearest field and section, and never navigates", () => {
+  it("reports a click only in edit mode, naming the NEAREST section and the nearest field", () => {
     for (const edit of [true, false]) {
       const t = run(edit);
-      t.dom.window.document.querySelector("p")!.dispatchEvent(new t.win.MouseEvent("click", { bubbles: true }));
+      t.dom.window.document.getElementById("inner")!.dispatchEvent(new t.win.MouseEvent("click", { bubbles: true }));
+      t.dom.window.document.getElementById("link")!.dispatchEvent(new t.win.MouseEvent("click", { bubbles: true }));
       const picks = t.messages().filter((m) => (m as { studio?: string }).studio === "pick");
-      assert.deepEqual(picks, edit ? [{ studio: "pick", section: "stats", field: "tagline" }] : []);
+      assert.deepEqual(picks, edit ? [{ studio: "pick", section: "stats", field: "bio" }, { studio: "pick", section: "nav", field: null }] : []);
+    }
+  });
+
+  it("holds no sink or capability beyond posting a message and scrolling", () => {
+    const text = studioBridge(ORIGIN, true);
+    for (const banned of ["eval", "Function(", "innerHTML", "outerHTML", "document.write", "location", "fetch", "XMLHttpRequest", "localStorage", "sessionStorage", "cookie", "open(", "WebSocket", "importScripts", "preventDefault", "href"]) {
+      assert.ok(!text.includes(banned), banned);
     }
   });
 });
@@ -193,7 +201,24 @@ describe("the render request", () => {
         assert.ok(!el.hasAttribute("srcset") && !el.hasAttribute("poster") && !el.hasAttribute("ping"), el.tagName);
       }
       assert.equal(dom.window.document.querySelectorAll("base").length, 1, "exactly one base");
-      assert.equal(dom.window.document.querySelectorAll("meta[http-equiv]").length, 1, "one http-equiv meta: the policy");
+      const metas = dom.window.document.querySelectorAll("meta[http-equiv]");
+      assert.equal(metas.length, 1, "one http-equiv meta");
+      assert.equal(metas[0].getAttribute("http-equiv"), "Content-Security-Policy", "and it is the policy");
+      assert.equal(dom.window.document.head.firstElementChild?.tagName, "META");
+      // No attribute of anything but a visitor's link carries an address that leaves the page's own folders.
+      for (const el of everything) {
+        for (const attr of el.getAttributeNames()) {
+          if ((el.tagName === "A" && attr === "href") || (el.tagName === "BASE" && attr === "href") || (el.tagName === "META" && attr === "content")) continue;
+          const value = el.getAttribute(attr)!;
+          assert.ok(!/(^|[\s,(])(https?:)?\/\/[a-z0-9]/i.test(value) || attr === "style", el.tagName + "[" + attr + "] holds an address: " + value.slice(0, 80));
+        }
+      }
+      // Styles may only point at data: or the page's own photos.
+      const styles = [...everything.filter((e) => e.hasAttribute("style")).map((e) => e.getAttribute("style")!), ...[...dom.window.document.querySelectorAll("style")].map((e) => e.textContent ?? "")];
+      for (const css of styles) {
+        for (const m of css.matchAll(/url\(\s*([^)]*)\)/g)) assert.ok(/^["']?(data:|assets\/img\/)/.test(m[1].trim()), "style url: " + m[1].slice(0, 60));
+        assert.ok(!/@import/i.test(css));
+      }
       const injected = dom.window.document.querySelectorAll("img[src], script[src], link[href]");
       for (const el of injected) {
         const url = el.getAttribute("src") ?? el.getAttribute("href") ?? "";

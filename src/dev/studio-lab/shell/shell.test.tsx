@@ -407,6 +407,10 @@ describe("the mock save and unsaved work", () => {
     await t.openSection("Story");
     await t.type(t.q("textarea"), "typed after saying yes");
     assert.equal(unload(), true, "an edit made after the confirmation warns again");
+    await t.press(t.q("#undo"));
+    assert.equal(unload(), true, "undoing back to the confirmed state does not quietly bring the exemption back (the edit is still in Redo)");
+    await t.press(t.q("#redo"));
+    assert.equal(unload(), true);
     await t.harness.unmount();
   });
 
