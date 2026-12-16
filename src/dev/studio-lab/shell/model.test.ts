@@ -259,4 +259,22 @@ describe("studio shell model: the mock save and unsaved work", () => {
     state = reduce(state, { type: "mock-save-finish", now: 3 });
     assert.equal((getAt(state.saved, ["data", "highlightLinks"]) as { url: string }[])[1].url, "");
   });
+
+  it("deleting a row never hands its saved link to the row that moves up, and a profile that opens with a refused link has none saved", () => {
+    const open = normalizeForEditing({
+      data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "A", url: "https://example.com/a" }, { label: "B", url: "https://example.com/b" }] },
+      design: {},
+    });
+    let state = initialState(open);
+    state = edit(state, ["data", "highlightLinks"], [{ label: "A", url: "https://example.com/a" }, { label: "B", url: "http://bad.example" }]);
+    state = reduce(state, { type: "mock-save-finish", now: 1 });
+    state = edit(state, ["data", "highlightLinks"], [{ label: "B", url: "http://bad.example" }]);
+    state = reduce(state, { type: "mock-save-finish", now: 2 });
+    const saved = getAt(state.saved, ["data", "highlightLinks"]) as { label: string; url: string }[];
+    assert.deepEqual(saved, [{ label: "B", url: "https://example.com/b" }], "B keeps its own last good link, never A's");
+    const refused = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "X", url: "http://bad.example" }] }, design: {} }));
+    assert.equal((getAt(refused.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "", "nothing accepted was ever saved");
+    assert.equal((getAt(refused.profile, ["data", "highlightLinks"]) as { url: string }[])[0].url, "http://bad.example", "the screen keeps it");
+    assert.deepEqual(describeSave(refused).needsFixing, ["film link 1"]);
+  });
 });

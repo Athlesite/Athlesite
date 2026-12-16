@@ -56,7 +56,8 @@ export function initialState(profile: Profile): ShellState {
     future: [],
     lastKey: null,
     lastAt: 0,
-    saved: clone(profile),
+    // A profile that opens with a refused film link has no accepted copy of it.
+    saved: withAcceptedLinks(profile, { data: {} } as Profile),
     savedAt: null,
     saving: false,
     view: "edit",
@@ -175,7 +176,12 @@ function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
   rows.forEach((row, i) => {
     const r = row as { url?: unknown } | null;
     if (typeof r?.url !== "string" || highlightUrlProblem(r.url) === "") return;
-    const old = Array.isArray(before) ? (before[i] as { url?: unknown } | null)?.url : undefined;
+    // Rows carry no id, so "the same row" is the one with the same label: at the same position first, else anywhere.
+    // A row that cannot be matched has nothing saved behind it. It is never given another row's link.
+    const label = (x: unknown) => (x as { label?: unknown } | null)?.label;
+    const rowsBefore = Array.isArray(before) ? before : [];
+    const same = label(rowsBefore[i]) === label(r) ? rowsBefore[i] : rowsBefore.find((b) => label(b) === label(r));
+    const old = (same as { url?: unknown } | null | undefined)?.url;
     (r as { url: string }).url = typeof old === "string" && highlightUrlProblem(old) === "" ? old : "";
   });
   return out;

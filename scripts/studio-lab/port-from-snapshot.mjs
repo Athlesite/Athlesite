@@ -73,6 +73,10 @@ function convert(source, text) {
     if (/^\}\)\(\);\s*$/.test(lines[i])) { last = i; break; }
   }
   if (first < 0 || last < first) throw new Error(`${source}: wrapper not found`);
+  // Exactly one wrapper: a second one (or any extra code at the left margin) would be mangled or dropped.
+  if (lines.filter((l) => /^\(function \(\) \{\s*$/.test(l)).length !== 1 || lines.filter((l) => /^\}\)\(\);\s*$/.test(l)).length !== 1) {
+    throw new Error(`${source}: more than one wrapper`);
+  }
   // Nothing may follow the closing wrapper: it would be dropped from the port without a word.
   if (lines.slice(last + 1).some((l) => l.trim() !== "" && !/^\s*\/\//.test(l))) throw new Error(`${source}: content after the closing wrapper`);
   const body = lines.slice(first + 1, last).filter((l) => !/^\s*const A = (\(window\.Athlesite = window\.Athlesite \|\| \{\}\)|window\.Athlesite);\s*$/.test(l));
