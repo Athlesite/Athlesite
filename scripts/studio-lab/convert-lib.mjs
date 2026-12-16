@@ -1,4 +1,20 @@
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+const ts = createRequire(join(import.meta.dirname, "..", "..", "package.json"))("typescript");
+
+/** The source must be, as JavaScript, exactly one statement: `(function () { ... })();`. Comments are not statements. */
+function assertSingleWrapper(source, text) {
+  const file = ts.createSourceFile(source, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  if (file.parseDiagnostics?.length) throw new Error(`${source}: does not parse`);
+  const [only, ...rest] = file.statements;
+  const call = only && ts.isExpressionStatement(only) ? only.expression : null;
+  const fn = call && ts.isCallExpression(call) ? (ts.isParenthesizedExpression(call.expression) ? call.expression.expression : null) : null;
+  if (rest.length > 0 || !fn || !ts.isFunctionExpression(fn) || fn.parameters.length > 0 || call.arguments.length > 0) {
+    throw new Error(`${source}: more than one wrapper, or code outside the one wrapper`);
+  }
+}
 
 export const sha = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -23,6 +39,7 @@ type Dict = Record<string, any>;
 }
 
 export function convert(source, text) {
+  assertSingleWrapper(source, text);
   const lines = text.replaceAll("\r\n", "\n").split("\n");
   const first = lines.findIndex((l) => /^\(function \(\) \{\s*$/.test(l));
   let last = -1;
@@ -46,4 +63,3 @@ export function convert(source, text) {
   const comment = lines.slice(0, first).join("\n").trim();
   return `${header(source, text, "wrapper and window references only")}${comment ? comment + "\n" : ""}export function install(A: Dict): void {\n${code}\n}\n`;
 }
-

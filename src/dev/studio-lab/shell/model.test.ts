@@ -290,6 +290,10 @@ describe("studio shell model: the mock save and unsaved work", () => {
     ]);
     assert.deepEqual(describeSave(moved).needsFixing, ["film link 1"]);
     assert.deepEqual(describeSave(moved).pending, [], "nothing left to retry");
+    // imported data that is not text at all is never taken
+    let odd = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "N", url: 42 }] }, design: {} }));
+    odd = reduce(odd, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(odd.saved, ["data", "highlightLinks"]) as { url: unknown }[])[0].url, "");
     // one untitled row still keeps its own last good link
     let solo = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "", url: "https://example.com/solo" }] }, design: {} }));
     solo = edit(solo, ["data", "highlightLinks"], [{ label: "", url: "http://bad.example" }]);

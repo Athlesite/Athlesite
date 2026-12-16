@@ -175,8 +175,13 @@ function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
   const before = getAt(saved, ["data", "highlightLinks"]);
   rows.forEach((row) => {
     const r = row as { url?: unknown } | null;
-    if (typeof r?.url !== "string" || highlightUrlProblem(r.url) === "") return;
-    // Rows carry no id, so "the same row" is the one with the same label: at the the one row with that title.
+    if (r === null || typeof r !== "object") return;
+    // A value that is not text at all (imported data) is never accepted either.
+    if (typeof r.url !== "string") { r.url = ""; return; }
+    if (highlightUrlProblem(r.url) === "") return;
+    // Rows carry no id, so "the same row" is the one with the same title, when exactly one row has it.
+    // KNOWN LIMIT (mock only): delete one row and rename another to its title in one pause and the survivor is taken
+    // for it. Real saving (U3) must carry a stable id on each row; titles cannot tell rows apart.
     // A row that cannot be matched has nothing saved behind it. It is never given another row's link.
     const label = (x: unknown) => (x as { label?: unknown } | null)?.label;
     const rowsBefore = Array.isArray(before) ? before : [];

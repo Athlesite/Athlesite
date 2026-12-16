@@ -22,7 +22,9 @@ const postcss = require("postcss");
 const source = process.env.DESIGN_ROOT
   ? join(process.env.DESIGN_ROOT, "studio-v1", "src", "studio", "studio.css")
   : resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "studio", "studio.css");
-if (existsSync(source)) verifySnapshotOrExit(join(source, "..", "..", "..", ".."));
+// Whenever the snapshot folder is there it must be the approved one, with its stylesheet in place.
+const designRoot = process.env.DESIGN_ROOT ?? resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference");
+if (existsSync(designRoot)) verifySnapshotOrExit(designRoot);
 const target = join(root, "src/dev/studio-lab/shell/studio.css");
 const SCOPE = ".studio-root";
 

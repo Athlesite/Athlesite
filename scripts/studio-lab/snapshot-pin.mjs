@@ -2,7 +2,7 @@
 // The pin was made from the design repository's git objects for the approved tag, not from the extract, so a
 // wrong, edited, partial or extended snapshot fails here instead of being ported and then "checked" against itself.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, statSync, lstatSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 const PIN_PATH = join(import.meta.dirname, "snapshot-pin.json");
@@ -12,12 +12,17 @@ const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
+    if (lstatSync(p).isSymbolicLink()) throw new Error(`${p} is a symbolic link: the snapshot must be self-contained`);
     return statSync(p).isDirectory() ? walk(p) : [p];
   });
 }
 
 /** Returns a list of problems (empty when the folder is exactly the pinned snapshot). */
 export function snapshotProblems(designRoot, pin = JSON.parse(readFileSync(PIN_PATH, "utf8"))) {
+  try { return snapshotProblemsUnchecked(designRoot, pin); } catch (e) { return [String(e.message)]; }
+}
+
+function snapshotProblemsUnchecked(designRoot, pin) {
   const problems = [];
   if (!existsSync(designRoot)) return [`${designRoot} does not exist`];
   const present = new Set();
@@ -33,6 +38,15 @@ export function snapshotProblems(designRoot, pin = JSON.parse(readFileSync(PIN_P
   for (const file of present) if (!(file in pin.files)) problems.push(`unexpected: ${file}`);
   return problems;
 }
+
+/** The pinned files under a folder of the snapshot, as { name: sha256 } (names relative to that folder). */
+export function pinnedUnder(prefix) {
+  const files = JSON.parse(readFileSync(PIN_PATH, "utf8")).files;
+  return Object.fromEntries(Object.entries(files).filter(([f]) => f.startsWith(prefix)).map(([f, d]) => [f.slice(prefix.length), d]));
+}
+
+/** Sha-256 of a local file, CRLF read as LF: the same measure the pin uses. */
+export const localSha = sha;
 
 export function verifySnapshotOrExit(designRoot) {
   const problems = snapshotProblems(designRoot);

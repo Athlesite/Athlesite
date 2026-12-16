@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { verifySnapshotOrExit } from "./snapshot-pin.mjs";
+import { verifySnapshotOrExit, pinnedUnder, localSha } from "./snapshot-pin.mjs";
 
 const here = resolve(import.meta.dirname, "..", "..");
 const dir = join(here, "src/dev/studio-lab/static");
@@ -12,12 +12,25 @@ const snapshot = process.env.DESIGN_ROOT
   ? join(process.env.DESIGN_ROOT, "studio-v1", "src", "site")
   : resolve(here, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "site");
 
-if (existsSync(snapshot)) verifySnapshotOrExit(join(snapshot, "..", "..", ".."));
+const designRoot = join(snapshot, "..", "..", "..");
+// A snapshot the caller named must exist, in every mode; one that is there must be the approved one.
+if (process.env.DESIGN_ROOT && !existsSync(designRoot)) { console.error(`DESIGN_ROOT was given but ${designRoot} does not exist`); process.exit(1); }
+if (existsSync(designRoot)) verifySnapshotOrExit(designRoot);
 
 // Hashed with CRLF read as LF, so the check holds on any checkout (git may convert line endings).
 const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");
+// The local copies must be exactly the approved site assets, whether or not the snapshot folder is on this machine:
+// the pin carries their digests. Otherwise a regenerated manifest could certify a partial or altered set.
+const approved = pinnedUnder("studio-v1/src/site/");
 const files = readdirSync(dir).filter((f) => /\.(css|js)$/.test(f)).sort();
 const current = Object.fromEntries(files.map((f) => [f, sha(join(dir, f))]));
+
+const wrong = [
+  ...Object.keys(approved).filter((f) => !files.includes(f)).map((f) => `missing: ${f}`),
+  ...files.filter((f) => !(f in approved)).map((f) => `unexpected: ${f}`),
+  ...files.filter((f) => f in approved && localSha(join(dir, f)) !== approved[f]).map((f) => `differs from the approved file: ${f}`),
+];
+if (wrong.length > 0) { console.error(`static assets are not the approved set:\n  ${wrong.join("\n  ")}`); process.exit(1); }
 
 if (process.argv.includes("--check")) {
   // A snapshot the caller named must exist: otherwise a wrong path would "pass" having compared nothing.

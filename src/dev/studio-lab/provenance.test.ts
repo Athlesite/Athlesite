@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,13 +25,19 @@ describe("the converter refuses sources that are not exactly one wrapper", async
     assert.throws(() => convert("a.js", WRAPPED + "(function () {\n  A.y = 2;\n})();\n"), /more than one wrapper/);
   });
   it("rejects a differently written executable block before or after the wrapper", () => {
-    assert.throws(() => convert("a.js", "(function(){ steal(); })();\n" + WRAPPED), /code before the wrapper/);
-    assert.throws(() => convert("a.js", WRAPPED + "(function(){ steal(); })();\n"), /content after the closing wrapper/);
-    assert.throws(() => convert("a.js", WRAPPED + "run();\n"), /content after the closing wrapper/);
+    assert.throws(() => convert("a.js", "(function(){ steal(); })();\n" + WRAPPED), /code outside the one wrapper/);
+    assert.throws(() => convert("a.js", WRAPPED + "(function(){ steal(); })();\n"), /code outside the one wrapper/);
+    assert.throws(() => convert("a.js", WRAPPED + "run();\n"), /code outside the one wrapper/);
+  });
+  it("rejects code hidden on a comment line, behind a line separator, or in a different wrapper shape", () => {
+    assert.throws(() => convert("a.js", "/* c */ steal();\n" + WRAPPED), /code outside the one wrapper/);
+    assert.throws(() => convert("a.js", WRAPPED.replace("})();\n", "})();\u2028steal();\n")), /code outside the one wrapper/);
+    assert.throws(() => convert("a.js", "(function (x) {\n  A.x = 1;\n})(1);\n"), /code outside the one wrapper/);
+    assert.throws(() => convert("a.js", "// (function () {\n(function () {\n  1;\n})();\n// })();\n(function () {\n 2;\n})();\n"), /code outside the one wrapper/);
   });
   it("rejects a leftover reference to window.Athlesite and a missing wrapper", () => {
     assert.throws(() => convert("a.js", "(function () {\n  window.Athlesite.zzz = 1;\n})();\n"), /window\.Athlesite/);
-    assert.throws(() => convert("a.js", "var a = 1;\n"), /wrapper not found/);
+    assert.throws(() => convert("a.js", "var a = 1;\n"), /code outside the one wrapper/);
   });
 });
 
@@ -46,6 +52,14 @@ describe("the snapshot pin", async () => {
     for (const needed of ["studio-v1/src/render.js", "studio-v1/src/highlight-url.js", "studio-v1/src/qr.js", "studio-v1/src/site/base.css", "studio-v1/src/site/site.js", "studio-v1/src/studio/studio.css", "studio-v1/examples/examples.js"]) {
       assert.match(pin.files[needed] ?? "", /^[0-9a-f]{64}$/, needed);
     }
+  });
+
+  it("the committed static assets are exactly the pinned site files, with no snapshot folder needed", async () => {
+    const { pinnedUnder, localSha } = await load("snapshot-pin.mjs");
+    const approved = pinnedUnder("studio-v1/src/site/");
+    const dir = join(repo, "src", "dev", "studio-lab", "static");
+    const local = Object.fromEntries(readdirSync(dir).filter((f) => /\.(css|js)$/.test(f)).map((f) => [f, localSha(join(dir, f))]));
+    assert.deepEqual(local, approved);
   });
 
   it("a folder that does not exist is not the snapshot", () => {
