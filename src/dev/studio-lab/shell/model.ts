@@ -133,7 +133,7 @@ export function reduce(state: ShellState, action: Action): ShellState {
       return state.saving ? state : { ...state, saving: true };
     case "mock-save-finish":
       // The mock accepts whatever the profile is NOW, which may be newer than when it started.
-      return { ...state, saving: false, saved: clone(state.profile), savedAt: action.now };
+      return { ...state, saving: false, saved: withAcceptedLinks(state.profile, state.saved), savedAt: action.now };
   }
 }
 
@@ -161,6 +161,26 @@ export type SaveReport = {
   detail: string;
 };
 
+/**
+ * What the mock save is willing to take of the profile as it is now. A film link the product's rule refuses is not
+ * taken: the row keeps whatever valid link was saved at that position (or none), so a refused replacement never
+ * overwrites a good saved link and never counts as saved. Everything else is taken as typed. The profile itself is
+ * never changed; this is only the picture of what is saved.
+ */
+function withAcceptedLinks(profile: Profile, saved: Profile): Profile {
+  const out = clone(profile);
+  const rows = getAt(out, ["data", "highlightLinks"]);
+  if (!Array.isArray(rows)) return out;
+  const before = getAt(saved, ["data", "highlightLinks"]);
+  rows.forEach((row, i) => {
+    const r = row as { url?: unknown } | null;
+    if (typeof r?.url !== "string" || highlightUrlProblem(r.url) === "") return;
+    const old = Array.isArray(before) ? (before[i] as { url?: unknown } | null)?.url : undefined;
+    (r as { url: string }).url = typeof old === "string" && highlightUrlProblem(old) === "" ? old : "";
+  });
+  return out;
+}
+
 /** Names for design pieces in plain words. */
 const DESIGN_WORDS: Record<string, string> = { design_settings: "page design" };
 
@@ -172,7 +192,7 @@ function untouchedDesign(profile: Profile, path: string): boolean {
 }
 
 export function describeSave(state: ShellState): SaveReport {
-  const now = studioToDraft(state.profile as StudioProfile);
+  const now = studioToDraft(withAcceptedLinks(state.profile, state.saved) as StudioProfile);
   const cannotSave = [
     ...now.unsupported.data.map((key) => key),
     ...now.unsupported.social.map((key) => `social.${key}`),
@@ -188,7 +208,7 @@ export function describeSave(state: ShellState): SaveReport {
   );
   const unsavedCount = pending.length + cannotSave.length + needsFixing.length;
 
-  const waiting = state.saving || pending.length > 0;
+  const waiting = state.saving || pending.length > 0 || needsFixing.length > 0;
   const mock = "Mock only: nothing is stored anywhere.";
   let text: string;
   if (state.saving) text = "Mock-saving…";

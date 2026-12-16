@@ -238,4 +238,25 @@ describe("studio shell model: the mock save and unsaved work", () => {
     state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "" }]);
     assert.deepEqual(describeSave(state).needsFixing, [], "cleared on purpose: nothing to fix");
   });
+
+  it("a refused replacement is never recorded as saved: the good saved link stays, and the status is not the green saved one", () => {
+    let state = initialState(normalizeForEditing({ data: { firstName: "A", lastName: "B", slug: "ab", highlightLinks: [{ label: "x", url: "https://example.com/good" }] }, design: {} }));
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "http://bad.example" }]);
+    state = reduce(state, { type: "mock-save-start" });
+    state = reduce(state, { type: "mock-save-finish", now: 1 });
+    assert.equal((getAt(state.saved, ["data", "highlightLinks"]) as { url: string }[])[0].url, "https://example.com/good", "the saved picture keeps the old good link");
+    assert.equal((getAt(state.profile, ["data", "highlightLinks"]) as { url: string }[])[0].url, "http://bad.example", "the screen keeps what was typed");
+    const report = describeSave(state);
+    assert.equal(report.state, "saving", "not the green saved state while a link needs fixing");
+    assert.deepEqual(report.pending, [], "nothing left for the mock to retry, so it cannot loop");
+    assert.ok(report.unsavedCount >= 1);
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "https://example.com/better" }]);
+    assert.ok(describeSave(state).pending.length > 0, "the fixed link is a normal pending edit");
+    state = reduce(state, { type: "mock-save-finish", now: 2 });
+    assert.equal(describeSave(state).state, "saved");
+    // a brand-new row that is refused has nothing saved behind it: it is saved as empty, never as the bad text
+    state = edit(state, ["data", "highlightLinks"], [{ label: "x", url: "https://example.com/better" }, { label: "y", url: "ftp://nope.test" }]);
+    state = reduce(state, { type: "mock-save-finish", now: 3 });
+    assert.equal((getAt(state.saved, ["data", "highlightLinks"]) as { url: string }[])[1].url, "");
+  });
 });

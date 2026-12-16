@@ -19,7 +19,7 @@ const require = createRequire(join(root, "package.json"));
 const postcss = require("postcss");
 
 const source = process.env.DESIGN_ROOT
-  ? join(process.env.DESIGN_ROOT, "..", "studio-v1", "src", "studio", "studio.css")
+  ? join(process.env.DESIGN_ROOT, "studio-v1", "src", "studio", "studio.css")
   : resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "studio", "studio.css");
 const target = join(root, "src/dev/studio-lab/shell/studio.css");
 const SCOPE = ".studio-root";
@@ -70,6 +70,8 @@ function build() {
 }
 
 if (process.argv.includes("--check")) {
+  // A snapshot the caller named must exist: otherwise a wrong path would "pass" having compared nothing.
+  if (!existsSync(source) && process.env.DESIGN_ROOT) { console.error(`DESIGN_ROOT was given but ${source} does not exist`); process.exit(1); }
   if (!existsSync(source)) { console.log("snapshot not present: nothing to check against"); process.exit(0); }
   const norm = (t) => t.replace(/\r\n/g, "\n");
   if (norm(readFileSync(target, "utf8")) !== norm(build())) { console.error("studio.css is not what the script makes from the approved source"); process.exit(1); }

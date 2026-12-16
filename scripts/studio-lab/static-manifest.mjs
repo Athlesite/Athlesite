@@ -17,6 +17,8 @@ const files = readdirSync(dir).filter((f) => /\.(css|js)$/.test(f)).sort();
 const current = Object.fromEntries(files.map((f) => [f, sha(join(dir, f))]));
 
 if (process.argv.includes("--check")) {
+  // A snapshot the caller named must exist: otherwise a wrong path would "pass" having compared nothing.
+  if (process.env.DESIGN_ROOT && !existsSync(snapshot)) { console.error(`DESIGN_ROOT was given but ${snapshot} does not exist`); process.exit(1); }
   const committed = JSON.parse(readFileSync(manifestPath, "utf8")).files;
   let ok = JSON.stringify(committed) === JSON.stringify(current);
   if (existsSync(snapshot)) {
