@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { verifySnapshotOrExit } from "./snapshot-pin.mjs";
+import { verifySnapshotOrExit, isThere } from "./snapshot-pin.mjs";
 
 const root = resolve(import.meta.dirname, "..", "..");
 const require = createRequire(join(root, "package.json"));
@@ -24,7 +24,7 @@ const source = process.env.DESIGN_ROOT
   : resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference", "studio-v1", "src", "studio", "studio.css");
 // Whenever the snapshot folder is there it must be the approved one, with its stylesheet in place.
 const designRoot = process.env.DESIGN_ROOT ?? resolve(root, "..", "athlesite-design-ref-v1.3", "design-reference");
-if (existsSync(designRoot)) verifySnapshotOrExit(designRoot);
+if (isThere(designRoot)) verifySnapshotOrExit(designRoot);
 const target = join(root, "src/dev/studio-lab/shell/studio.css");
 const SCOPE = ".studio-root";
 

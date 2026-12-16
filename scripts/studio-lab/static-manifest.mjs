@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, readdirSync, existsSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { verifySnapshotOrExit, pinnedUnder, localSha } from "./snapshot-pin.mjs";
+import { verifySnapshotOrExit, pinnedUnder, localSha, isThere } from "./snapshot-pin.mjs";
 
 const here = resolve(import.meta.dirname, "..", "..");
 const dir = join(here, "src/dev/studio-lab/static");
@@ -14,8 +14,8 @@ const snapshot = process.env.DESIGN_ROOT
 
 const designRoot = join(snapshot, "..", "..", "..");
 // A snapshot the caller named must exist, in every mode; one that is there must be the approved one.
-if (process.env.DESIGN_ROOT && !existsSync(designRoot)) { console.error(`DESIGN_ROOT was given but ${designRoot} does not exist`); process.exit(1); }
-if (existsSync(designRoot)) verifySnapshotOrExit(designRoot);
+if (process.env.DESIGN_ROOT && !isThere(designRoot)) { console.error(`DESIGN_ROOT was given but ${designRoot} does not exist`); process.exit(1); }
+if (isThere(designRoot)) verifySnapshotOrExit(designRoot);
 
 // Hashed with CRLF read as LF, so the check holds on any checkout (git may convert line endings).
 const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");

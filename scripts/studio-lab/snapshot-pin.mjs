@@ -13,6 +13,9 @@ function lstatOrNull(p) {
   try { return lstatSync(p); } catch { return null; }
 }
 
+/** True when something is there, a link (even a dangling one) included: unlike existsSync, it does not follow it. */
+export const isThere = (p) => lstatOrNull(p) !== null;
+
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -29,11 +32,10 @@ export function snapshotProblems(designRoot, pin = JSON.parse(readFileSync(PIN_P
 function snapshotProblemsUnchecked(designRoot, pin) {
   const problems = [];
   designRoot = resolve(designRoot); // no trailing slash: lstat must see the folder itself, not what it points to
-  if (!existsSync(designRoot)) return [`${designRoot} does not exist`];
+  if (!isThere(designRoot)) return [`${designRoot} does not exist`];
   // The folders themselves may not be links either: a linked tree could hold the right bytes from somewhere else.
   for (const dir of [designRoot, join(designRoot, "studio-v1"), join(designRoot, "studio-v1", "src"), join(designRoot, "studio-v1", "examples")]) {
-    const kind = lstatOrNull(dir);
-    if (kind?.isSymbolicLink()) return [`${dir} is a symbolic link`]; // stop here: nothing is probed through a link
+    if (lstatOrNull(dir)?.isSymbolicLink()) return [`${dir} is a symbolic link`]; // stop here: nothing is probed through a link
   }
   const present = new Set();
   for (const sub of ["studio-v1/src", "studio-v1/examples"]) {
