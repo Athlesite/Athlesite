@@ -49,7 +49,7 @@ async function mount(overrides: Partial<ShellProps> & { profile?: Profile } = {}
       node!.dispatchEvent(new window.Event("input", { bubbles: true }));
     });
   };
-  const openSection = async (name: string) => { await press(all(".sec-open").find((n) => n.querySelector(".sec-name")?.textContent === name)); };
+  const openSection = async (name: string) => { await press(all(".sec-open").find((n) => n.querySelector(".sec-name")?.firstChild?.textContent === name)); };
   const status = () => q("#save-state")!.textContent ?? "";
   const root = () => q("[data-testid=studio-shell]")!;
   return { harness, renders, navigations, settle, q, all, press, byRole, type, openSection, status, root, profile };
@@ -73,7 +73,7 @@ describe("the Studio shell", () => {
     assert.ok(t.all("[role=radio]").some((n) => /visitor/i.test(n.textContent ?? "")));
     assert.equal(t.q("#undo")!.hasAttribute("disabled"), true);
     assert.equal(t.q("#redo")!.hasAttribute("disabled"), true);
-    const names = t.all(".sec-open .sec-name").map((n) => n.textContent);
+    const names = t.all(".sec-open .sec-name").map((n) => n.firstChild?.textContent);
     for (const expected of ["Cover", "Stats", "Film", "Story", "Gallery", "Details", "NIL"]) assert.ok(names.includes(expected), expected);
     const frame = t.q<HTMLIFrameElement>("iframe")!;
     assert.equal(frame.getAttribute("sandbox"), "allow-scripts");

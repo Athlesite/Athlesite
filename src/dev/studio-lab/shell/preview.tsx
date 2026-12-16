@@ -21,7 +21,7 @@ import { PICK_SECTIONS, hasField } from "@/dev/studio-lab/shell/pick";
 import type { Profile } from "@/lib/studio-render/sections";
 
 export const DESKTOP_WIDTH = 1440;
-export const PHONE = { width: 390, height: 844, bezel: 12 } as const;
+export const PHONE = { width: 390, height: 844, bezel: 12.5 } as const;
 export const RENDER_DEBOUNCE_MS = 320;
 
 export type BridgeMessage = { kind: "scroll"; y: number } | { kind: "ready" } | { kind: "pick"; section: string | null; field: string | null };
@@ -121,22 +121,26 @@ export function usePreview(opts: { profile: Profile; view: View; opening: number
 
 export type Fit = { scale: number; width: number; height: number; fill: boolean };
 
-/** How the page sits in the canvas: desktop is 1440 wide scaled to fit; phone is 390x844 plus its bezel; narrow canvases fill. */
+/**
+ * How the page sits in the canvas, as in Willy's `preview.js` (design-v1.2 and v1.3 agree): the computer
+ * view is 1440 wide, scaled down to fit with a 24 px margin, at least 560 tall; the phone view is 390 x 844
+ * inside its 12.5 px bezel, scaled to fit; a narrow canvas shows the phone view full size, and a computer
+ * view on a small screen is the whole page at a reduced size.
+ */
 export function fitPage(device: Device, canvas: { width: number; height: number }): Fit {
-  if (canvas.width <= 0 || canvas.height <= 0) return { scale: 1, width: DESKTOP_WIDTH, height: 900, fill: false };
+  const { width: W, height: H } = canvas;
+  if (W <= 0 || H <= 0) return { scale: 1, width: DESKTOP_WIDTH, height: 900, fill: false };
   if (device === "phone") {
-    if (canvas.width < 520) return { scale: 1, width: canvas.width, height: canvas.height, fill: true };
-    const room = canvas.height - 40;
-    const scale = Math.min(1, room / (PHONE.height + PHONE.bezel * 2));
+    if (W < 520) return { scale: 1, width: W, height: H, fill: true };
+    const scale = Math.min(1, (H - 48) / (PHONE.height + 2 * PHONE.bezel), (W - 48) / (PHONE.width + 2 * PHONE.bezel));
     return { scale, width: PHONE.width, height: PHONE.height, fill: false };
   }
-  if (canvas.width < 800) {
-    // A computer view on a small screen: the desktop page at a reduced size, on the stage.
-    const scale = (canvas.width - 24) / DESKTOP_WIDTH;
-    return { scale, width: DESKTOP_WIDTH, height: Math.round((canvas.height - 24) / scale), fill: false };
+  if (W < 800) {
+    const scale = (W - 24) / DESKTOP_WIDTH;
+    return { scale, width: DESKTOP_WIDTH, height: (H - 24) / scale, fill: false };
   }
-  const scale = Math.min(1, canvas.width / DESKTOP_WIDTH);
-  return { scale, width: DESKTOP_WIDTH, height: Math.round(canvas.height / scale), fill: false };
+  const scale = Math.min(1, (W - 48) / DESKTOP_WIDTH);
+  return { scale, width: DESKTOP_WIDTH, height: Math.max(560, (H - 48) / scale), fill: false };
 }
 
 export function PreviewStage({ preview, device, view, onMessage, scrollY, label }: { preview: PreviewState; device: Device; view: View; onMessage: (message: BridgeMessage) => void; scrollY: React.MutableRefObject<number>; label: string }) {
@@ -180,7 +184,7 @@ export function PreviewStage({ preview, device, view, onMessage, scrollY, label 
         height: fit.height,
         transform: `scale(${fit.scale})`,
         left: Math.round((size.width - fit.width * fit.scale) / 2),
-        top: phone ? Math.round((size.height - fit.height * fit.scale) / 2) : 0,
+        top: Math.round((size.height - fit.height * fit.scale) / 2),
         ["--pv-s" as string]: fit.scale,
       };
   return (

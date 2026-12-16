@@ -9,6 +9,7 @@
  */
 
 import { install as installProfile } from "@/lib/studio-render/ported/profile";
+import { install as installPublicView } from "@/lib/studio-render/ported/public-view";
 import { install as installSports } from "@/lib/studio-render/ported/sports";
 
 export type Profile = { data: Record<string, unknown>; design: Record<string, unknown> };
@@ -22,6 +23,7 @@ type Registry = {
   sectionHasContent(key: string, data: Record<string, unknown>): boolean;
   location(data: Record<string, unknown>): string;
   fullName(data: Record<string, unknown>): string;
+  PRIVATE_SECTIONS: string[];
 };
 
 let registry: Registry | null = null;
@@ -30,6 +32,7 @@ function legacy(): Registry {
     const target: Record<string, unknown> = {};
     installSports(target);
     installProfile(target);
+    installPublicView(target);
     registry = target as unknown as Registry;
   }
   return registry;
@@ -62,6 +65,11 @@ export function editorOrder(profile: Profile, lookOrder: readonly string[]): str
 
 export function sectionHasContent(key: string, profile: Profile): boolean {
   return legacy().sectionHasContent(key, profile.data);
+}
+
+/** Sections a published page does not show yet: they are built and seen only by the athlete for now. */
+export function privateSections(): string[] {
+  return [...legacy().PRIVATE_SECTIONS];
 }
 
 export function sportChoices(): { id: string; label: string }[] {

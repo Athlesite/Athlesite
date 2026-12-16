@@ -14,7 +14,7 @@ import { PICK_FIELDS, hasField } from "@/dev/studio-lab/shell/pick";
 import { EDITED_SECTIONS, NOT_IN_SHELL, editorFor, type Field, type ListSpec } from "@/dev/studio-lab/shell/editors";
 import { chooseLook, moveSection, setAt, toggleSection, type Action, type ShellState } from "@/dev/studio-lab/shell/model";
 import type { LookCatalogEntry } from "@/lib/studio-render/index";
-import { SECTION_LABELS, editorOrder, hiddenOf, placeOf, sectionHasContent, type Profile } from "@/lib/studio-render/sections";
+import { SECTION_LABELS, editorOrder, hiddenOf, placeOf, privateSections, sectionHasContent, type Profile } from "@/lib/studio-render/sections";
 
 export type Commit = (change: (draft: Profile) => void, key?: string | null) => void;
 
@@ -83,7 +83,7 @@ function Home({ state, catalog, commit, go }: { state: ShellState; catalog: Look
           </button>
         )}
         <button type="button" className="sec-open" onClick={() => go(`section:${key}` as ShellState["screen"])} data-index={index}>
-          <span className="sec-name">{name}</span>
+          <span className="sec-name">{name}{privateSections().includes(key) ? <span className="sec-lock" title="Only you can see this section for now. It isn’t on published pages yet.">Private</span> : null}</span>
           <span className="sec-status">{sectionStatus(key, state.profile)}</span>
         </button>
         {fixed ? null : (
@@ -175,6 +175,9 @@ function SectionScreen({ state, catalog, commit, section }: { state: ShellState;
   const onList = (path: readonly string[], next: unknown[], key: string) => commit((p) => setAt(p, path, next), key);
   return (
     <Screen>
+      {privateSections().includes(section) ? (
+        <p className="private-note"><span className="sec-lock">Private</span>Published pages don’t show this section yet. Build it now; only you see it for the time being.</p>
+      ) : null}
       {spec ? (
         <>
           {spec.note ? <p className="hint" style={{ marginBottom: 12 }}>{spec.note}</p> : null}

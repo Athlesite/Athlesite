@@ -94,17 +94,19 @@ describe("bridge messages from the preview frame", () => {
 });
 
 describe("how the page sits in the canvas", () => {
-  it("desktop is 1440 wide, scaled down to fit, never up", () => {
+  it("desktop is 1440 wide, scaled down to fit inside a 24 px margin, never up, at least 560 tall (Willy's preview.js)", () => {
     const a = fitPage("desktop", { width: 1152, height: 700 });
     assert.equal(a.width, DESKTOP_WIDTH);
-    assert.ok(Math.abs(a.scale - 1152 / DESKTOP_WIDTH) < 1e-9);
+    assert.ok(Math.abs(a.scale - (1152 - 48) / DESKTOP_WIDTH) < 1e-9);
+    assert.ok(Math.abs(a.height - (700 - 48) / a.scale) < 1e-9);
     assert.equal(fitPage("desktop", { width: 2400, height: 900 }).scale, 1);
+    assert.equal(fitPage("desktop", { width: 1500, height: 300 }).height, 560);
   });
 
   it("phone is 390 by 844 plus its bezel, scaled to the height", () => {
     const fit = fitPage("phone", { width: 1000, height: 700 });
     assert.deepEqual([fit.width, fit.height, fit.fill], [PHONE.width, PHONE.height, false]);
-    assert.ok(fit.scale < 1 && fit.scale > 0);
+    assert.ok(Math.abs(fit.scale - (700 - 48) / (PHONE.height + 2 * PHONE.bezel)) < 1e-9);
     assert.equal(fitPage("phone", { width: 1000, height: 2000 }).scale, 1);
   });
 
@@ -112,7 +114,7 @@ describe("how the page sits in the canvas", () => {
     assert.deepEqual(fitPage("phone", { width: 390, height: 700 }), { scale: 1, width: 390, height: 700, fill: true });
     const small = fitPage("desktop", { width: 390, height: 700 });
     assert.equal(small.width, DESKTOP_WIDTH);
-    assert.ok(small.scale < 0.3);
+    assert.ok(Math.abs(small.scale - (390 - 24) / DESKTOP_WIDTH) < 1e-9);
   });
 
   it("a canvas not measured yet does not divide by zero", () => {

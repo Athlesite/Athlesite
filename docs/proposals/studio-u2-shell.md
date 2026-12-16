@@ -1,7 +1,7 @@
 # Studio U2: the React editor shell, local and mock only
 
-Status: **local development only. Not security-approved. Not independently reviewed** (no Codex review was
-requested, as instructed; see "Review needs"). Branch `claude/studio-u2-shell`, built on `claude/studio-u1-looks`
+Status: **local development only. Not security-approved.** Independently reviewed by Codex in five rounds (below),
+with a final PASS WITH NOTES; that is a review of this code, not an approval to use real data. Branch `claude/studio-u2-shell`, built on `claude/studio-u1-looks`
 (`2c91296`). It does not include PR #52 or any identity code. Willy's `design-v1.2` snapshot (`3a1784a`, the newest
 `design-v*` tag; no newer snapshot exists) is read and never changed.
 
@@ -87,7 +87,7 @@ message, fixed refusal reasons, no echo, determinism.
 
 ## Verification (local)
 
-- `npm test`: 2390 node tests and 93 rendered-component tests, none failing (one skipped, as before).
+- `npm test`: see the final numbers in the commit message of the last commit on this branch (all passing; one skipped, as before).
 - `npm run lint`, `npm run typecheck`, `npm run build`: clean, no warnings.
 - Production build, real `next start`: `/studio-lab`, `/studio-lab/studio` (with and without `?athlete=`),
   `/studio-lab/src/site/site.js`, `/studio-lab/assets/...` and `POST /studio-lab/render` (with and without an Origin)
@@ -98,9 +98,28 @@ message, fixed refusal reasons, no echo, determinism.
   visitor sees only the public subset); look and color changes; click-to-edit from the page; narrow layouts (a
   390 px and a 760 px frame) with the bottom sheet; the leave warning fired on a real tab.
 
-What stays in a production build, and is acceptable for local work but should be tidied before anything ships: the
-shell's UI code and Willy's scoped chrome stylesheet are emitted as static assets (`.next/static`) because the route
-exists in the build. They contain no athlete data. U3 should compile the shell out of production builds.
+**Production builds contain none of the Studio.** The first review found that the shell's code and Willy's scoped
+stylesheet were still emitted as static assets (they held no athlete data, but they exposed the editor's UI, field
+logic and render endpoint path). Fixed: the page imports the shell and stylesheet through a dynamic import inside a
+`process.env.NODE_ENV !== "production"` block (the bundler removes it, as it does for the demo athletes). A bare
+`if (production) notFound()` before the import was NOT enough, because the bundler cannot see that `notFound()`
+never returns. `node scripts/studio-lab/check-production-build.mjs` scans `.next/static` and `.next/server` after a build for the
+shell's status text, its stylesheet and the demo data, and fails if any appears or if a build tree is missing. The
+render route's own code (and the bridge text) is still in the server bundle, unreachable (the route answers 404).
+
+## Independent review (Codex, read-only)
+
+| Round | Commit | Verdict | Findings |
+| --- | --- | --- | --- |
+| 1 | 811f361 | FAIL | Next's proxy buffered the render POST before the route's byte limit and ran the real session-refresh path for `/studio-lab` (fixed: excluded in the matcher); click-to-edit missed the custom section and NIL pitch fields; shell code and CSS shipped in production builds. SHOULD-FIX: bridge accepted more than its shape, scroll restored an old position, leave warning stayed armed after confirming, tests bypassed the Next pipeline. |
+| 2 | 1a768f8 | FAIL | The confirmed-leave exemption hid warnings for 3 seconds (fixed). Matcher missed Next's `.rsc` forms. |
+| 3 | 433d241 | FAIL | Undoing back to the confirmed state re-armed the exemption (fixed). |
+| 4 | 2903179 | FAIL | The exemption survived between an edit's commit and its passive effect (fixed: cleared in the same synchronous step as any edit, undo or redo). |
+| 5 | 9423bdf | PASS WITH NOTES | Four SHOULD-FIX test-strength items, all addressed in the following commit. |
+
+Accepted notes: a no-op Ctrl+Z after confirming also revokes the exemption (the safe direction: one more prompt); the
+allow-list contains `number`, which no renderer template emits yet; browser-native unload prompts and CSP enforcement
+were verified by tests in a DOM, not by the reviewer in a browser.
 
 ## Visual and behavioural differences from Willy's Studio
 
@@ -125,11 +144,9 @@ labels and live regions follow Willy's); drag and touch gestures on the sheet be
 
 ## Remaining risks and review needs
 
-- **No independent review.** The render route, the bridge and the message handler are new security-relevant surface.
-  They need the same read-only review as U1 (Codex when available, or a fresh reviewer) before any real data goes near
-  them. Points to ask about: the bridge's `postMessage` target origin and the hash list, the `Origin`/host checks on the
-  render route (the Host header is not proof of who is asking; bind the dev server to loopback), body streaming limits,
-  and whether `acceptBridgeMessage` is enough on its own (frame `source` identity is the check).
+- **Review limits.** The render route, bridge and message handler passed a Codex review with notes (above), but only
+  in code and DOM tests: no real browser, no end-to-end Next request. The Host header is not proof of who is asking, so
+  bind the dev server to loopback. Real athlete data needs a fresh review of the whole preview path.
 - The profile is posted to the server on every change (debounced 320 ms). Fine for fictional data; real athlete data
   would put private draft content on every request, which the design should avoid (render in a worker or a
   same-origin sandboxed frame instead).
@@ -144,5 +161,5 @@ labels and live regions follow Willy's); drag and touch gestures on the sheet be
 2. The unsupported-field decisions: store, drop with warning, or keep local. Until then "N fields can't be saved yet"
    stands, and silent loss of unsaved edits remains a product issue to resolve before the pilot.
 3. Photo upload and Storage, results and NIL editors, first run, file save/open, Remix.
-4. Compile the shell out of production, add the loopback bind for the dev server, and re-review the preview path with
-   real-data handling decided.
+4. Add the loopback bind for the dev server, and re-review the preview path once real-data handling is decided. (The
+   shell is already compiled out of production builds.)
