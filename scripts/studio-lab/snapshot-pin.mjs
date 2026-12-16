@@ -3,7 +3,7 @@
 // wrong, edited, partial or extended snapshot fails here instead of being ported and then "checked" against itself.
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync, statSync, lstatSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 const PIN_PATH = join(import.meta.dirname, "snapshot-pin.json");
 
@@ -24,11 +24,13 @@ export function snapshotProblems(designRoot, pin = JSON.parse(readFileSync(PIN_P
 
 function snapshotProblemsUnchecked(designRoot, pin) {
   const problems = [];
+  designRoot = resolve(designRoot); // no trailing slash: lstat must see the folder itself, not what it points to
   if (!existsSync(designRoot)) return [`${designRoot} does not exist`];
   // The folders themselves may not be links either: a linked tree could hold the right bytes from somewhere else.
   for (const dir of [designRoot, join(designRoot, "studio-v1"), join(designRoot, "studio-v1", "src"), join(designRoot, "studio-v1", "examples")]) {
     if (existsSync(dir) && lstatSync(dir).isSymbolicLink()) problems.push(`${dir} is a symbolic link`);
   }
+  if (problems.length > 0) return problems; // nothing is walked or hashed through a link
   const present = new Set();
   for (const sub of ["studio-v1/src", "studio-v1/examples"]) {
     const dir = join(designRoot, ...sub.split("/"));

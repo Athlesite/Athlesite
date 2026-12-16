@@ -11,7 +11,7 @@ function assertSingleWrapper(source, text) {
   const [only, ...rest] = file.statements;
   const call = only && ts.isExpressionStatement(only) ? only.expression : null;
   const fn = call && ts.isCallExpression(call) ? (ts.isParenthesizedExpression(call.expression) ? call.expression.expression : null) : null;
-  if (rest.length > 0 || !fn || !ts.isFunctionExpression(fn) || fn.parameters.length > 0 || call.arguments.length > 0) {
+  if (rest.length > 0 || !fn || !ts.isFunctionExpression(fn) || fn.parameters.length > 0 || fn.asteriskToken || fn.modifiers?.length > 0 || call.arguments.length > 0) {
     throw new Error(`${source}: more than one wrapper, or code outside the one wrapper`);
   }
   return { fn, statementStart: only.getStart() };

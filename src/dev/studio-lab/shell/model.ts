@@ -170,7 +170,7 @@ export type SaveReport = {
  */
 /** A film link value the product would refuse: text it rejects, or a value that is not text at all (imported data). */
 function refusedLink(url: unknown): boolean {
-  if (url === undefined || url === null) return false;
+  if (url === undefined) return false; // no value yet is an empty row; anything else must be acceptable text
   return typeof url !== "string" || highlightUrlProblem(url) !== "";
 }
 

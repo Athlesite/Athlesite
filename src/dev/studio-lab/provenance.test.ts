@@ -40,6 +40,10 @@ describe("the converter refuses sources that are not exactly one wrapper", async
     const out = convert("a.js", tricky);
     assert.match(out, /export function install\(A: Dict\): void \{\n {2}A\.x = 1;\n\}\n$/);
   });
+  it("rejects async and generator wrappers", () => {
+    assert.throws(() => convert("a.js", "(async function () {\n  await 1;\n})();\n"), /code outside the one wrapper/);
+    assert.throws(() => convert("a.js", "(function* () {\n  yield 1;\n})();\n"), /code outside the one wrapper/);
+  });
   it("rejects a leftover reference to window.Athlesite and a missing wrapper", () => {
     assert.throws(() => convert("a.js", "(function () {\n  window.Athlesite.zzz = 1;\n})();\n"), /window\.Athlesite/);
     assert.throws(() => convert("a.js", "var a = 1;\n"), /code outside the one wrapper/);
