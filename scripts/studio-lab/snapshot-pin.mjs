@@ -9,6 +9,10 @@ const PIN_PATH = join(import.meta.dirname, "snapshot-pin.json");
 
 const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");
 
+function lstatOrNull(p) {
+  try { return lstatSync(p); } catch { return null; }
+}
+
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -28,9 +32,9 @@ function snapshotProblemsUnchecked(designRoot, pin) {
   if (!existsSync(designRoot)) return [`${designRoot} does not exist`];
   // The folders themselves may not be links either: a linked tree could hold the right bytes from somewhere else.
   for (const dir of [designRoot, join(designRoot, "studio-v1"), join(designRoot, "studio-v1", "src"), join(designRoot, "studio-v1", "examples")]) {
-    if (existsSync(dir) && lstatSync(dir).isSymbolicLink()) problems.push(`${dir} is a symbolic link`);
+    const kind = lstatOrNull(dir);
+    if (kind?.isSymbolicLink()) return [`${dir} is a symbolic link`]; // stop here: nothing is probed through a link
   }
-  if (problems.length > 0) return problems; // nothing is walked or hashed through a link
   const present = new Set();
   for (const sub of ["studio-v1/src", "studio-v1/examples"]) {
     const dir = join(designRoot, ...sub.split("/"));

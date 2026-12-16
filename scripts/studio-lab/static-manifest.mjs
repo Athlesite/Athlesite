@@ -22,6 +22,7 @@ const sha = (p) => createHash("sha256").update(readFileSync(p, "utf8").replace(/
 // The local copies must be exactly the approved site assets, whether or not the snapshot folder is on this machine:
 // the pin carries their digests. Otherwise a regenerated manifest could certify a partial or altered set.
 const approved = pinnedUnder("studio-v1/src/site/");
+if (lstatSync(dir).isSymbolicLink()) { console.error(`${dir} is a symbolic link`); process.exit(1); }
 const files = readdirSync(dir).filter((f) => /\.(css|js)$/.test(f)).sort();
 // Links are refused before any asset is read.
 const links = files.filter((f) => lstatSync(join(dir, f)).isSymbolicLink());
