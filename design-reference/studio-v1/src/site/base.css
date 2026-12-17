@@ -358,3 +358,135 @@ html[data-motion=calm] main{animation:calm-in .7s ease both}
 
 /* A one-name athlete (no surname): the empty second line takes no room, in every look and on the cards. */
 .hero-name>span:empty,.hero-name>em:empty,.foot-name>span:empty,.foot-name>em:empty,.intro-name span:empty,.intro-name em:empty,.ps-name:empty{display:none}
+
+/* Astra B1 */
+/* One anchor per film. Index and arrow are decorative. */
+.film-links .clips{margin:0;list-style:none;padding:0;min-width:0}
+.film-links .clips li{border-top:1px solid color-mix(in srgb,currentColor 30%,transparent);min-width:0}
+.film-links .clips a{display:grid;grid-template-columns:30px minmax(0,1fr) auto 48px;grid-template-areas:"n t out play";align-items:center;gap:10px 18px;color:inherit;padding:23px 0;min-height:64px}
+.clips a:hover .clip-title{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.16em}
+.clips a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.clip-title{grid-area:t;overflow-wrap:anywhere;text-wrap:balance;font:var(--d-style,normal) var(--d-weight,400) clamp(23px,2.6vw,41px)/1.12 var(--display,var(--serif,var(--sans)))}
+.clip-no,.clip-out{font:500 13px/1.45 var(--mono);letter-spacing:.025em}
+.clip-no{grid-area:n}.clip-out{grid-area:out}.clip-play{grid-area:play;width:44px;height:44px;border-radius:50%;background:var(--ink);fill:var(--bg)}
+/* Cinematic opens on one title with a play disc, then a compact queue. */
+.look-cinematic .film-links .sec-title{font:500 14px/1.5 var(--mono);letter-spacing:.16em;color:var(--ink);margin-bottom:18px}
+.look-cinematic .clips li:first-child{border-block:3px solid var(--accent)}
+.look-cinematic .clips li:first-child a{grid-template-columns:clamp(64px,8vw,112px) minmax(0,1fr);grid-template-areas:"play t" "play out";padding-block:clamp(28px,5vw,74px);column-gap:clamp(18px,4vw,60px)}
+.look-cinematic .clips li:first-child .clip-no{display:none}
+.look-cinematic .clips li:first-child .clip-play{width:100%;height:auto;background:var(--accent);fill:var(--on-accent)}
+.look-cinematic .clips li:first-child .clip-title{font-size:clamp(36px,6.1vw,98px);line-height:1.04;text-transform:uppercase}
+.look-cinematic .clips li:first-child .clip-out{font:500 15px/1.45 var(--sans)}
+.look-cinematic .clips li:nth-child(2){border:0}
+/* Editorial reads as an index of articles. */
+.look-editorial .film-links .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:24px 6vw;align-items:start}
+.look-editorial .film-links .ed-head{border-top:1px solid;padding-top:16px;margin:0}
+.look-editorial .clips li{border-color:var(--ink)}
+.look-editorial .clips a{grid-template-columns:42px minmax(0,1fr);grid-template-areas:"n t" ". out";align-items:baseline}
+.look-editorial .clip-no{font:italic 23px/1.1 var(--display,var(--serif,var(--sans)));color:var(--accent-text)}
+.look-editorial .clip-title{font-size:clamp(32px,3.7vw,56px);letter-spacing:-.03em}
+.look-editorial .clip-out{font:500 14px/1.4 var(--sans);color:var(--accent-text)}
+.look-editorial .clip-play,.look-portrait .clip-play{display:none}
+/* Highlight uses hard dividers and a large index against its color field. */
+.look-highlight .film-links .sec-title{font-size:clamp(38px,5vw,86px);margin-bottom:20px}
+.look-highlight .film-links .clips{background:var(--bg);color:var(--ink);padding:0 clamp(16px,3vw,40px)}
+.look-highlight .clips a{grid-template-columns:clamp(44px,6vw,88px) minmax(0,1fr) 44px;grid-template-areas:"n t play" "n out play";gap:6px 16px}
+.look-highlight .clip-no{font:var(--d-weight,900) clamp(36px,5.8vw,84px)/1 var(--display,var(--serif,var(--sans)));color:var(--accent-text)}
+.look-highlight .clip-title{text-transform:uppercase;font-size:clamp(26px,3.5vw,58px);font-weight:var(--d-weight,900)}
+.look-highlight .clip-play{border-radius:0;background:var(--accent);fill:var(--on-accent)}
+/* Portrait treats the title and caption like a gallery label. */
+.look-portrait .film-links .wrap{max-width:calc(720px + 2 * var(--gutter))}
+.look-portrait .clips a{display:flex;flex-direction:column;text-align:center;gap:12px;padding-block:34px}
+.look-portrait .clip-title{font-size:clamp(31px,4vw,54px);font-style:italic;letter-spacing:-.03em;max-width:100%}
+.look-portrait .clip-no{display:none}.look-portrait .clip-out{font:400 13px/1.6 var(--sans);letter-spacing:.05em}
+.look-portrait .clips li:last-child{border-bottom:1px solid var(--line)}
+/* Prospect keeps the coach's index dense, with destinations aligned. */
+.look-prospect .clips li:first-child{border-color:var(--ink)}
+.look-prospect .clips a{padding-block:14px;grid-template-columns:24px 36px minmax(0,1fr) auto;grid-template-areas:"n play t out";gap:12px}
+.look-prospect .clip-title{font:600 18px/1.35 var(--sans);text-wrap:wrap}
+.look-prospect .clip-out{color:var(--accent-text);font:500 14px/1.4 var(--sans)}
+.look-prospect .clip-play{width:32px;height:32px;border-radius:6px;background:var(--accent);fill:var(--on-accent)}
+@media(max-width:820px){
+ .look-editorial .film-links .wrap{grid-template-columns:minmax(0,1fr)}
+ .look-cinematic .clips li:not(:first-child) a{grid-template-columns:24px minmax(0,1fr) 44px;grid-template-areas:"n t play" ". out play";gap:5px 10px}
+ .look-prospect .clips a{grid-template-columns:36px minmax(0,1fr);grid-template-areas:"play t" "play out";gap:4px 12px}
+ .look-prospect .clip-no{display:none}
+ .look-highlight .clips a{column-gap:10px}.look-editorial .clips a{column-gap:4px}
+}
+
+/* Astra B2 */
+/* Small public portfolios. Preserve the athlete's exact order. */
+body .short-page>.sec{padding-block:clamp(38px,4.2vw,70px)}
+body .short-page>.sec .sec-title{margin-bottom:clamp(18px,2vw,30px)}
+body .short-page>.sec+.sec{border-top:1px solid var(--line)}
+body .short-page>.sec:last-child{padding-bottom:clamp(46px,6vw,88px)}
+body.look-portrait .short-page>.sec{padding-block:clamp(44px,6vw,90px);border-top:0}
+body.look-prospect .short-page>.sec{padding-block:clamp(24px,3vw,42px)}
+body.look-editorial .short-page .ed-head{margin-bottom:20px}
+body.look-highlight .short-page .s-story .sec-title{font-size:clamp(36px,5vw,82px)}
+@media(min-width:821px){body.look-cinematic .short-page .story-grid{grid-template-columns:minmax(0,3fr) minmax(0,8fr)}}
+
+/* Astra B3 */
+/* About and Details, including one-line and long unbroken text. */
+body .s-story :is(p,.story-shout),body .s-details .facts dd{overflow-wrap:anywhere;text-wrap:pretty}
+body .s-details .facts dt{color:color-mix(in srgb,var(--ink) 82%,var(--bg))}
+body .s-details .facts>div{min-width:0;align-items:baseline}
+body .s-details .facts dd{min-width:0}
+body.look-cinematic .s-story .story-lead{font-size:clamp(24px,2.8vw,44px);max-width:30ch;line-height:1.19;letter-spacing:-.025em;border-left:3px solid var(--accent);padding-left:clamp(16px,2vw,30px)}
+body.look-cinematic .s-story .story-body p:not(.story-lead){font-size:18px;line-height:1.65;max-width:52ch;color:var(--ink)}
+body.look-cinematic .s-details .facts>div{display:block;border-top:1px solid var(--line);border-bottom:0}
+body.look-cinematic .s-details .facts dt{font:500 12px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.1em}
+body.look-cinematic .s-details .facts dd{text-align:left;font:var(--d-weight,400) clamp(24px,2.4vw,38px)/1.18 var(--display,var(--serif,var(--sans)));margin-top:7px}
+body.look-editorial .s-story .story-lead{max-width:34ch;font-size:clamp(26px,2.5vw,39px);line-height:1.3}
+body.look-editorial .s-story .story-body p:not(:first-child){max-width:55ch;line-height:1.72}
+body.look-editorial .s-details .facts{grid-template-columns:minmax(0,1fr);border-top:1px solid var(--ink)}
+body.look-editorial .s-details .facts dd{font:italic 26px/1.2 var(--display,var(--serif,var(--sans)))}
+body.look-highlight .s-story .story-shout{max-width:32ch;line-height:1.09;font-size:clamp(32px,4vw,58px)}
+body.look-highlight .s-story .story-rest{columns:auto;max-width:58ch;font-size:18px;line-height:1.58;color:var(--ink);margin-top:24px}
+body.look-highlight .s-details .facts{grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:20px}
+body.look-highlight .s-details .facts>div{display:block;border:0;border-top:5px solid var(--accent);padding:12px 0}
+body.look-highlight .s-details .facts dd{font-size:clamp(26px,2.4vw,40px);margin-top:6px;text-align:left}
+body.look-portrait .s-story .story-body{margin-inline:auto;max-width:53ch}
+body.look-portrait .s-story .story-lead{letter-spacing:-.018em;line-height:1.35;font-size:clamp(26px,2.45vw,36px)}
+body.look-portrait .s-details .facts>div{padding:20px 0}
+body.look-portrait .s-details .facts dd{font-size:24px;line-height:1.2}
+body.look-prospect .s-story .story-body{max-width:60ch;font-size:17px;line-height:1.58}
+body.look-prospect .s-story .story-lead{font-size:19px;font-weight:500;line-height:1.45}
+body.look-prospect .s-details .facts{border-radius:0;background:none;border:0;border-top:2px solid var(--ink);padding:0;font-variant-numeric:tabular-nums}
+body.look-prospect .s-details .facts dd{font-weight:600}
+@media(max-width:600px){body.look-cinematic .s-details .facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}}
+
+/* Astra C2 */
+@media print{
+ @page{background:white}
+ html:root,body{color-scheme:light!important;background:white!important}
+ .ps-name{font-synthesis:none}
+ .ps-notes{display:flex;flex-direction:column}
+ .ps-notes:before,.ps-notes:after{content:"";order:1;flex:1;max-height:46pt;border-bottom:.5pt solid #c8ccd1}
+ .ps-film a{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ .ps-facts dd{overflow-wrap:anywhere}
+ .print-sheet{height:9.94in;display:flex;flex-direction:column;gap:0;font:400 10pt/1.4 var(--sans);overflow-wrap:anywhere}
+ .ps-mast{display:flex;align-items:center;justify-content:space-between;padding:0 0 8pt;border-bottom:2pt solid #16181d}
+ .ps-mast strong{font:700 16pt/1 var(--sans);letter-spacing:-.05em}
+ .ps-mast span,.ps-notes{color:#343840;font:500 8pt/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase}
+ .ps-top{grid-template-columns:1.55in minmax(0,1fr);align-items:center;gap:20pt;padding-block:14pt}
+ .ps-photo{width:1.55in;height:1.95in;border-radius:0}
+ .ps-kicker{font-size:9pt;color:#30343b;letter-spacing:.06em;margin-bottom:6pt}
+ .ps-name{font:var(--d-style,normal) var(--d-weight,600) var(--ps-size)/1.04 var(--display,var(--serif,var(--sans)));color:#111}
+ .ps-facts{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10pt;gap:6pt 14pt}
+ .ps-facts dd{font-size:10pt;line-height:1.2}
+ .ps-sec{border-top:1pt solid #32373d;padding:9pt 0 11pt}
+ .ps-sec h3{margin:0 0 7pt;letter-spacing:.09em}
+ .ps-film{counter-reset:video;gap:0}
+ .ps-film li{counter-increment:video;grid-template-columns:19pt minmax(0,1fr) auto;gap:6pt;align-items:baseline;padding-block:4pt;border-top:.5pt solid #d4d5d8}
+ .ps-film li:before{content:counter(video,decimal-leading-zero);font:400 8pt var(--mono)}
+ .ps-film a{font:600 10pt/1.22 var(--sans);text-decoration:underline;text-underline-offset:2pt;color:#10151a}
+ .ps-film span{font:400 8.5pt var(--mono)}
+ .ps-bio p{font-size:10.5pt;line-height:1.38;max-width:87ch}
+ .ps-notes{border-top:.7pt solid #a7abaf;padding-top:8pt;flex:1 1 auto;min-height:0}
+ .ps-foot{border-top:2pt solid #111;gap:12pt;padding-top:9pt}
+ .ps-foot:not(:has(.ps-qr)){grid-template-columns:minmax(0,1fr) auto}
+ .ps-qr svg{width:.94in;height:.94in}
+ .ps-url{font:650 14pt/1.2 var(--sans);letter-spacing:-.02em}
+ .ps-brand{font-size:8pt;text-align:right}
+}

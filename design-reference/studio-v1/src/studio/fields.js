@@ -157,8 +157,10 @@
 
     addBtn.addEventListener('click', () => {
       store.commit((p) => { const a = arr(p); a.push(o.blank()); set(p, o.path, a); }, { kind: 'content', key: null });
-      // Focus the new row's first field.
-      requestAnimationFrame(() => { const r = rows[rows.length - 1]; if (r) r.fields[0].input.focus(); });
+      // Astra A1. Film starts with the link. Never steal focus back from a fast tap.
+      const row = rows[rows.length - 1];
+      if (o.path === 'data.highlightLinks' && row) row.fields[1].input.focus();
+      else requestAnimationFrame(() => { const r = rows[rows.length - 1]; if (r) r.fields[0].input.focus(); });
     });
 
     function move(i, dir) {

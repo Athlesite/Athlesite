@@ -10,7 +10,7 @@
   const S = A.studio, store = S.store;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || ['calm','off'].includes(store.get()?.design.motion); // Astra A4
   const EASE = 'cubic-bezier(.22,1,.36,1)';
 
   const LOOK_IDS = ['cinematic', 'editorial', 'highlight', 'portrait', 'prospect'];
@@ -213,7 +213,7 @@
       if (prev) {
         prev.el.inert = true;
         const dx = back ? -1 : 1;
-        if (reduced()) { prev.el.remove(); }
+        if (reduced()) { prev.el.remove(); } // Astra A4
         else {
           // The old screen is gone before the new one shows: when both faded at once, the two screens'
           // words sat on top of each other for a quarter of a second.
@@ -240,6 +240,7 @@
 
     function sync(p, change) {
       if (!current) return;
+      if (change?.kind === 'load') quiet = checked = false; // Astra A1
       current.sync(p, change);
       if (current.retitle) setTitle(current);
     }
@@ -259,6 +260,8 @@
     }
 
     // ———— Home: the design card and the section navigator ————
+    // Astra A1. Session-only guidance derived from the visitor projection.
+    let quiet = false, checked = false;
     function buildHome() {
       const el = h(`<div>
         <div class="panel-hint" role="note" hidden></div>
@@ -276,6 +279,32 @@
         <ol class="sec-list" aria-label="Sections, in page order"></ol>
         <p class="list-note">Empty sections stay off your page until you add something to them.</p>
       </div>`);
+      // Astra A1. A hidden section is an intentional choice.
+      const next = h('<aside class="next-edit" aria-label="Next step"><div><small></small><button type="button" class="next-task"></button></div><button type="button" class="next-hide" aria-label="Dismiss next step">×</button></aside>');
+      el.prepend(next);
+      const task = next.querySelector('.next-task');
+      next.querySelector('.next-hide').onclick = () => { quiet = true; next.hidden = true; el.querySelector('.design-open').focus({preventScroll:true}); };
+      function suggest(p) {
+        if (quiet) { next.hidden = true; return; }
+        const v = A.publicView(p), d = v.data, hidden = v.design.hidden;
+        const plan = !d.sport ? ['Choose your sport','cover','data.sport'] :
+          !hidden.includes('film') && !d.highlightLinks.length ? ['Add a film link','film',p.data.highlightLinks.length ? 'data.highlightLinks.0.url' : null] :
+          !hidden.includes('story') && !String(d.bio || '').trim() ? ['Write your intro','story','bio'] :
+          ['Check your public page'];
+        next.hidden = checked && !plan[1];
+        next.querySelector('small').textContent = plan[1] ? 'Suggested next step' : 'Before you share';
+        task.textContent = plan[0] + '  →';
+        task.onclick = () => {
+          if (!plan[1]) {
+            checked = true; next.hidden = true;
+            const visitor = document.querySelector('#mode-slot [data-v="visitor"]');
+            visitor.click(); visitor.focus({preventScroll:true}); return;
+          }
+          go('section:' + plan[1]);
+          if (plan[2]) focusField(plan[2]);
+          else current.el.querySelector('.add-row')?.focus({preventScroll:true});
+        };
+      }
       const list = el.querySelector('.sec-list');
       const rows = new Map();
       const coverRow = rowFor('cover', true);
@@ -303,7 +332,7 @@
         if (eye) eye.addEventListener('click', () => {
           const hide = !store.get().design.hidden.includes(key);
           store.commit((p) => { p.design.hidden = hide ? [...p.design.hidden, key] : p.design.hidden.filter((k) => k !== key); }, { kind: 'sections' });
-          announce(`${SECTION_NAMES[key]} ${hide ? 'hidden from' : 'shown on'} your page`);
+          announce(`${SECTION_NAMES[key]} ${hide ? 'hidden from' : 'shown in'} your editing preview`);
         });
         const grip = row.querySelector('.grip:not(.grip-fixed)');
         if (grip) {
@@ -328,10 +357,23 @@
         row.querySelector('.sec-status').textContent = key === 'cover'
           ? (d.heroPhotoUrl ? 'Photo, name and headline' : 'Name and headline, no photo yet')
           : hidden ? 'Hidden from visitors' : has ? sectionStatus(key, d) : 'Empty';
+        // Astra A2. Only count accepted links.
+        const status = row.querySelector('.sec-status');
+        if (key === 'film' && !hidden && has) {
+          const n = A.publicView(p).data.highlightLinks.length;
+          status.textContent = n ? n + ' public link' + (n === 1 ? '' : 's') : 'No public links yet';
+        }
+        if (key === 'cover') status.textContent = d.heroPhotoUrl ? 'Public photo, name and sport' : 'Public name and sport · No photo';
+        if (key === 'story' && !hidden && has) status.textContent += ' · Public';
+        if (A.PRIVATE_SECTIONS.includes(key) && hidden) status.textContent = 'Hidden in Edit';
         row.classList.toggle('is-hidden', hidden);
         row.classList.toggle('is-empty', !has && !hidden);
         const eye = row.querySelector('.eye');
-        if (eye) { eye.setAttribute('aria-pressed', String(hidden)); eye.setAttribute('aria-label', `${hidden ? 'Show' : 'Hide'} ${name}`); eye.title = hidden ? 'Show on your page' : 'Hide from your page'; }
+        if (eye) { eye.setAttribute('aria-pressed', String(hidden)); eye.setAttribute('aria-label', `${hidden ? 'Show' : 'Hide'} ${name}`); eye.title = hidden ? 'Show on your page' : 'Hide from your page';
+          if (A.PRIVATE_SECTIONS.includes(key)) {
+            eye.title = hidden ? 'Show in Edit' : 'Hide in Edit';
+            eye.setAttribute('aria-label', (hidden ? 'Show ' : 'Hide ') + name + ' in Edit only');
+          } }
       }
 
       /** Rebuild the list in order, moving existing rows (focus survives) and gliding them (FLIP). */
@@ -422,6 +464,7 @@
         el, title: 'Your page', kicker: '',
         sync(p, change) {
           syncCard(p);
+          suggest(p); // Astra A1
           syncList(p, change && (change.kind === 'order' || change.kind === 'history' || change.kind === 'design'));
         },
       };
@@ -474,11 +517,29 @@
           }, { kind: 'design', key: 'look' });
           announce(`Look: ${A.LOOKS[id].name}`);
         },
-        render: (it) => `<span class="look-name" style="${fontStyle(LOOK_FONT[it.id])}">${esc(it.label)}</span><span class="look-line">${esc(it.line)}</span><span class="look-dots" aria-hidden="true">${it.dots.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`,
+        render: (it) => `<span class="own-cover" aria-hidden="true"></span><span class="look-name" style="${fontStyle(LOOK_FONT[it.id])}">${esc(it.label)}</span><span class="look-line">${esc(it.line)}</span><span class="look-dots" aria-hidden="true">${it.dots.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`,
       });
       LOOK_IDS.forEach((id) => loadLookFonts(A.LOOKS[id]));
       looks.items(LOOK_IDS.map((id) => { const L = A.LOOKS[id]; return { id, label: L.name, line: L.line, dots: L.palettes.map((x) => x.accent) }; }));
-      const b1 = block('Look', 'Each look has its own cover, sections and opening.');
+      // Astra A3. Keep focus on the original radios when refreshing art.
+      const b1 = block('Your five looks', 'Public covers with your photo and name. Choose one to see the whole page.');
+      function refreshCovers(p) {
+        const visible = A.publicView(p);
+        const draft = S.photos ? S.photos.resolve(visible) : visible;
+        const descriptions = {cinematic:'Full photo, film first',editorial:'Magazine spread, story first',highlight:'Oversized initials and bold color',portrait:'A quiet portrait with room to breathe',prospect:'Position and measurements up front'};
+        looks.el.querySelectorAll('[data-v]').forEach(button => {
+          const id = button.dataset.v, design = {...draft.design,layout:{...draft.design.layout}};
+          if (id !== design.look) {
+            design.look = id; design.palette = A.LOOKS[id].palettes[0].id; design.type = ''; design.layout.cover = '';
+          }
+          const html = A.renderCard({...draft,design}), cover = button.querySelector('.own-cover');
+          if (cover._card !== html) { cover.innerHTML = html; cover._card = html; }
+          button.querySelector('.look-line').textContent = descriptions[id];
+        });
+        const fit = () => { if (looks.el.isConnected) A.fitCards(looks.el); };
+        requestAnimationFrame(fit);
+        document.fonts?.ready.then(fit);
+      }
       b1.querySelector('.block-body').append(looks.el);
 
       const remixRow = h(`<div class="remix-row">
@@ -546,7 +607,7 @@
       const b6 = block('Motion', 'How much your page moves for visitors.');
       b6.querySelector('.block-body').append(motion.el, motionNote);
 
-      el.append(...[bStyles, b1, b2, b3, b4, b5, b6].filter(Boolean));
+      el.append(...[b1, bStyles, b2, b3, b4, b5, b6] /* Astra A3 */.filter(Boolean));
 
       return {
         el, title: 'Design', kicker: '',
@@ -554,6 +615,7 @@
           const look = lookOf(p);
           loadLookFonts(look);
           looks.set(look.id);
+          refreshCovers(p); // Astra A3
           palettes.items(look.palettes.map((x) => ({ id: x.id, label: x.label, bg: x.bg, accent: x.accent })));
           palettes.set(p.design.accent ? '' : (p.design.palette || look.palettes[0].id));
           const types = look.types || [];
@@ -594,6 +656,20 @@
       const el = h('<div></div>');
       const screen = { el, kicker: SECTION_NAMES[key], title: SECTION_NAMES[key], retitle: true };
       const parts = [];
+      // Astra A2. Distinguish the public draft from the live page.
+      const onlyMe = A.PRIVATE_SECTIONS.includes(key);
+      if (!onlyMe) {
+        const scope = h('<div class="coach-scope"><strong>What visitors can see</strong><span></span></div>');
+        parts.push(scope,{sync(p) {
+          const off = p.design.hidden.includes(key), videos = key === 'film' ? A.publicView(p).data.highlightLinks : [];
+          scope.querySelector('span').textContent = key === 'cover' ? 'Name, sport, position, class and photo can appear. School, number and headline stay private.' :
+            key === 'details' ? 'Height, weight and hometown can appear on the cover even if you hide Details. Other fields stay private.' :
+            off ? 'Hidden by you. Turn on visibility below to include this section.' :
+            key === 'story' ? 'Your bio appears as written. Leave out team names and contact details.' :
+            videos.length ? videos.length + (videos.length === 1 ? ' link with its title.' : ' links with their titles.') + ' Posters stay private.' :
+            'No film yet. Add a valid link to include a video. Posters stay private.';
+        }});
+      }
 
       // A section no published page shows yet says so at the top of its screen, not only on the list.
       if ((A.PRIVATE_SECTIONS || []).includes(key)) parts.push(h('<p class="private-note"><span class="sec-lock">Private</span>Published pages don’t show this section yet. Build it now; only you see it for the time being.</p>'));
@@ -667,7 +743,7 @@
             note.textContent = text;
           } });
         }
-        const show = Switch({ label: 'Show on my page', onToggle: (on) => store.commit((p) => { p.design.hidden = on ? p.design.hidden.filter((k) => k !== key) : [...p.design.hidden, key]; }, { kind: 'sections' }) });
+        const show = Switch({ label: onlyMe ? 'Show in Edit' : 'Show on my page' /* Astra A2 */, onToggle: (on) => store.commit((p) => { p.design.hidden = on ? p.design.hidden.filter((k) => k !== key) : [...p.design.hidden, key]; }, { kind: 'sections' }) });
         const showNote = h('<p class="hint"></p>');
         const b = block('Visibility');
         b.querySelector('.block-body').append(show.el, showNote);
@@ -675,6 +751,9 @@
         parts.push({ sync: (p) => {
           const hidden = p.design.hidden.includes(key), has = A.sectionHasContent(key, p.data);
           show.set(!hidden);
+          // Astra A2
+          if (onlyMe) { showNote.textContent = 'This changes your editing preview only. This section stays private.'; return; }
+          if (key === 'film' && !hidden) { showNote.textContent = A.publicView(p).data.highlightLinks.length ? 'Only videos with accepted links appear.' : 'No public video links yet.'; return; }
           showNote.textContent = hidden ? 'Hidden. Your content is kept; turn this back on any time.'
             : has ? sectionStatus(key, p.data) + ' on your page.'
             : 'This section is empty, so visitors won’t see it yet.';
@@ -686,6 +765,13 @@
         };
       }
       parts.forEach((x) => x.nodeType && el.append(x));
+      // Astra A2. Mark private fields in mixed groups.
+      const privateFields = ['number','data.schoolOrTeam','data.gpa','data.intendedMajor','data.heroPhotoAlt','data.academicYear','data.eligibility'];
+      if (key === 'cover' || key === 'details') privateFields.forEach(field => {
+        el.querySelectorAll('[data-fieldkey="' + field + '"] .field-label').forEach(label => {
+          label.insertAdjacentHTML('beforeend',' <span class="field-private">Private</span>');
+        });
+      });
       const base = screen.sync;
       screen.sync = (p, change) => { base(p, change); parts.forEach((x) => { if (x.sync) x.sync(p, change); else if (x._part) x._part.sync(p, change); }); };
       return screen;
@@ -715,7 +801,7 @@
       requestAnimationFrame(() => {
         target.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
         if (input) input.focus({ preventScroll: true });
-        if (!reduced()) target.animate([{ backgroundColor: 'rgba(37,99,235,.12)' }, { backgroundColor: 'rgba(37,99,235,0)' }], { duration: 1200, easing: 'ease-out' });
+        // Astra A4. The focused control already has a visible ring.
       });
     }
 

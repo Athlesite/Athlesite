@@ -14,11 +14,25 @@
   // — Phone: the panel is a bottom sheet (peek / half / full) —
   const panelEl = $('#panel'), handle = $('#sheet-handle');
   const SHEET = ['peek', 'half', 'full'];
+  // Astra A4. Expose detents directly. Keep drag, keyboard and the previous height.
+  const rail = document.createElement('div');
+  rail.className = 'sheet-tools';
+  handle.before(rail); rail.append(handle);
+  handle.insertAdjacentHTML('beforeend','<b>Tools</b>');
+  const sizes = SHEET.map((state,i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = ['Peek','Split','Full'][i];
+    b.setAttribute('aria-label', ['Lower tools','Split preview and tools','Expand tools'][i]);
+    b.setAttribute('aria-pressed',String(i === 0));
+    b.onclick = () => setSheet(state);
+    rail.append(b); return b;
+  });
   let onSheet = null; // set once the preview exists
   // How much of the page each sheet height covers (the preview keeps picked things above it).
   const sheetCover = (state) => (!narrow() || state === 'away' ? 0 : state === 'full' ? innerHeight : state === 'half' ? innerHeight * 0.52 : 132);
   function setSheet(state) {
     panelEl.dataset.sheet = state;
+    sizes.forEach((b,i) => b.setAttribute('aria-pressed',String(state === SHEET[i]))); // Astra A4
     if (onSheet) onSheet(state);
     panelEl.style.transform = '';
     handle.setAttribute('aria-expanded', String(state !== 'peek'));
@@ -35,7 +49,7 @@
   let tabbedAt = 0;
   addEventListener('keydown', (e) => { if (e.key === 'Tab') tabbedAt = performance.now(); }, true);
   panelEl.addEventListener('focusin', (e) => {
-    if (!narrow() || performance.now() - tabbedAt > 400 || e.target === handle || panelEl.dataset.sheet === 'full') return;
+    if (!narrow() || performance.now() - tabbedAt > 400 || rail.contains(e.target) || panelEl.dataset.sheet === 'full') return;
     if (e.target.getBoundingClientRect().bottom <= innerHeight - 4) return;
     setSheet('full');
     setTimeout(() => e.target.isConnected && e.target.scrollIntoView({ block: 'nearest' }), 380);
@@ -69,6 +83,7 @@
   // Drag the handle; let go and it snaps to the nearest height.
   handle.addEventListener('pointerdown', (e) => {
     if (!narrow()) return;
+    handle._dragged = false; // Astra A4. A cancelled drag must not consume the next tap.
     handle.setPointerCapture(e.pointerId);
     const y0 = e.clientY, H = panelEl.offsetHeight;
     const start = new DOMMatrix(getComputedStyle(panelEl).transform).m42;
@@ -115,7 +130,20 @@
     onKey: (e) => keys(e),
     onReady: () => document.body.classList.add('is-ready'),
   });
-  const panel = S.createPanel($('#panel-inner'), { preview, announce });
+  // Astra A4. Move between tools without losing sheet height.
+  const jump = document.createElement('select');
+  jump.className = 'tool-jump'; jump.setAttribute('aria-label','Jump to another section');
+  const panel = S.createPanel($('#panel-inner'), { preview, announce, onScreen(id) {
+    if (narrow() && id !== 'home' && panelEl.dataset.sheet === 'peek') setSheet('half');
+    jump.hidden = id === 'home';
+    jump.replaceChildren(new Option('Jump to…',''),new Option('Design','design'));
+    for (const k of ['cover',...S.effectiveOrder(store.get())]) {
+      const title = k === 'cover' ? 'Cover' : A.sectionTitles(store.get())[k] || k;
+      jump.add(new Option(title,'section:'+k));
+    }
+  }});
+  panelEl.querySelector('.panel-head').append(jump);
+  jump.onchange = () => { const dest = jump.value; jump.value = ''; if (dest) panel.go(dest); };
   onSheet = (state) => preview.setInset(sheetCover(state));
   onSheet(panelEl.dataset.sheet);
   addEventListener('resize', () => onSheet(panelEl.dataset.sheet));
@@ -298,7 +326,7 @@
         if (narrow()) setSheet('half');
         const lookName = A.LOOKS[p.design.look].name;
         panel.hint({
-          text: start.name ? `Your page starts in ${start.name}’s style (${lookName}). Make it yours in Design: other looks, colors, fonts and layouts.` : `Your page starts in ${lookName}. There are four more looks to try, plus colors, fonts and layouts.`,
+          text: start.name ? `Your page starts in ${start.name}’s style (${lookName}).` : `Your page starts in ${lookName}. Try four more looks in Design.`,
           action: 'Try the other looks',
         });
         announce('Your page is ready. Click anything on it to change it.');
@@ -348,6 +376,7 @@
   // — Start: ?a=<athlete> loads a test athlete; otherwise the last saved page; with no saved page
   //   (or ?start, e.g. the homepage's "Start with this style" with ?look=…) the first run —
   store.subscribe((p, change) => {
+    panelEl.classList.toggle('still-tools', ['calm','off'].includes(p.design.motion)); // Astra A4
     // While typing, the page catches up a moment after you pause instead of rebuilding per key.
     preview.update(p, { delay: change && change.kind === 'content' && change.key ? 320 : 0 });
     panel.sync(p, change);

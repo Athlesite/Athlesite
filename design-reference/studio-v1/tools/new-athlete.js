@@ -121,7 +121,9 @@ module.exports = async (t) => {
   await step('film', async () => {
     await open('film');
     await t.clickSel('.screen:last-child .add-row'); await t.sleep(300);
-    await type('Sectionals, 200 free final');
+    // A new video opens on its Link (Astra A1: athletes arrive with a copied link); the title is typed into its own field.
+    expect('a new video puts the cursor in Link', await t.ev(`return !!(document.activeElement && document.activeElement.closest('[data-fieldkey$=".url"]'))`), 'focus elsewhere');
+    await typeInto(`.screen:last-child .list-row:last-child [data-fieldkey$=".label"] input`, 'Sectionals, 200 free final');
     await typeInto(`.screen:last-child .list-row:last-child [data-fieldkey$=".url"] input`, 'https://www.youtube.com/watch?v=abc123');
     await settle();
     expect('video on the page, says YouTube', (await page(`return doc.body.textContent`)).includes('Sectionals, 200 free final'), 'missing');

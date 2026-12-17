@@ -643,3 +643,66 @@ a.btn{text-decoration:none}
 
 /* A visit that opens in the setup: nothing but the setup is drawn until it's up (studio.html sets fr-boot). */
 html.fr-boot body>:not(.fr){visibility:hidden}
+
+/* Astra A1 */
+.next-edit{display:flex;justify-content:space-between;align-items:center;margin:0 0 16px;padding:6px 4px 6px 16px;background:#fff;border:1px solid var(--line);border-radius:11px}
+.next-edit[hidden]{display:none}.next-edit small{color:#52565d;font:500 12px/1.5 Geist,system-ui}
+.next-task,.next-hide{display:block;min-height:44px;text-align:left;color:#1747c9;font-size:17px;font-weight:600}
+.next-hide{text-align:center;min-width:44px;color:#494d56;font-size:21px;font-weight:400}
+.next-edit+.panel-hint:not([hidden]){animation:none;background:none;border-top:1px solid var(--line);border-radius:0;color:#40444d;padding:10px 0 0}
+.next-edit+.panel-hint :is(.icon-btn,.link-btn){min-height:44px;min-width:44px}
+
+/* Astra A2 */
+.coach-scope{font-size:13px;line-height:1.45;color:#414751;border-bottom:1px solid var(--line);padding:0 0 14px;margin-bottom:18px}
+.coach-scope strong{display:block;font-weight:600;color:#143f9a;margin-bottom:3px}
+.field-private{color:#67471e;font-size:11px;font-weight:500;display:inline-block;margin-left:2px}
+.sec-lock{color:#624524;background:#f7efdf;border-color:#e4d7bf}
+
+/* Astra A3 */
+.look-cards [role=radio]{grid-template-areas:"preview name" "preview line" "preview dots";grid-template-columns:76px minmax(0,1fr);grid-template-rows:auto auto auto;gap:4px 16px;align-content:center;padding:8px;background:#fff}
+.own-cover{width:76px;height:104px;grid-area:preview;overflow:hidden;box-shadow:0 0 0 1px #0001}
+.look-cards .look-name{align-self:end}.look-cards .look-line{align-self:center;color:#50555e}
+.look-cards .look-dots{align-self:start}.look-cards [role=radio][aria-checked=true]{border-color:#1747c9;box-shadow:0 0 0 1px #1747c9}
+.look-cards [aria-checked=true] .look-dots:after{content:"Selected";font:600 12px/1 Geist,system-ui;color:#1747c9;margin-left:8px}
+
+/* Astra A4 */
+.sheet-tools,.tool-jump{display:none}
+@media(max-width:799px){
+ .bar{padding:0 12px;gap:6px}.bar .brand{display:none}.bar-mid,.bar-end{gap:0}
+ .bar :is(#file-btn,#undo,#redo,#publish-btn),.bar-mid .seg [role=radio],.pv-size .seg [role=radio]{min-width:44px;min-height:44px}
+ .bar .btn::after,.bar .icon-btn::after,.bar-mid .seg [role=radio]::after,.sheet-handle::after{display:none}
+ .bar #file-btn{border:0;background:none;box-shadow:none}.bar #publish-btn{font-size:13px;padding:0 10px}
+ .sheet-tools{display:flex;align-items:center;height:46px;gap:3px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
+ .sheet-tools button{height:44px;min-width:48px;padding:0 7px;font-size:13px;font-weight:500;color:#494d56}
+ .sheet-tools [aria-pressed=true]{color:#163eaa;box-shadow:inset 0 -3px var(--blue)}
+ .sheet-tools .sheet-handle{display:flex;gap:8px;align-items:center;justify-content:flex-start;flex:1;min-width:0}
+ .sheet-tools .sheet-handle span{width:26px;height:4px;background:#77756e}
+ .sheet-tools b{font-weight:600;color:var(--ink)}
+ .tool-jump:not([hidden]){display:block;margin-left:auto;max-width:110px;min-height:44px;background:transparent;border:0;color:#1747c9;font-size:16px}
+ .panel-title{min-width:0}.panel-title h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .panel-head .back,.sec-row .eye,.sec-row .grip:not(.grip-fixed){width:44px;height:44px;flex-shrink:0}
+ .panel-head .back:after,.sec-row .eye:after,.sec-row .grip:after{display:none}
+ .panel-head{padding-block:2px}.panel[data-sheet=peek] .screen{opacity:0}
+ .panel[data-sheet=peek] .panel-head{min-height:72px}
+ .bar .save-state[data-state=error]{position:absolute;top:100%;right:6px;min-height:25px;padding:4px 10px;background:var(--paper);border:1px solid var(--danger);border-radius:6px;z-index:15}
+}
+@media(max-width:375px){.bar{gap:4px;padding:0 8px}.bar .seg [role=radio]{padding-inline:5px}.bar #publish-btn{padding-inline:7px}.bar-end .save-state:not([data-state=error]){display:none}}
+
+@media(prefers-reduced-motion:reduce){.panel[data-sheet]{transition:none!important}}
+
+/* Astra A4 */
+.panel.still-tools[data-sheet]{transition:none!important}
+
+/* Astra A4 */
+@media(max-width:799px){
+ .panel[data-sheet=half] .screen{scroll-padding-bottom:calc(36dvh + 8px + env(safe-area-inset-bottom))}
+ .sec-row:not(.is-fixed){grid-template-columns:44px minmax(0,1fr) 44px}
+ .sec-row .sec-open{min-height:44px}
+}
+
+/* Astra A4 */
+@media(max-width:799px),(pointer:coarse){
+ .row-tools .icon-btn,.panel-head .back,.sec-row .eye{width:44px;height:44px}
+ .row-tools .icon-btn::after{display:none}
+ .list-row .btn,.list-row .link-btn,.list-field .add-row{min-height:44px}
+}

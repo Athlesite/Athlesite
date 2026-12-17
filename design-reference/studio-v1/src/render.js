@@ -20,6 +20,8 @@
   const items = (list, sep) => list.map((x) => `<span class="it">${esc(x)}</span>`).join(`&nbsp;${sep} `);
   const dotItems = (list) => items(list.filter(Boolean), '<i class="sep" aria-hidden="true">·</i>');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Film titles: a separator never starts a line ("Summer camp · Receiver reps" breaks before "Receiver", not before "·").
+  const escTitle = (s) => esc(s).replace(/ ([·|\/–—]) /g, '&nbsp;$1 ');
   const paragraphs = (text) => String(text || '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
 
@@ -284,9 +286,9 @@
           <div class="film-body">
             <a class="film-lead" ${lead.url ? `href="${esc(lead.url)}" target="_blank" rel="noopener"` : ''} data-reveal${c.h.item('highlightLinks', lead)}>
               <span class="film-poster${poster ? '' : ' is-plain'}">${poster || (lead.url ? `<span class="film-provider" aria-hidden="true">${esc(platformOf(lead.url))}</span>` : '')}${lead.url ? '<span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>' : ''}</span>
-              <span class="film-caption"><strong>${esc(lead.label || 'Highlights')}</strong>${lead.url ? `<small>Watch on ${esc(platformOf(lead.url))} ↗</small>` : c.opts && c.opts.prompts ? '<small>No link yet: add one in Film to make it playable</small>' : ''}</span>
+              <span class="film-caption"><strong>${escTitle(lead.label || 'Highlights')}</strong>${lead.url ? `<small>Watch on ${esc(platformOf(lead.url))} ↗</small>` : c.opts && c.opts.prompts ? '<small>No link yet: add one in Film to make it playable</small>' : ''}</span>
             </a>
-            ${rest.length ? `<ul class="film-list">${rest.map((x, i) => `<li data-reveal${c.h.item('highlightLinks', x)}><a ${x.url ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span class="film-index">${String(i + 2).padStart(2, '0')}</span><span class="film-label">${esc(x.label || 'Highlights')}</span>${x.url ? `<span class="film-platform">${esc(platformOf(x.url))} ↗</span>` : ''}</a></li>`).join('')}</ul>` : ''}
+            ${rest.length ? `<ul class="film-list">${rest.map((x, i) => `<li data-reveal${c.h.item('highlightLinks', x)}><a ${x.url ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span class="film-index">${String(i + 2).padStart(2, '0')}</span><span class="film-label">${escTitle(x.label || 'Highlights')}</span>${x.url ? `<span class="film-platform">${esc(platformOf(x.url))} ↗</span>` : ''}</a></li>`).join('')}</ul>` : ''}
           </div>
         </div>
       </section>`;
@@ -644,6 +646,21 @@
     return end > n * 0.5 ? cut.slice(0, end + 1) + ' …' : cut.replace(/\s+\S*$/, '') + ' …';
   }
 
+  // Astra B1. Real, link-only clips. Leave drafts, poster layouts and explicit reels intact.
+  function linkedFilm(c,clips) {
+    const rows = clips.map((x,i) => {
+      const title = x.label || ('Highlights' + (clips.length > 1 ? ' ' + (i+1) : ''));
+      const provider = platformOf(x.url);
+      const action = provider === 'Video' ? 'Open video' : 'Watch on ' + provider;
+      return '<li' + c.h.item('highlightLinks',x) + '><a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' +
+        '<span class="clip-no" aria-hidden="true">' + String(i+1).padStart(2,'0') + '</span>' +
+        '<span class="clip-title">' + escTitle(title) + '</span><span class="clip-out">' + esc(action) + ' <span aria-hidden="true">↗</span></span>' +
+        '<svg class="clip-play" viewBox="0 0 44 44" aria-hidden="true"><path d="M17 12v20l15-10Z"/></svg></a></li>';
+    }).join('');
+    return '<section class="sec s-film film-links" id="film" data-section="film"><div class="wrap">' +
+      DEFAULTS.heading(c, 'film') + '<ol class="clips" data-reveal>' + rows + '</ol></div></section>';
+  }
+
   function printSheet(c) {
     const d = c.d;
     // Only what the page itself shows (Astra B01): a section the athlete hid stays off the paper too.
@@ -662,21 +679,24 @@
     const updated = updatedLabel(c);
     const kicker = [c.sportName, d.position].filter(Boolean).join(' · ');
     return `<aside class="print-sheet" aria-hidden="true">
+      <!-- Astra C2. Masthead and space for a handwritten scouting note. -->
+      <header class="ps-mast"><strong>Athlesite</strong><span>Athlete profile</span></header>
       <div class="ps-top">
         ${c.photo ? `<img class="ps-photo" src="${esc(c.photo.url)}" alt="" style="object-position:${Math.round(d.heroPhotoPositionX * 100)}% ${Math.round(d.heroPhotoPositionY * 100)}%">` : ''}
         <div class="ps-id">
           ${kicker ? `<p class="ps-kicker">${esc(kicker)}</p>` : ''}
-          <h2 class="ps-name">${esc(c.name)}</h2>
+          <h2 class="ps-name" style="--ps-size:${c.name.length > 50 ? 19 : c.name.length > 25 ? 28 : 42}pt">${esc(c.name)}</h2>
           ${facts.length ? `<dl class="ps-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
         </div>
       </div>
       ${stats.length ? `<section class="ps-sec"><h3>${esc(c.titles.stats || 'Stats')}</h3><dl class="ps-stats">${stats.map((s) => `<div><dd>${esc(s.value)}</dd><dt>${esc(s.label)}</dt></div>`).join('')}</dl></section>` : ''}
-      ${film.length ? `<section class="ps-sec"><h3>${esc(c.titles.film || 'Film')}</h3><ol class="ps-film">${film.map((x) => `<li><span>${esc(x.label || 'Highlights')}</span><a href="${esc(x.url)}">${esc(String(x.url).replace(/^https?:\/\/(www\.)?/, ''))}</a></li>`).join('')}</ol>${allFilm.length > film.length ? `<p class="ps-more">+${allFilm.length - film.length} more ${allFilm.length - film.length === 1 ? 'video' : 'videos'} on the page</p>` : ''}</section>` : ''}
-      ${shows('story') && String(d.bio || '').trim() ? `<section class="ps-sec ps-bio"><h3>${esc(c.titles.story || 'About')}</h3><p>${esc(excerpt(d.bio, 900))}</p></section>` : ''}
+      ${film.length ? `<section class="ps-sec"><h3>${esc(c.titles.film || 'Film')}</h3><ol class="ps-film">${film.map((x) => `<li><a href="${esc(x.url)}">${escTitle(x.label || 'Highlights')}</a><span>${esc(platformOf(x.url))} ↗</span></li>`).join('')}</ol>${allFilm.length > film.length ? `<p class="ps-more">+${allFilm.length - film.length} more ${allFilm.length - film.length === 1 ? 'video' : 'videos'} on the page</p>` : ''}</section>` : ''}
+      ${shows('story') && String(d.bio || '').trim() ? `<section class="ps-sec ps-bio"><h3>${esc(c.titles.story || 'About')}</h3><p>${esc(excerpt(d.bio, stats.length ? 230 : film.length > 3 ? 340 : 490))}</p></section>` : ''}
+      <div class="ps-notes">Coach notes</div>
       <footer class="ps-foot">
         ${qr ? `<div class="ps-qr">${qr}</div>` : ''}
         <div><p class="ps-url">${esc(link || c.name)}</p><p class="ps-note">${qr ? `Scan for ${film.length ? 'film, ' : ''}the full page and the latest updates.` : `The full page has ${film.length ? 'film and ' : ''}the latest updates.`}${updated ? ` Updated ${esc(updated)}.` : ''}</p></div>
-        <p class="ps-brand">Athlesite</p>
+        <p class="ps-brand">01 / 01</p>
       </footer>
     </aside>`;
   }
@@ -726,6 +746,11 @@ d.classList.add('intro-running')})()</script>`;
       if (key === 'gallery' && (layout.gallery === 'strip' || layout.gallery === 'feature')) return DEFAULTS.galleryVariant(c, layout.gallery);
       // The reel needs two or more videos and the folio three or more photos; otherwise the look's own.
       if (key === 'film' && filmLayout === 'reel' && c.d.highlightLinks.filter((x) => x.label || x.url).length >= 2) return DEFAULTS.filmReel(c);
+      // Astra B1
+      if (key === 'film') {
+        const clips = c.d.highlightLinks.filter(x => x.label || x.url);
+        if (clips.length && clips.every(x => x.url && !x.poster && (!A.isAcceptableHighlightUrl || A.isAcceptableHighlightUrl(x.url)))) return linkedFilm(c,clips);
+      }
       if (key === 'gallery' && layout.gallery === 'folio' && c.d.gallery.filter((g) => g.src).length >= 3) return DEFAULTS.galleryFolio(c);
       return L.sections && L.sections[key] ? L.sections[key](c, DEFAULTS) : DEFAULTS[key](c);
     };
@@ -738,11 +763,15 @@ d.classList.add('intro-running')})()</script>`;
     const mirrorable = activeCover && (activeCover.mirror === 'always' || (activeCover.mirror === 'subject-left' && (!c.photo || c.d.heroPhotoPositionX < 0.45)));
     const choices = [activeCover ? `cover-${activeCover.id}` : '', layout.mirror && mirrorable ? 'mirror' : '', layout.shade === false && activeCover && activeCover.shade ? 'shade-off' : '', tone !== lookTone ? `photo-${tone}` : ''].filter(Boolean).join(' ');
     const base = opts.base || '';
+    // Astra B2. Respect hidden sections and actual content, including Prospect's deduplication.
+    const shortPage = !opts.prompts && c.sections.length <= 3 &&
+      c.sections.every(k => ['film','story','details'].includes(k)) &&
+      (!c.sections.includes('film') || c.d.highlightLinks.filter(x=>x.url || x.label).length <= 1);
     const body = [
       // Keyboard users jump past the nav; hidden until it has focus.
       '<a class="skip-link" href="#top">Skip to content</a>',
       part('nav'),
-      `<main id="top">`,
+      `<main id="top"${shortPage ? ' class="short-page"' : ''}>`,
       L.hero(c, DEFAULTS),
       // The Studio's edit mode also places a prompt where each empty section would go (never on real pages).
       ...(opts.prompts

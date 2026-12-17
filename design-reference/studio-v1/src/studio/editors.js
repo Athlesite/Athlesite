@@ -313,14 +313,14 @@
         when((p) => isPrivate('schoolOrTeam') && p.data.level === 'college', note('Private for now. Published pages don’t show your school, year or eligibility yet.')),
       ]),
       group('Under your name', '', [
-        T({ label: 'Headline', path: 'data.tagline', field: 'tagline', max: 90, placeholder: 'Driven by the chase. Focused on what’s next.', note: (p, v) => `${v.length} of 90 characters` }),
+        T({ label: 'Headline', path: 'data.tagline', field: 'tagline', max: 90, placeholder: 'How would a teammate describe your game?', note: (p, v) => `${v.length} of 90 characters` }),
       ], isPrivate('tagline')),
     ];
   }
 
   // ———————————————————————————— Film ————————————————————————————
   function film() {
-    return [group('Your videos', 'Paste links from Hudl, YouTube or Vimeo. Your first video with a working link leads. Published pages list your videos for now; posters and the Reel layout are just for your preview until they’re approved.', [
+    return [group('Your videos', 'Put the video you want watched first at the top. The Reel layout stays in Studio.', [
       F.List({
         path: 'data.highlightLinks', field: 'film', itemName: 'Video', addLabel: 'Add a video', max: 8, ignore: ['x', 'y'],
         empty: 'No videos yet. Paste a Hudl, YouTube or Vimeo link to add one.',
@@ -330,7 +330,13 @@
           { key: 'url', label: 'Link', placeholder: 'https://www.hudl.com/…', inputmode: 'url', spell: false, wide: true, problem: (p, v) => (A.highlightUrlProblem ? A.highlightUrlProblem(v) : '') },
         ],
         // A link that won't save shows its problem under the Link box instead (CFul's rule, highlight-url.js).
-        rowNote: (x) => (A.highlightUrlProblem && A.highlightUrlProblem(x.url) ? '' : linkNote(A.highlightHref ? A.highlightHref(x.url) || x.url : x.url, 'video')),
+        // Astra A2. Keep provider warnings separate from publication status.
+        rowNote: (x,i,p) => {
+          if (!String(x.url || '').trim()) return 'Needs a link to appear in public.';
+          if (A.highlightUrlProblem && A.highlightUrlProblem(x.url)) return '';
+          const note = linkNote(A.highlightHref ? A.highlightHref(x.url) || x.url : x.url, 'video');
+          return (p.design.hidden.includes('film') ? 'Hidden with Film.' : 'Included in public preview.') + (note ? ' ' + note : '');
+        },
         after: (row, i) => posterControl(row, i),
         each: (row, x) => {
           const box = row.querySelector('.poster-ctl'), img = box.querySelector('img'), src = x.poster ? P().url(x.poster) : '';
@@ -552,7 +558,7 @@
         when((p) => p.data.level === 'college', toggle({ label: 'In the transfer portal', path: 'data.transferPortal' })),
         when((p) => p.data.level === 'college' && (!A.DRAFT_SPORTS || A.DRAFT_SPORTS.has(p.data.sport)), toggle({ label: 'Draft eligible', path: 'data.draftEligible' })),
         when((p) => p.data.level === 'college', row([Sel({ label: 'Division', path: 'data.division', options: divisionOpts }), T({ label: 'Conference', path: 'data.conference', max: 40, placeholder: 'Big Ten' })])),
-        note('“Not open” never shows; only good news does.'),
+        note('Your recruiting status and commitment stay private.'),
       ], isPrivate('recruitingStatus')),
       group('Contact', isPrivate('recruitingContact') ? 'Published pages don’t show contact details yet. Yours is saved here for when they can.' : 'The Contact buttons on your page use this.', [
         T({ label: 'How coaches reach you', path: 'data.recruitingContact', field: 'contact', max: 120, spell: false, placeholder: 'Email, or a link like your recruiting form', note: (p, v) => (!v.trim() ? (isPrivate('recruitingContact') ? '' : 'Empty: your page has no Contact button.') : A.links.isEmail(v) ? (isPrivate('recruitingContact') ? 'Saved. Only you can see it for now.' : 'Coaches get an email with your name in the subject.') : linkNote(v, 'site')) }),

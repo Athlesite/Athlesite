@@ -22,3 +22,18 @@
 .sh-story .sh-url{font-size:40px;padding:26px 40px;border-radius:999px;background:var(--ink);color:var(--bg)}
 .sh-story .sh-mark{font-size:32px;color:var(--muted)}
 .sh-story .sh-mark img{height:40px}
+
+/* Astra C1 */
+.shimg .sh-card{box-shadow:none;border-radius:0}
+.sh-link .sh-card{top:0;left:0;height:630px;width:465px;border-right:1px solid var(--line)}
+.sh-link .sh-mark{flex:none}.sh-link .sh-side{left:510px;right:42px;top:42px;bottom:42px;gap:24px}
+.sh-link .sh-name{font-size:96px;line-height:1.04;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
+.sh-link .sh-who{gap:10px;flex:none;min-width:0;grid-template-columns:minmax(0,1fr)}
+.sh-link .sh-meta{font-size:32px;line-height:1.25;color:var(--ink);overflow-wrap:anywhere}
+.sh-link .sh-foot{flex:none;line-height:0;padding-bottom:6px;margin:0;padding-top:24px;border-color:var(--ink)}
+.shimg .sh-url{display:inline-block;width:max-content;font:600 42px/1.18 Geist,system-ui,sans-serif;letter-spacing:-.016em}
+.sh-story .sh-card{left:90px;top:284px;width:900px;height:1218px;outline:2px solid var(--line)}
+.sh-story .sh-foot{left:60px;right:60px;top:1528px;gap:18px;grid-template-columns:minmax(0,1fr)}
+.sh-story .sh-url{font-size:64px;background:none;color:var(--ink);border-radius:0;padding:0}
+.sh-story .sh-mark{font-size:30px;color:var(--ink)}
+.sh-story .sh-mark img{height:34px}

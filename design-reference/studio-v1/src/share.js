@@ -39,14 +39,25 @@
     root.querySelectorAll('.shimg').forEach((img) => {
       img.querySelectorAll('.sh-url').forEach((u) => {
         u.style.fontSize = '';
-        const room = (u.closest('.sh-side') || img).clientWidth - (img.classList.contains('sh-story') ? 220 : 0);
-        const w = u.getBoundingClientRect().width / (parseFloat(getComputedStyle(img).transform.split(',')[0].replace('matrix(', '')) || 1);
+        const room = u.parentElement.clientWidth; // Astra C1. Use actual available width.
+        const w = u.offsetWidth; // Astra C1. Independent of preview scale.
         if (w > room) u.style.fontSize = Math.floor(parseFloat(getComputedStyle(u).fontSize) * (room / w) * 0.98) + 'px';
       });
       const side = img.querySelector('.sh-side'), name = img.querySelector('.sh-name');
       if (side && name) {
+        // Astra C1. Carry the chosen pairing, including alternate type settings.
+        const source = img.querySelector('.ac-name');
+        if (source) {
+          const cs = getComputedStyle(source);
+          for (const prop of ['fontFamily','fontStyle','fontWeight','textTransform']) name.style[prop] = cs[prop];
+        }
         name.style.fontSize = '';
-        for (let px = 72; side.scrollHeight > side.clientHeight + 1 && px > 36; px -= 6) name.style.fontSize = px - 6 + 'px';
+        // Astra C1. Fit long names and positions without dropping the last line of the address.
+        side.querySelectorAll('.sh-meta').forEach(m => m.style.fontSize = '');
+        for (let px = 94; px >= 26 && (Array.from(side.children).reduce((h,e) => h+e.offsetHeight,48) > side.clientHeight || name.scrollWidth > name.clientWidth + 1); px -= 2) {
+          name.style.fontSize = px + 'px';
+          if (px <= 44) side.querySelectorAll('.sh-meta').forEach(m => m.style.fontSize = '22px');
+        }
       }
     });
   }

@@ -503,6 +503,66 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .step p{height:auto}
   .how-progress{display:none}
 }
+/* Astra D1 */
+.nav-links{gap:clamp(12px,1.6vw,26px)}.nav-links a{min-height:44px;display:inline-flex;align-items:center;opacity:1}
+.nav-menu a{min-height:44px;display:flex;align-items:center}
+.step-choices{display:none}
+.step h3 button,.step-choices button{cursor:pointer;min-width:44px;min-height:44px;background:none;color:inherit;font:inherit;text-transform:inherit;border:0;padding:0}
+.step h3 button{display:block;text-align:left}
+.step button:focus-visible,.step-choices button:focus-visible{outline:3px solid var(--blue-deep);outline-offset:3px}
+.how .step p{height:auto;transition:none}
+.how .step{opacity:1;color:#62656b;transition:none}.how .step.is-active{color:var(--ink)}
+.how .step span{color:var(--blue-deep)}
+@media(prefers-reduced-motion:no-preference){
+ .hero-scene{height:185vh}.how{height:265vh}
+ .step h3 button:hover,.step.is-active h3 button{color:var(--blue-deep)}
+ .how-steps .step-choices+.step{margin-top:auto}
+ @media(max-width:800px){
+  .hero-scene{height:170vh}.how{height:245vh}
+  .how-sticky{padding-top:76px;gap:12px}
+  .how-sticky .phone{height:min(53svh,510px)}
+  .how-steps{gap:9px}.how-steps .eyebrow,.how-progress{display:none}
+  .step-choices{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);gap:3px}
+  .step-choices button{font:600 clamp(12px,3.4vw,15px) var(--sans);padding:0 3px}
+  .step-choices button[aria-pressed=true]{color:var(--blue-deep);box-shadow:inset 0 -3px currentColor}
+  .how .step{grid-template-columns:32px 1fr;gap:4px}.how .step h3{display:none}
+  .how .step p{font-size:15px;line-height:1.4}
+  .how .step span{line-height:1.65}
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ .step-choices{display:flex;justify-content:space-between;gap:4px;color:var(--blue-deep);font-size:14px}
+ .how .step{color:var(--ink)}.how .how-steps{height:auto}
+ .how .how-sticky{height:auto;overflow:visible}
+}
+@media(min-width:861px) and (max-width:1024px){.nav-links{font-size:13px}.nav .word{display:none}}
+/* Astra D2 */
+/* Three-line headline (D2, chosen 2026-12-16): sized so all three lines and the copy fit the first screen. */
+.hero-title.is-three{font-size:min(8.4vw,14svh,174px);line-height:.94;letter-spacing:-.015em}
+.loaded .hero-title span:nth-child(3) b{transition-delay:.16s}
+.is-three b{white-space:nowrap}
+.hero-copy:has(.is-three) .eyebrow,.hero-copy:has(.is-three) .hero-cta small{color:#fff}
+@media(max-width:800px){.hero-title.is-three{font-size:min(14vw,11svh)}}
+@media(max-height:575px){.hero-title.is-three{font-size:10svh}.hero-copy:has(.is-three) .eyebrow{display:none}}
+/* Astra D3 */
+.coach-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.coach .coach-shot{width:min(100%,385px);justify-self:center}
+.coach-example{display:block;text-decoration:none}
+#whyCover{width:100%;aspect-ratio:17/23;box-shadow:0 0 0 1px #17171724}
+.coach-example>span{display:flex;align-items:center;justify-content:space-between;min-height:50px;color:var(--blue-deep);font-weight:600}
+.coach-example:hover>span{text-decoration:underline}
+.coach-shot figcaption{margin:0;color:#51545a}
+.coach-list li>span,.coach h2 .serif-i{color:var(--blue-deep)}
+.coach h2{font-size:clamp(40px,5.5vw,92px);line-height:1}
+.footer-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+.footer-end{justify-items:stretch}.footer-links{margin:0;display:grid;grid-template-columns:1fr 1.2fr;gap:16px}
+.footer-links b{display:block;color:#afb7c7;font:500 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px}
+.footer .footer-links a,.footer .footer-fine a{display:flex;align-items:center;width:fit-content;min-height:44px;margin:0;padding:6px 0;color:#fff}
+.footer a:hover{text-decoration:underline}
+.footer .footer-follow>span,.footer .footer-fine{color:#c3c8d1}
+.footer-legal,.footer-fine{align-items:center}
+@media(max-width:860px){.coach-grid,.footer-row{grid-template-columns:1fr}.footer-end{width:100%}.footer-fine{align-items:flex-start}.footer .footer-follow{justify-content:flex-start}.coach .coach-shot{width:min(85%,340px)}}
+@media(max-width:440px){.footer-links{font-size:14px;gap:8px}.footer-legal{gap:4px 12px}}
 </style>
 </head>
 <body>
@@ -515,14 +575,14 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
     <img class="mark on-light" src="assets/brand/athlesite-mark-on-light.svg" alt="" width="150" height="110">
     <span class="wordwrap"><img class="word on-dark" src="assets/brand/athlesite-wordmark-on-dark.png" alt="" width="369" height="28"><img class="word on-light" src="assets/brand/athlesite-wordmark-on-light.png" alt="" width="369" height="28"></span>
   </a>
-  <nav class="nav-links" aria-label="Primary"><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a></nav>
+  <nav class="nav-links" aria-label="Primary"><a href="#looks">Five looks</a><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a></nav>
   <div class="nav-end">
     <a class="nav-login" href="../studio-v1/studio.html?login=1">Log in</a>
     <!-- Phones: the page links and Log in live behind Menu (the bar only has room for the mark and the button). -->
     <button class="nav-menu-btn" id="navMenuBtn" type="button" aria-expanded="false" aria-controls="navMenu"><i aria-hidden="true"></i>Menu</button>
     <a class="btn btn-blue" href="../studio-v1/studio.html?start=1">Create your Athlesite</a>
   </div>
-  <nav class="nav-menu" id="navMenu" aria-label="Menu" hidden><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a><a href="../studio-v1/studio.html?login=1">Log in</a></nav>
+  <nav class="nav-menu" id="navMenu" aria-label="Menu" hidden><a href="#looks">Five looks</a><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a><a href="../studio-v1/studio.html?login=1">Log in</a></nav>
 </header>
 
 <main id="main" tabindex="-1">
@@ -533,9 +593,9 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
     <div class="hero-shade" id="heroShade"></div>
     <div class="hero-copy" id="heroCopy">
       <p class="eyebrow">Athlesite · The athlete’s own website</p>
-      <h1 class="hero-title" id="hero-title"><span><b>Your story</b></span><span class="accent"><b>One home</b></span></h1>
+      <h1 class="hero-title is-three" id="hero-title"><span><b>Your sport.</b></span><span><b>Your story.</b></span><span class="accent"><b>Your website.</b></span></h1>
       <div class="hero-row">
-        <p>A website that looks like you went pro. One link for coaches, scouts, brands and everyone who should know your name.</p>
+        <p>Build a page with your photo, your bio and your film. Share one link with coaches, scouts and brands.</p>
         <div class="hero-cta"><a class="btn btn-light" href="../studio-v1/studio.html?start=1">Create your Athlesite <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a><small>Open to athletes 18 and over for now.</small></div>
       </div>
     </div>
@@ -611,6 +671,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   <div class="how-sticky">
     <div class="how-steps">
       <p class="eyebrow" id="how-title">From athlete to Athlesite</p>
+      <!-- Astra D1. Direct access on phones as well as scroll. -->
+      <div class="step-choices" role="group" aria-label="Jump to walkthrough step">
+        <button type="button">Create</button><button type="button">Personalize</button><button type="button">Publish</button><button type="button">Share</button>
+      </div>
       <div class="step is-active"><span>01</span><h3>Create</h3><p>Answer a few questions about you and your sport. It takes about a minute.</p></div>
       <div class="step"><span>02</span><h3>Personalize</h3><p>Choose a look, then change the colors, fonts and photos until it feels like you.</p></div>
       <div class="step"><span>03</span><h3>Publish</h3><p>It stays private until you publish it. You can unpublish it any time.</p></div>
@@ -626,22 +690,20 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   <div class="coach-grid">
     <div class="coach-copy rise">
       <p class="eyebrow">Why make one</p>
-      <h2 id="why-title">Get your name<br><span class="serif-i">out there.</span></h2>
-      <p class="coach-lead">Your Athlesite is the one page online that’s all yours. Put the link wherever people look you up and let it do the introducing.</p>
+      <!-- Astra D3. Situations an athlete recognizes, paired with a public example. -->
+      <h2 id="why-title">What happens<br>after <span class="serif-i">camp?</span></h2>
+      <p class="coach-lead">A coach after camp, a scout after a meet, a sponsor after a big weekend: someone asks to see you play. You send one link with your name, your sport and the plays you want them to see.</p>
       <ol class="coach-list">
-        <li><span>01</span><div><b>Your brand</b><p>Your name, your colors and your photo, in a look nobody else has.</p></div></li>
-        <li><span>02</span><div><b>One link, everywhere</b><p>In your Instagram bio, your messages and your highlight videos.</p></div></li>
-        <li><span>03</span><div><b>Brands and sponsors</b><p>NIL deals, sponsors and partners: when a business asks who you are, send one link.</p></div></li>
-        <li><span>04</span><div><b>Coaches and scouts</b><p>Who you are and your film, on the first screen.</p></div></li>
+        <li><span>01</span><div><b>On the way home</b><p>Put the clip you want watched first at the top. Give it a title that says where to look.</p></div></li>
+        <li><span>02</span><div><b>Back at practice</b><p>Write a few lines about how you play. Keep school names and contact details out of your public bio.</p></div></li>
+        <li><span>03</span><div><b>When the next cut is ready</b><p>Publish the new film on the same page. The link in your original message still works.</p></div></li>
       </ol>
     </div>
     <figure class="coach-shot rise">
-      <div class="coach-win">
-        <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><div class="url"><svg viewBox="0 0 12 12" fill="none"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor" stroke-width="1.2"/></svg><span>athlesite.com/<span class="slug">aaliyahgrant</span></span></div></div>
-        <!-- The top of Aaliyah's page (../studio-v1/site.html?ex=aaliyah-grant&view=public), photographed at desktop and phone size. -->
-        <picture><source media="(max-width:640px)" srcset="assets/img/why-aaliyah-phone.webp" width="780" height="1688"><img src="assets/img/why-aaliyah-desktop.webp" alt="An example athlete page: Aaliyah Grant, point guard, her name in large type over a photo of her dribbling" width="1120" height="700" loading="lazy" decoding="async"></picture>
-      </div>
-      <figcaption><b>Example</b>Aaliyah Grant is a fictional athlete.</figcaption>
+      <a class="coach-example" href="../studio-v1/site.html?ex=aaliyah-grant&amp;view=public" target="_blank" rel="noopener" aria-label="Open Aaliyah Grant’s public example in a new tab">
+        <div id="whyCover"></div><span>Open Aaliyah’s page ↗</span>
+      </a>
+      <figcaption>Fictional example · Aaliyah Grant, point guard</figcaption>
     </figure>
   </div>
 </section>
@@ -688,7 +750,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <img class="footer-word" src="assets/brand/athlesite-wordmark-on-dark-1200.webp" alt="" width="1200" height="92" loading="lazy" decoding="async">
     </a>
     <div class="footer-end">
-      <nav class="footer-links" aria-label="Footer"><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a><a href="../studio-v1/studio.html?login=1">Log in</a><a href="../studio-v1/studio.html?start=1">Create your Athlesite</a></nav>
+      <nav class="footer-links" aria-label="Footer">
+        <div><b>Explore</b><a href="#looks">Five looks</a><a href="#styles">18 examples</a><a href="#how">How it works</a><a href="#why">Why make one</a></div>
+        <div><b>For athletes</b><a href="../studio-v1/studio.html?start=1">Create your Athlesite</a><a href="../studio-v1/studio.html?login=1">Log in</a><a href="#faq">FAQ</a></div>
+      </nav>
       <!-- Athlesite's own accounts, as in every earlier homepage draft (Logo Sheet/athlesite-homepage-v2-footer-*.html).
            On the right (Willy), but on their own line under the page links with a label, not mixed in with them. -->
       <div class="footer-follow"><span>Follow Athlesite</span><div class="footer-social">
@@ -752,10 +817,13 @@ const lerp = (a, b, t) => a + (b - a) * t;
 addEventListener('load', () => requestAnimationFrame(() => document.documentElement.classList.add('loaded')));
 setTimeout(() => document.documentElement.classList.add('loaded'), 1200);
 
+// Astra D1. A step tap supersedes a wheel gesture still in progress.
+let cancelEase = () => {};
 /* ---------- Smooth wheel ---------- */
 if (!reduced) {
   let target = scrollY, current = scrollY, raf = 0, last = 0, driving = false;
   const max = () => document.documentElement.scrollHeight - innerHeight;
+  cancelEase = () => { cancelAnimationFrame(raf); raf = last = 0; driving = false; target = current = scrollY; };
   const frame = now => {
     const dt = Math.min(50, last ? now - last : 16.7); last = now;
     current += (target - current) * (1 - Math.exp(-dt / 110));
@@ -887,13 +955,43 @@ function showShot(name) {
   if (howOn) shotImg.get(howOn).classList.remove('is-on');
   im.classList.add('is-on'); howOn = name;
 }
+// Astra D1. Target the middle of the selected step rather than a rounding boundary.
+const stepChoices = [...how.querySelectorAll('.step-choices button')];
+function jumpStep(i) {
+  cancelEase();
+  if (reduced) {
+    steps[i].tabIndex = -1;
+    steps[i].focus({preventScroll:true});
+    steps[i].scrollIntoView({block:'center',behavior:'instant'});
+    return;
+  }
+  const top = scrollY + how.getBoundingClientRect().top;
+  window.scrollTo({top:top+(how.offsetHeight-innerHeight)*(i+.46)/steps.length,behavior:'instant'});
+  howFrame();
+}
+steps.forEach((step,i) => {
+  const title = step.querySelector('h3');
+  stepChoices[i].onclick = () => jumpStep(i);
+  if (reduced) return;
+  const button = document.createElement('button');
+  button.type = 'button'; button.textContent = title.textContent;
+  button.onclick = () => jumpStep(i);
+  title.replaceChildren(button);
+});
 function howFrame() {
   const total = how.offsetHeight - innerHeight;
   const p = reduced ? .999 : clamp(-how.getBoundingClientRect().top / total, 0, .9999);
   const i = Math.floor(p * 4), sub = p * 4 - i;
   if (i !== howStep) {
     howStep = i;
-    steps.forEach((s, k) => s.classList.toggle('is-active', k === i));
+    steps.forEach((s, k) => {
+      s.classList.toggle('is-active', k === i);
+      if (!reduced) {
+        stepChoices[k].setAttribute('aria-pressed', String(k === i));
+        s.querySelector('h3 button').setAttribute('aria-pressed', String(k === i));
+        s.querySelector('p').hidden = k !== i;
+      }
+    });
   }
   howBar.style.transform = `scaleX(${p.toFixed(4)})`;
   const beats = BEATS[i]; if (!beats || !beats.length) return;
@@ -976,6 +1074,15 @@ const SITES = A.renderCard ? [...ORDER.filter(k => EX[k]), ...Object.keys(EX).fi
   const p = exampleProfile(EX[slug]), c = A.cardContext(p);
   return { slug, p, name: c.name, first: p.data.firstName || c.name, style: c.look.name, sport: c.sportName, bg: c.palette.bg, desc: c.look.line, list: choices(p, c) };
 }) : [];
+// Astra D3. The live public card follows any later cover changes.
+const whyCover = $('#whyCover');
+if (whyCover && EX['aaliyah-grant'] && A.publicView && A.renderCard) {
+  const athlete = A.publicView(exampleProfile(EX['aaliyah-grant']));
+  whyCover.innerHTML = A.renderCard(athlete);
+  const fitExample = () => A.fitCards(whyCover);
+  fitExample(); new ResizeObserver(fitExample).observe(whyCover);
+  document.fonts?.addEventListener?.('loadingdone',fitExample);
+} else if (whyCover) whyCover.hidden = true;
 const carousel = $('#carousel');
 if (!SITES.length) { carousel.hidden = true; $('.carousel-foot').hidden = true; } // the Studio folder is missing
 // Eighteen pages fill the loop on any screen; a smaller set repeats so the loop never shows a gap.
