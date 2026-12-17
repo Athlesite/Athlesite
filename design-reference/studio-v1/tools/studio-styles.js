@@ -1,4 +1,4 @@
-// Steps for drive.js on studio.html: the live Studio has no test dropdown (only ?dev=1); Design shows the 15
+// Steps for drive.js on studio.html: the live Studio has no test dropdown (only ?dev=1); Design shows the 18
 // homepage examples as "Styles from the examples"; using one puts its whole design on the page and keeps the
 // athlete's own words; one undo brings their design back. Run at 1440x900 and 390x844. Must print PROBLEMS none.
 module.exports = async (t) => {
@@ -10,7 +10,7 @@ module.exports = async (t) => {
   const W = await t.ev('return innerWidth');
   if (W < 800) for (let i = 0; i < 3 && (await t.ev('return document.getElementById("panel").dataset.sheet')) !== 'full'; i++) { await t.clickSel('#sheet-handle'); await t.sleep(600); }
   await t.clickSel('.design-open'); await t.sleep(1500);
-  expect('15 styles in Design', (await t.ev('return document.querySelectorAll(".style-card").length')) === 15, await t.ev('return document.querySelectorAll(".style-card").length'));
+  expect('18 styles in Design', (await t.ev('return document.querySelectorAll(".style-card").length')) === 18, await t.ev('return document.querySelectorAll(".style-card").length'));
   await t.shot('styles-' + W);
   await t.clickSel('.style-card[data-ex=aaliyah-grant]'); await t.sleep(1800);
   const d = await t.ev('const p = Athlesite.studio.store.get(); return { look: p.design.look, palette: p.design.palette, name: p.data.firstName, cover: p.design.layout.cover }');

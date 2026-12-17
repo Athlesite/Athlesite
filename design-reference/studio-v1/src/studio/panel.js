@@ -429,7 +429,7 @@
 
     // ———— Design: look, remix, color, fonts, photo, opening ————
     // The homepage examples, in the order of the homepage's wheel.
-    const EX_ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'rhys-calloway', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'dane-kovac', 'naomi-sutton', 'tyler-brooks'];
+    const EX_ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'kenzie-morales', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'mateo-ruiz', 'rhys-calloway', 'naomi-sutton', 'dane-kovac', 'owen-castellanos', 'tyler-brooks'];
     // What "use this style" copies: the whole design (the same keys "Start with this style" copies), never
     // the example's words, photos or hidden sections.
     const STYLE_KEYS = ['look', 'palette', 'accent', 'type', 'photo', 'layout', 'order', 'intro', 'motion'];

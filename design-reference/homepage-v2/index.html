@@ -268,7 +268,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .card.is-press :is(.card-inner,.card-shine){transform:scale(.97);transition-duration:.1s}
 .card-shadow{position:absolute;inset:6% 4% -2%;border-radius:18px;box-shadow:0 30px 50px -18px #0b0b0f66;z-index:-1}
 /* A fixed sheen that brightens as a card nears the middle. Only its opacity changes (on the graphics chip):
-   a sheen that moved across the card, or a blend mode, repainted all fifteen cards every frame. */
+   a sheen that moved across the card, or a blend mode, repainted every card every frame. */
 .card-shine{position:absolute;inset:0;border-radius:18px;pointer-events:none;background:linear-gradient(115deg,transparent 30%,#ffffff1a 50%,transparent 70%);opacity:0;will-change:opacity}
 /* The style chip sits under the card like an exhibit label: on the card it would cover someone's design. */
 .card-tag{position:absolute;top:calc(100% + 14px);left:50%;translate:-50% 0;white-space:nowrap;padding:6px 11px;border-radius:99px;background:#ffffffa6;border:1px solid #0000000f;color:var(--ink-2);font:500 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
@@ -595,11 +595,11 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   </div>
 </section>
 
-<!-- Scene 2b: fifteen athletes -->
+<!-- Scene 2b: eighteen athletes -->
 <section class="section styles" id="styles" aria-labelledby="styles-title">
   <div class="sec-head rise">
-    <div><p class="eyebrow">Fifteen examples</p><h2 id="styles-title">Every sport,<br>its own <span class="serif-i">page.</span></h2></div>
-    <p>From a high school receiver to a pro dancer. Drag through fifteen fictional athletes, then open one up.</p>
+    <div><p class="eyebrow">Eighteen examples</p><h2 id="styles-title">Every sport,<br>its own <span class="serif-i">page.</span></h2></div>
+    <p>From a high school receiver to a pro dancer. Drag through eighteen fictional athletes, then open one up.</p>
   </div>
   <div class="carousel" id="carousel" role="list" aria-label="Example athlete websites"></div>
   <p class="sr-only" id="carouselHelp">Left and right arrow keys move through the examples. Enter opens one.</p>
@@ -936,7 +936,7 @@ const A = window.Athlesite || {}, EX = A.EXAMPLES || {};
 const STUDIO = '../studio-v1/';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Card 0 starts in the middle. Neighbours always differ in look, and light and dark cards take turns.
-const ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'rhys-calloway', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'dane-kovac', 'naomi-sutton', 'tyler-brooks'];
+const ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'kenzie-morales', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'mateo-ruiz', 'rhys-calloway', 'naomi-sutton', 'dane-kovac', 'owen-castellanos', 'tyler-brooks'];
 // Example photos are stored relative to studio-v1; from here they live one folder over.
 const fromStudio = u => u && !/^([a-z]+:|\/)/i.test(u) ? STUDIO + u.replace(/^\.\//, '') : u;
 function exampleProfile(raw) {
@@ -978,7 +978,7 @@ const SITES = A.renderCard ? [...ORDER.filter(k => EX[k]), ...Object.keys(EX).fi
 }) : [];
 const carousel = $('#carousel');
 if (!SITES.length) { carousel.hidden = true; $('.carousel-foot').hidden = true; } // the Studio folder is missing
-// Fifteen pages fill the loop on any screen; a smaller set repeats so the loop never shows a gap.
+// Eighteen pages fill the loop on any screen; a smaller set repeats so the loop never shows a gap.
 const N = SITES.length * Math.max(1, Math.ceil(10 / Math.max(1, SITES.length)));
 const cards = [];
 for (let i = 0; i < N; i++) {

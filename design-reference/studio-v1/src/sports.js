@@ -204,19 +204,6 @@
       links: [{ key: 'eliteprospects', label: 'Elite Prospects', top: true }, { key: 'hudl', label: 'Hudl' }],
     },
 
-    wrestling: {
-      label: 'Wrestling', number: false, words: { stats: 'Record', film: 'Matches', position: 'Weight class', ask: 'What weight class?' },
-      positions: [],
-      details: [{ key: 'weight', label: 'Weight class' }, { key: 'club', label: 'Club' }],
-      stats: [
-        s('record', 'Record (W-L)', all, every), s('pins', 'Pins', all, every), s('win_pct', 'Win %', all),
-        s('takedowns', 'Takedowns', all, every), s('tech_falls', 'Tech falls', all), s('majors', 'Major decisions', all),
-      ],
-      measurables: [],
-      links: [{ key: 'trackwrestling', label: 'Trackwrestling', top: true }, { key: 'flo', label: 'FloWrestling', top: true }],
-      results: { title: 'Results', columns: ['Tournament', 'Place', 'Weight', 'Date'], key: 1, examples: ['State championships', '3rd', '152 lb', 'Feb 2026'] },
-    },
-
     lacrosse: {
       label: 'Lacrosse', number: true, words: { stats: 'Stats', film: 'Film' },
       positions: [
@@ -232,6 +219,94 @@
       ],
       measurables: [s('shot_speed', 'Shot speed', ['a', 'm'], ['a', 'm']), s('forty', '40-yard dash', all)],
       links: [{ key: 'hudl', label: 'Hudl', top: true }, { key: 'maxpreps', label: 'MaxPreps', level: 'hs' }],
+    },
+
+    wrestling: {
+      label: 'Wrestling', number: false, words: { stats: 'Record', film: 'Matches', position: 'Weight class', ask: 'What weight class?' },
+      positions: [],
+      details: [{ key: 'weight', label: 'Weight class' }, { key: 'club', label: 'Club' }],
+      stats: [
+        s('record', 'Record (W-L)', all, every), s('pins', 'Pins', all, every), s('win_pct', 'Win %', all),
+        s('takedowns', 'Takedowns', all, every), s('tech_falls', 'Tech falls', all), s('majors', 'Major decisions', all),
+      ],
+      measurables: [],
+      links: [{ key: 'trackwrestling', label: 'Trackwrestling', top: true }, { key: 'flo', label: 'FloWrestling', top: true }],
+      results: { title: 'Results', columns: ['Tournament', 'Place', 'Weight', 'Date'], key: 1, examples: ['State championships', '3rd', '152 lb', 'Feb 2026'] },
+    },
+
+    // Combat sports (2026-12-16, CFul): fighters are measured by record and how they win, martial artists by
+    // rank and medals. Weight class is free text (every body uses its own classes); "team" reads Gym, Academy or Club.
+    boxing: {
+      label: 'Boxing', number: false, words: { stats: 'Record', film: 'Fights', position: 'Weight class', ask: 'What weight class?', team: 'Gym' },
+      positions: [],
+      details: [{ key: 'stance', label: 'Stance', options: ['Orthodox', 'Southpaw', 'Switch'] }, { key: 'gym', label: 'Gym' }],
+      stats: [s('record', 'Record (W-L-D)', all, every), s('kos', 'Wins by KO', all, every), s('titles', 'Titles', all), s('rounds', 'Rounds boxed', all)],
+      measurables: [s('reach', 'Reach', all)],
+      links: [{ key: 'boxrec', label: 'BoxRec', top: true }],
+      results: { title: 'Fight record', columns: ['Event', 'Result', 'Method', 'Date'], key: 1, examples: ['Regional Golden Gloves final', 'Win', 'Unanimous decision', 'Mar 2026'] },
+    },
+    mma: {
+      label: 'MMA', number: false, words: { stats: 'Record', film: 'Fights', position: 'Weight class', ask: 'What weight class?', team: 'Gym' },
+      positions: [],
+      details: [{ key: 'base', label: 'Base', options: ['Wrestling', 'Brazilian jiu-jitsu', 'Boxing', 'Muay Thai', 'Kickboxing', 'Judo', 'Karate', 'Taekwondo'] }, { key: 'stance', label: 'Stance', options: ['Orthodox', 'Southpaw', 'Switch'] }, { key: 'gym', label: 'Gym' }],
+      stats: [s('record', 'Record (W-L-D)', all, every), s('ko', 'Wins by KO/TKO', all, every), s('subs', 'Wins by submission', all, every), s('decisions', 'Wins by decision', all)],
+      measurables: [s('reach', 'Reach', all)],
+      links: [{ key: 'tapology', label: 'Tapology', top: true }, { key: 'sherdog', label: 'Sherdog' }],
+      results: { title: 'Fight record', columns: ['Event', 'Result', 'Method', 'Round', 'Date'], key: 1, examples: ['Fight Night 12', 'Win', 'Submission (rear-naked choke)', '2', 'Apr 2026'] },
+    },
+    muaythai: {
+      label: 'Muay Thai & kickboxing', number: false, words: { stats: 'Record', film: 'Fights', position: 'Discipline', ask: 'Muay Thai, kickboxing or both?', team: 'Gym' },
+      positions: [{ id: 'muaythai', label: 'Muay Thai' }, { id: 'kickboxing', label: 'Kickboxing' }],
+      details: [{ key: 'weight', label: 'Weight class' }, { key: 'stance', label: 'Stance', options: ['Orthodox', 'Southpaw', 'Switch'] }, { key: 'gym', label: 'Gym' }],
+      stats: [s('record', 'Record (W-L-D)', all, every), s('kos', 'Wins by KO/TKO', all, every), s('titles', 'Titles', all)],
+      measurables: [],
+      links: [],
+      results: { title: 'Fight record', columns: ['Event', 'Result', 'Method', 'Date'], key: 1, examples: ['Regional title fight', 'Win', 'TKO, round 3', 'May 2026'] },
+    },
+    bjj: {
+      label: 'Brazilian jiu-jitsu', number: false, words: { stats: 'Results', film: 'Matches', position: 'Gi or no-gi', ask: 'Gi, no-gi or both?', team: 'Academy' },
+      positions: [{ id: 'gi', label: 'Gi' }, { id: 'nogi', label: 'No-gi' }],
+      details: [{ key: 'belt', label: 'Belt', options: ['White', 'Blue', 'Purple', 'Brown', 'Black'] }, { key: 'weight', label: 'Weight class' }, { key: 'academy', label: 'Academy' }],
+      stats: [s('medals', 'Tournament medals', all, every), s('record', 'Match record (W-L)', all, every), s('subs', 'Wins by submission', all)],
+      measurables: [],
+      links: [{ key: 'smoothcomp', label: 'Smoothcomp' }],
+      results: { title: 'Tournament results', columns: ['Tournament', 'Division', 'Place', 'Date'], key: 2, examples: ['Regional Open', 'Purple belt · Light', 'Gold', 'Mar 2026'] },
+    },
+    judo: {
+      label: 'Judo', number: false, words: { stats: 'Results', film: 'Matches', position: 'Weight class', ask: 'What weight class?', team: 'Club' },
+      positions: [],
+      details: [{ key: 'rank', label: 'Rank', options: ['Kyu (colored belt)', 'Shodan (1st dan)', 'Nidan (2nd dan)', 'Sandan (3rd dan) or higher'] }, { key: 'club', label: 'Club' }],
+      stats: [s('medals', 'Tournament medals', all, every), s('record', 'Match record (W-L)', all, every), s('ippons', 'Wins by ippon', all), s('ranking', 'National ranking', all)],
+      measurables: [],
+      links: [],
+      results: { title: 'Tournament results', columns: ['Tournament', 'Division', 'Place', 'Date'], key: 2, examples: ['National Championships', 'Senior −73 kg', 'Bronze', 'Jun 2026'] },
+    },
+    taekwondo: {
+      label: 'Taekwondo', number: false, words: { stats: 'Results', film: 'Matches', position: 'Event', ask: 'Sparring, forms or both?', team: 'Club' },
+      positions: [{ id: 'sparring', label: 'Sparring (kyorugi)' }, { id: 'forms', label: 'Forms (poomsae)' }],
+      details: [{ key: 'rank', label: 'Rank (belt or dan)' }, { key: 'weight', label: 'Weight class' }, { key: 'club', label: 'Club' }],
+      stats: [s('medals', 'Tournament medals', all, every), s('ranking', 'National ranking', all, every), s('record', 'Match record (W-L)', ['sparring'])],
+      measurables: [],
+      links: [],
+      results: { title: 'Tournament results', columns: ['Tournament', 'Division', 'Place', 'Date'], key: 2, examples: ['National Championships', 'Senior −68 kg', 'Silver', 'Jul 2026'] },
+    },
+    karate: {
+      label: 'Karate', number: false, words: { stats: 'Results', film: 'Matches', position: 'Event', ask: 'Kumite, kata or both?', team: 'Club' },
+      positions: [{ id: 'kumite', label: 'Kumite (sparring)' }, { id: 'kata', label: 'Kata (forms)' }],
+      details: [{ key: 'rank', label: 'Rank (belt or dan)' }, { key: 'style', label: 'Style' }, { key: 'weight', label: 'Weight class' }, { key: 'club', label: 'Club' }],
+      stats: [s('medals', 'Tournament medals', all, every), s('ranking', 'National ranking', all, every), s('record', 'Match record (W-L)', ['kumite'])],
+      measurables: [],
+      links: [],
+      results: { title: 'Tournament results', columns: ['Tournament', 'Division', 'Place', 'Date'], key: 2, examples: ['National Championships', 'Senior kumite −75 kg', 'Gold', 'Jun 2026'] },
+    },
+    fencing: {
+      label: 'Fencing', number: false, words: { stats: 'Results', film: 'Bouts', position: 'Weapon', ask: 'Which weapon?', team: 'Club' },
+      positions: [{ id: 'foil', label: 'Foil' }, { id: 'epee', label: 'Épée' }, { id: 'sabre', label: 'Sabre' }],
+      details: [{ key: 'hand', label: 'Fences', options: ['Right-handed', 'Left-handed'] }, { key: 'rating', label: 'Rating' }, { key: 'club', label: 'Club' }],
+      stats: [s('ranking', 'National ranking', all, every), s('medals', 'Tournament medals', all, every), s('rating', 'Rating', all)],
+      measurables: [],
+      links: [{ key: 'usafencing', label: 'USA Fencing profile' }],
+      results: { title: 'Tournament results', columns: ['Tournament', 'Event', 'Place', 'Date'], key: 2, examples: ['National Cup', 'Division I men’s épée', '7th', 'Jan 2026'] },
     },
 
     rowing: {

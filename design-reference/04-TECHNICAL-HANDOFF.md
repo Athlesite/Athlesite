@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.6`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `5a12a02`. |
+| Latest approved frontend | tag **`design-v1.7`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `227ae4b`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -278,3 +278,10 @@ One contract change, which you approved on 2026-12-16: Highlight's covers become
 `["sideline", "number", "block", "center"]`. Sideline is the new default, so saved pages with `cover: ""` show
 Sideline; saved `number`, `block` and `center` are unchanged. Check the empty-cover fallback and older saved
 selections when you integrate.
+
+## 14. `design-v1.7`: three athletes back, their own styles, combat sports (2026-12-16, your notes)
+
+Every change is in `design-reference/CHANGES-v1.7.md`. Nothing is needed from the backend: sport is free text.
+- Examples 15 → 18: Kenzie Morales (softball), Owen Castellanos (lacrosse) and Mateo Ruiz (wrestling) are back
+  with their original styles; Dane, Rhys and Naomi have styles of their own.
+- Studio sports: boxing, MMA, Muay Thai & kickboxing, Brazilian jiu-jitsu, judo, taekwondo, karate, fencing.

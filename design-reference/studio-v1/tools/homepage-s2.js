@@ -1,10 +1,11 @@
 // Steps for drive.js on the homepage (homepage-v2/index.html), Section 02 with the real examples:
-// the 15 cards (names, photos, fit, neighbours differ), the carousel's frame times, opening a card
+// the 18 cards (names, photos, fit, neighbours differ), the carousel's frame times, opening a card
 // (the live page in the phone, info, links, the rest of the page inert), next/prev and rapid
 // stepping, Escape, opening a side card, the keyboard, reduced motion, and "Start with this style"
 // landing in the Studio's setup. Run at 1440×900 and 390×844. Must print PROBLEMS none.
 // node tools/drive.js tools/homepage-s2.js file:///C:/Users/conno/projects/Athlesite/athlesite-design/homepage-v2/index.html <outDir> 1440 900
-const ORDER = ['Jordan Bell', 'Maya Rodriguez', 'Aaliyah Grant', 'Grace Nakamura', 'Cole Bennett', 'Sofia Lindqvist', 'Liam Kowalski', 'Ethan Whitaker', 'Rhys Calloway', 'Priya Raman', 'Imani Wallace', 'Hannah Mercer', 'Dane Kovac', 'Naomi Sutton', 'Tyler Brooks'];
+const ORDER = ['Jordan Bell', 'Maya Rodriguez', 'Aaliyah Grant', 'Grace Nakamura', 'Cole Bennett', 'Sofia Lindqvist', 'Liam Kowalski', 'Ethan Whitaker', 'Kenzie Morales', 'Priya Raman', 'Imani Wallace', 'Hannah Mercer', 'Mateo Ruiz', 'Rhys Calloway', 'Naomi Sutton', 'Dane Kovac', 'Owen Castellanos', 'Tyler Brooks'];
+const N = ORDER.length;
 const SLUG = (name) => name.toLowerCase().replace(/ /g, '-');
 const PAGE = (name) => `../studio-v1/site.html?ex=${SLUG(name)}&embed=1`; // what the phone loads
 module.exports = async (t) => {
@@ -32,7 +33,7 @@ module.exports = async (t) => {
       return {label:e.getAttribute('aria-label'),name:n?n.textContent.replace(/\\s+/g,' ').trim():'',look:ac?[...ac.classList].find(c=>/^ac-(cinematic|editorial|highlight|portrait|prospect)$/.test(c)):'',
         tag:(e.querySelector('.card-tag')||{}).textContent||'',fits:!n||widest<=n.clientWidth+1,
         imgs:[...e.querySelectorAll('img')].map(i=>({ok:i.naturalWidth>0,src:i.getAttribute('src')})),w:e.offsetWidth,h:e.offsetHeight}})`);
-  expect('15 cards, one per example', info.length === 15, info.length);
+  expect(`${N} cards, one per example`, info.length === N, info.length);
   expect('cards in the planned order (Jordan in the middle, looks alternate)', info.map((c) => c.label.replace(/^Example page: /, '').split(',')[0]).join('|') === ORDER.join('|'), info.map((c) => c.label.replace(/^Example page: /, '').split(',')[0]));
   expect('every card shows its athlete\'s name', info.every((c) => c.name && c.label.replace(/^Example page: /, '').toLowerCase().startsWith(c.name.toLowerCase().replace(/ /g, ' '))), info.filter((c) => !c.name).map((c) => c.label));
   expect('every name fits its card', info.every((c) => c.fits), info.filter((c) => !c.fits).map((c) => c.name));
@@ -43,7 +44,7 @@ module.exports = async (t) => {
   expect(`card size ${W < 640 ? '250×350' : W < 1024 ? '290×400' : '340×460'}`, info.every((c) => c.w === (W < 640 ? 250 : W < 1024 ? 290 : 340) && c.h === (W < 640 ? 350 : W < 1024 ? 400 : 460)), info[0]);
   expect('Jordan starts in the middle', (await middle()) === 'Jordan Bell', await middle());
   const copy = await t.ev(`return document.querySelector('#styles .sec-head > p').textContent`);
-  expect('copy says fifteen', /fifteen/.test(copy), copy);
+  expect('copy says eighteen', /eighteen/.test(copy), copy);
   await t.shot(`s2-${tag}-1-cards`);
 
   // 2 · Smoothness while the carousel drifts on its own
@@ -86,21 +87,21 @@ module.exports = async (t) => {
   await t.clickSel('#modalNext');
   await t.sleep(2400);
   m = await modal();
-  const next = ORDER[(at + 1) % 15];
+  const next = ORDER[(at + 1) % N];
   expect('→ shows the next example', m.title === next && m.src === PAGE(next) && m.screen === 1, m);
   expect('→ the carousel follows behind the glass', (await middle()) === next && JSON.stringify(await hidden()) === JSON.stringify([next]), [await middle(), await hidden()]);
   await t.shot(`s2-${tag}-4-next`);
   await t.clickSel('#modalPrev'); await t.sleep(500);
   await t.clickSel('#modalPrev'); await t.sleep(2400);
   m = await modal();
-  const prev = ORDER[(at + 14) % 15];
+  const prev = ORDER[(at + N - 1) % N];
   expect('← ← wraps round to the one before', m.title === prev && m.src === PAGE(prev) && (await middle()) === prev, [m.title, await middle()]);
 
   // 5 · Rapid: four quick → (keyboard)
   for (let i = 0; i < 4; i++) { await t.key('ArrowRight'); await t.sleep(60); }
   await t.sleep(2600);
   m = await modal();
-  const four = ORDER[(at + 14 + 4) % 15];
+  const four = ORDER[(at + N - 1 + 4) % N];
   expect('four quick → land on the fourth, page and all', m.title === four && m.src === PAGE(four) && m.screen === 1, m);
   expect('four quick →: carousel and hidden card agree', (await middle()) === four && JSON.stringify(await hidden()) === JSON.stringify([four]), [await middle(), await hidden()]);
 
@@ -130,7 +131,7 @@ module.exports = async (t) => {
   m = await modal();
   expect('Enter on a card opens it', m.open && m.title === kb, m.title);
   await t.key('ArrowRight'); await t.sleep(1500);
-  expect('→ in the open card steps', (await modal()).title === ORDER[(ORDER.indexOf(kb) + 1) % 15], (await modal()).title);
+  expect('→ in the open card steps', (await modal()).title === ORDER[(ORDER.indexOf(kb) + 1) % N], (await modal()).title);
   await t.key('Escape'); await t.sleep(1200);
   expect('Escape closes (keyboard)', !(await modal()).open);
 
@@ -143,13 +144,13 @@ module.exports = async (t) => {
   expect('Tab reaches a card', !!first, first);
   if (first) {
     await t.key('ArrowRight'); await t.sleep(1400);
-    const nextKb = ORDER[(ORDER.indexOf(first) + 1) % 15];
+    const nextKb = ORDER[(ORDER.indexOf(first) + 1) % N];
     const focused = await t.ev(`return document.activeElement.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]`);
     expect('→ moves focus to the next card and brings it to the middle', focused === nextKb && (await middle()) === nextKb, [focused, await middle(), nextKb]);
     await t.sleep(4200);
     expect('while a card has keyboard focus the carousel holds still', (await middle()) === nextKb, await middle());
     await t.key('ArrowLeft'); await t.sleep(200); await t.key('ArrowLeft'); await t.sleep(1500);
-    const back2 = ORDER[(ORDER.indexOf(nextKb) + 13) % 15];
+    const back2 = ORDER[(ORDER.indexOf(nextKb) + N - 2) % N];
     expect('← ← moves back two (wrapping)', (await t.ev(`return document.activeElement.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]`)) === back2 && (await middle()) === back2, [await middle(), back2]);
   }
   await t.ev(`document.activeElement.blur(); return 1`);

@@ -119,11 +119,11 @@
   "resultsTitle": "Competitions and credits"
  },
  "design": {
-  "look": "portrait",
-  "palette": "charcoal",
-  "type": "fashion",
+  "look": "editorial",
+  "palette": "evening",
+  "type": "classic",
   "layout": {
-   "cover": "side"
+   "cover": "cover"
   }
  }
 }

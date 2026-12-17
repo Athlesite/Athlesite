@@ -124,12 +124,11 @@
     "resultsTitle": "Meet results"
   },
   "design": {
-    "look": "highlight",
-    "palette": "crimson",
-    "type": "stadium",
+    "look": "prospect",
+    "palette": "maroon",
+    "type": "grotesk",
     "layout": {
-      "cover": "block",
-      "stats": "spotlight"
+      "cover": "compact"
     }
   }
 }

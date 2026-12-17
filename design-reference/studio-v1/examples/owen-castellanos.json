@@ -1,0 +1,105 @@
+{
+ "data": {
+  "slug": "owencastellanos",
+  "firstName": "Owen",
+  "lastName": "Castellanos",
+  "sport": "lacrosse",
+  "position": "Attack",
+  "jerseyNumber": "22",
+  "level": "college",
+  "schoolOrTeam": "Severn Bay College",
+  "city": "Annapolis",
+  "state": "MD",
+  "heightIn": 70,
+  "weightLb": 172,
+  "tagline": "Behind the cage is my favorite seat.",
+  "bio": "Lefty attackman. I live behind the cage, where I can see the whole field, and I’d rather throw the assist than take a shot that isn’t mine.\n\nI learned on a rebounder my dad built out of an old garage door. It’s still in the backyard, and I still use it every time I’m home.",
+  "highlightLinks": [
+   {
+    "label": "Senior season · Every point",
+    "url": ""
+   },
+   {
+    "label": "Feeds from X · Left hand",
+    "url": ""
+   }
+  ],
+  "stats": [
+   {
+    "label": "Goals",
+    "value": "61",
+    "context": "2026, senior year"
+   },
+   {
+    "label": "Assists",
+    "value": "38",
+    "context": "2026, senior year"
+   },
+   {
+    "label": "Points",
+    "value": "99",
+    "context": "2026, senior year"
+   },
+   {
+    "label": "Ground balls",
+    "value": "42",
+    "context": "2026, senior year"
+   },
+   {
+    "label": "Shooting %",
+    "value": "44%",
+    "context": "2026, senior year"
+   }
+  ],
+  "milestones": [
+   {
+    "year": "2026",
+    "title": "Committed to Severn Bay College",
+    "detail": ""
+   },
+   {
+    "year": "2026",
+    "title": "All-county first team",
+    "detail": ""
+   },
+   {
+    "year": "2026",
+    "title": "100 career points",
+    "detail": "Reached in week 3."
+   },
+   {
+    "year": "2025",
+    "title": "County champions",
+    "detail": ""
+   }
+  ],
+  "sportDetails": {
+   "hand": "Left"
+  },
+  "recruitingContact": "owen.castellanos@example.com",
+  "gallery": [
+   {
+    "src": "assets/img/examples/owen-castellanos-photo-1.webp",
+    "alt": "Owen crouched at the X before the whistle",
+    "caption": "Face-off"
+   }
+  ],
+  "heroPhotoUrl": "assets/img/examples/owen-castellanos-cover.webp",
+  "heroPhotoAlt": "Owen at the face-off, stick on the ball",
+  "heroPhotoPositionX": 0.5,
+  "heroPhotoPositionY": 0.32,
+  "heroPhotoZoom": 1,
+  "academicYear": "Freshman",
+  "eligibility": "4 years",
+  "division": "NCAA Division III"
+ },
+ "design": {
+  "look": "highlight",
+  "palette": "volt",
+  "type": "arena",
+  "layout": {
+   "cover": "center",
+   "stats": "ledger"
+  }
+ }
+}

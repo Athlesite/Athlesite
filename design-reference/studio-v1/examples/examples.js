@@ -399,12 +399,11 @@
    "resultsTitle": "Meet results"
   },
   "design": {
-   "look": "highlight",
-   "palette": "crimson",
-   "type": "stadium",
+   "look": "prospect",
+   "palette": "maroon",
+   "type": "grotesk",
    "layout": {
-    "cover": "block",
-    "stats": "spotlight"
+    "cover": "compact"
    }
   }
  },
@@ -791,7 +790,7 @@
    "sport": "track",
    "position": "Sprints (200m / 400m)",
    "level": "hs",
-   "classYear": "2026",
+   "classYear": "2027",
    "schoolOrTeam": "Eastfield High School",
    "city": "Atlanta",
    "state": "GA",
@@ -1052,6 +1051,130 @@
    }
   }
  },
+ "kenzie-morales": {
+  "data": {
+   "slug": "kenziemorales",
+   "firstName": "Kenzie",
+   "lastName": "Morales",
+   "sport": "softball",
+   "position": "Pitcher",
+   "jerseyNumber": "21",
+   "level": "college",
+   "schoolOrTeam": "Gulfmont University",
+   "city": "Katy",
+   "state": "TX",
+   "heightIn": 69,
+   "tagline": "Riseball up, changeup away.",
+   "bio": "I pitch like I’m playing chess: set it up early, finish it late. My riseball gets the strikeouts, but the changeup is the one I’m proudest of. It took me two summers to stop tipping it.\n\nWhen I’m not in the circle I’m in the cage. I hit third all through high school, and I want those at-bats here too.",
+   "highlightLinks": [
+    {
+     "label": "Senior season · Every strikeout",
+     "url": ""
+    },
+    {
+     "label": "Riseball and changeup · Slow motion",
+     "url": ""
+    }
+   ],
+   "stats": [
+    {
+     "label": "ERA",
+     "value": "1.12",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "Strikeouts",
+     "value": "214",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "WHIP",
+     "value": "0.84",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "Batting average",
+     "value": ".356",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "Home runs",
+     "value": "9",
+     "context": "2026, senior year"
+    }
+   ],
+   "milestones": [
+    {
+     "year": "2026",
+     "title": "Signed with Gulfmont University",
+     "detail": ""
+    },
+    {
+     "year": "2026",
+     "title": "District pitcher of the year",
+     "detail": ""
+    },
+    {
+     "year": "2026",
+     "title": "Perfect game",
+     "detail": "15 strikeouts in the district opener."
+    },
+    {
+     "year": "2025",
+     "title": "All-state second team",
+     "detail": ""
+    }
+   ],
+   "sportDetails": {
+    "bats": "Right",
+    "throws": "Right"
+   },
+   "recruitingContact": "kenzie.morales@example.com",
+   "nilOpen": true,
+   "nilContactRole": "",
+   "nilContact": "kenzie.morales.nil@example.com",
+   "nilInterests": "Houston-area businesses and softball brands that back women’s sports.",
+   "nilOffers": [
+    "Instagram posts",
+    "Pitching lessons and clinics",
+    "Store appearances"
+   ],
+   "nilAudience": [
+    {
+     "label": "Instagram followers",
+     "value": "9.2K"
+    },
+    {
+     "label": "Pitching video views",
+     "value": "120K"
+    }
+   ],
+   "gallery": [
+    {
+     "src": "assets/img/examples/kenzie-morales-photo-1.webp",
+     "alt": "Kenzie’s team in the field during a game",
+     "caption": "Senior season"
+    }
+   ],
+   "heroPhotoUrl": "assets/img/examples/kenzie-morales-cover.webp",
+   "heroPhotoAlt": "Kenzie at the top of her windmill delivery",
+   "heroPhotoPositionX": 0.68,
+   "heroPhotoPositionY": 0.3,
+   "heroPhotoZoom": 1,
+   "academicYear": "Freshman",
+   "eligibility": "4 years",
+   "division": "NCAA Division I"
+  },
+  "design": {
+   "look": "highlight",
+   "palette": "crimson",
+   "type": "stadium",
+   "layout": {
+    "cover": "block",
+    "stats": "spotlight"
+   }
+  }
+ },
  "liam-kowalski": {
   "data": {
    "slug": "liamkowalski",
@@ -1158,6 +1281,136 @@
    }
   }
  },
+ "mateo-ruiz": {
+  "data": {
+   "slug": "mateoruiz",
+   "firstName": "Mateo",
+   "lastName": "Ruiz",
+   "sport": "wrestling",
+   "position": "152 lb",
+   "level": "hs",
+   "classYear": "2027",
+   "schoolOrTeam": "Saguaro Ridge High School",
+   "city": "Tucson",
+   "state": "AZ",
+   "heightIn": 68,
+   "weightLb": 152,
+   "gpa": "3.4",
+   "intendedMajor": "Criminal justice",
+   "tagline": "Six minutes is a long time if you’re ready for it.",
+   "bio": "I started wrestling because I was the smallest kid in my class and tired of it. I kept wrestling because it’s the only sport where everything is on you.\n\nI’m a top-position wrestler. I like to ride, and I like the third period, when everybody else is tired.",
+   "highlightLinks": [
+    {
+     "label": "State tournament · All four matches",
+     "url": ""
+    }
+   ],
+   "stats": [
+    {
+     "label": "Record (W-L)",
+     "value": "41-3",
+     "context": "2025–26"
+    },
+    {
+     "label": "Pins",
+     "value": "22",
+     "context": "2025–26"
+    },
+    {
+     "label": "Win %",
+     "value": "93%",
+     "context": "2025–26"
+    },
+    {
+     "label": "Takedowns",
+     "value": "168",
+     "context": "2025–26"
+    }
+   ],
+   "results": [
+    {
+     "a": "State Championships",
+     "b": "3rd",
+     "c": "152 lb",
+     "d": "Feb 2026",
+     "e": "",
+     "pb": false
+    },
+    {
+     "a": "Sectional Championships",
+     "b": "1st",
+     "c": "152 lb",
+     "d": "Feb 2026",
+     "e": "",
+     "pb": false
+    },
+    {
+     "a": "Desert Classic",
+     "b": "1st",
+     "c": "152 lb",
+     "d": "Jan 2026",
+     "e": "",
+     "pb": false
+    },
+    {
+     "a": "Holiday Invitational",
+     "b": "2nd",
+     "c": "145 lb",
+     "d": "Dec 2025",
+     "e": "",
+     "pb": false
+    }
+   ],
+   "milestones": [
+    {
+     "year": "2026",
+     "title": "State placer, 152 lb",
+     "detail": "Third place."
+    },
+    {
+     "year": "2026",
+     "title": "Sectional champion",
+     "detail": ""
+    },
+    {
+     "year": "2025",
+     "title": "100th career win",
+     "detail": ""
+    }
+   ],
+   "sportDetails": {
+    "weight": "152 lb",
+    "club": "Valley Wrestling Club"
+   },
+   "recruitingStatus": "open",
+   "recruitingContact": "mateo.ruiz@example.com",
+   "gallery": [
+    {
+     "src": "assets/img/examples/mateo-ruiz-photo-1.webp",
+     "alt": "Mateo lifting an opponent off the mat",
+     "caption": "Finals"
+    },
+    {
+     "src": "assets/img/examples/mateo-ruiz-photo-2.webp",
+     "alt": "Mateo driving through a takedown",
+     "caption": "Takedown"
+    }
+   ],
+   "heroPhotoUrl": "assets/img/examples/mateo-ruiz-cover.webp",
+   "heroPhotoAlt": "Mateo throwing his opponent at a tournament",
+   "heroPhotoPositionX": 0.5,
+   "heroPhotoPositionY": 0.3,
+   "heroPhotoZoom": 1
+  },
+  "design": {
+   "look": "portrait",
+   "palette": "charcoal",
+   "type": "fashion",
+   "layout": {
+    "cover": "side"
+   }
+  }
+ },
  "maya-rodriguez": {
   "data": {
    "slug": "mayarodriguez",
@@ -1167,7 +1420,7 @@
    "position": "Midfielder",
    "jerseyNumber": "8",
    "level": "hs",
-   "classYear": "2026",
+   "classYear": "2027",
    "schoolOrTeam": "Westlake High School",
    "city": "Austin",
    "state": "TX",
@@ -1363,11 +1616,116 @@
    "resultsTitle": "Competitions and credits"
   },
   "design": {
-   "look": "portrait",
-   "palette": "charcoal",
-   "type": "fashion",
+   "look": "editorial",
+   "palette": "evening",
+   "type": "classic",
    "layout": {
-    "cover": "side"
+    "cover": "cover"
+   }
+  }
+ },
+ "owen-castellanos": {
+  "data": {
+   "slug": "owencastellanos",
+   "firstName": "Owen",
+   "lastName": "Castellanos",
+   "sport": "lacrosse",
+   "position": "Attack",
+   "jerseyNumber": "22",
+   "level": "college",
+   "schoolOrTeam": "Severn Bay College",
+   "city": "Annapolis",
+   "state": "MD",
+   "heightIn": 70,
+   "weightLb": 172,
+   "tagline": "Behind the cage is my favorite seat.",
+   "bio": "Lefty attackman. I live behind the cage, where I can see the whole field, and I’d rather throw the assist than take a shot that isn’t mine.\n\nI learned on a rebounder my dad built out of an old garage door. It’s still in the backyard, and I still use it every time I’m home.",
+   "highlightLinks": [
+    {
+     "label": "Senior season · Every point",
+     "url": ""
+    },
+    {
+     "label": "Feeds from X · Left hand",
+     "url": ""
+    }
+   ],
+   "stats": [
+    {
+     "label": "Goals",
+     "value": "61",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "Assists",
+     "value": "38",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "Points",
+     "value": "99",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "Ground balls",
+     "value": "42",
+     "context": "2026, senior year"
+    },
+    {
+     "label": "Shooting %",
+     "value": "44%",
+     "context": "2026, senior year"
+    }
+   ],
+   "milestones": [
+    {
+     "year": "2026",
+     "title": "Committed to Severn Bay College",
+     "detail": ""
+    },
+    {
+     "year": "2026",
+     "title": "All-county first team",
+     "detail": ""
+    },
+    {
+     "year": "2026",
+     "title": "100 career points",
+     "detail": "Reached in week 3."
+    },
+    {
+     "year": "2025",
+     "title": "County champions",
+     "detail": ""
+    }
+   ],
+   "sportDetails": {
+    "hand": "Left"
+   },
+   "recruitingContact": "owen.castellanos@example.com",
+   "gallery": [
+    {
+     "src": "assets/img/examples/owen-castellanos-photo-1.webp",
+     "alt": "Owen crouched at the X before the whistle",
+     "caption": "Face-off"
+    }
+   ],
+   "heroPhotoUrl": "assets/img/examples/owen-castellanos-cover.webp",
+   "heroPhotoAlt": "Owen at the face-off, stick on the ball",
+   "heroPhotoPositionX": 0.5,
+   "heroPhotoPositionY": 0.32,
+   "heroPhotoZoom": 1,
+   "academicYear": "Freshman",
+   "eligibility": "4 years",
+   "division": "NCAA Division III"
+  },
+  "design": {
+   "look": "highlight",
+   "palette": "volt",
+   "type": "arena",
+   "layout": {
+    "cover": "center",
+    "stats": "ledger"
    }
   }
  },
@@ -1588,12 +1946,10 @@
   },
   "design": {
    "look": "highlight",
-   "palette": "volt",
-   "type": "arena",
+   "palette": "daylight",
+   "type": "scoreboard",
    "layout": {
-    "cover": "center",
-    "stats": "ledger",
-    "shade": false
+    "cover": "sideline"
    }
   }
  },

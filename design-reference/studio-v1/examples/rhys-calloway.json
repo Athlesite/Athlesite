@@ -126,12 +126,10 @@
   },
   "design": {
     "look": "highlight",
-    "palette": "volt",
-    "type": "arena",
+    "palette": "daylight",
+    "type": "scoreboard",
     "layout": {
-      "cover": "center",
-      "stats": "ledger",
-      "shade": false
+      "cover": "sideline"
     }
   }
 }

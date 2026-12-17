@@ -57,3 +57,10 @@ homepage's own images (`homepage-v2/assets/img/football-helmet.webp`).
 | rhys-calloway | `assets/img/examples/rhys-calloway-cover.webp` | [29232730](https://www.pexels.com/photo/29232730/) |
 | rhys-calloway | `assets/img/examples/rhys-calloway-photo-1.webp` | [29232726](https://www.pexels.com/photo/29232726/) |
 | rhys-calloway | `assets/img/examples/rhys-calloway-photo-2.webp` | [29232720](https://www.pexels.com/photo/29232720/) |
+| kenzie-morales | `assets/img/examples/kenzie-morales-cover.webp` | [37907705](https://www.pexels.com/photo/37907705/) |
+| kenzie-morales | `assets/img/examples/kenzie-morales-photo-1.webp` | [38306484](https://www.pexels.com/photo/38306484/) |
+| mateo-ruiz | `assets/img/examples/mateo-ruiz-cover.webp` | [38163438](https://www.pexels.com/photo/38163438/) |
+| mateo-ruiz | `assets/img/examples/mateo-ruiz-photo-1.webp` | [38163413](https://www.pexels.com/photo/38163413/) |
+| mateo-ruiz | `assets/img/examples/mateo-ruiz-photo-2.webp` | [38163416](https://www.pexels.com/photo/38163416/) |
+| owen-castellanos | `assets/img/examples/owen-castellanos-cover.webp` | [31808858](https://www.pexels.com/photo/31808858/) |
+| owen-castellanos | `assets/img/examples/owen-castellanos-photo-1.webp` | [31704473](https://www.pexels.com/photo/31704473/) |
