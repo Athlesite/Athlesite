@@ -224,9 +224,39 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .sec-head p{margin:0;color:var(--ink-2);font-size:clamp(17px,1.25vw,19px)}
 @media(max-width:860px){.sec-head{grid-template-columns:1fr}}
 
-/* ---------- Scene 2 · Momentum carousel of athlete sites ---------- */
+/* ---------- Scene 2a · One athlete, five looks ---------- */
+/* Desktop: all five side by side. Phones: one at a time, swiped (native scroll snap), the arrows and the
+   names below. The cards are the real public covers (card.js), so this is what each look really does. */
+.looks{padding-top:clamp(56px,8vh,96px);padding-bottom:clamp(24px,4vh,48px)}
+.looks-track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.6vw,24px);max-width:1400px;margin:clamp(40px,6vh,72px) auto 0}
+.look-tile{display:grid;gap:14px;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.look-card{position:relative;display:block;aspect-ratio:17/23;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px #0000001a,0 24px 44px -28px #0b0b0f73;transition:transform .35s var(--ease),box-shadow .35s var(--ease)}
+.look-tile[aria-checked=true] .look-card{box-shadow:0 0 0 3px var(--blue),0 30px 50px -26px #0b0b0f8c}
+@media(hover:hover) and (pointer:fine){.look-tile:hover .look-card{transform:translateY(-4px)}}
+.look-tile:focus-visible{outline:none}.look-tile:focus-visible .look-card{box-shadow:0 0 0 3px var(--ink),0 0 0 6px var(--blue)}
+.look-cap{display:flex;align-items:baseline;gap:10px;font:600 clamp(15px,1.3vw,20px)/1.2 var(--sans);letter-spacing:-.02em}
+.look-cap small{font:500 12px/1 var(--mono);letter-spacing:.04em;color:var(--muted)}
+.look-tile[aria-checked=true] .look-cap{color:var(--blue)}
+.looks-foot{display:flex;align-items:center;justify-content:space-between;gap:16px 28px;flex-wrap:wrap;max-width:1400px;margin:clamp(20px,3vh,32px) auto 0;padding-top:clamp(16px,2.4vh,24px);border-top:1px solid var(--line)}
+.looks-note{margin:0;max-width:56ch;color:var(--ink-2);font-size:clamp(15px,1.15vw,17px)}
+.looks-note b{color:var(--ink);margin-right:8px}
+.looks-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.looks-arrow{display:grid;place-items:center;width:52px;height:52px;border:0;border-radius:50%;background:none;box-shadow:inset 0 0 0 1px var(--line);color:inherit;cursor:pointer;touch-action:manipulation}
+.looks-arrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.looks-arrow:active{transform:scale(.96)}
+@media(hover:hover) and (pointer:fine){.looks-arrow:hover{box-shadow:inset 0 0 0 1px var(--ink)}}
+@media(max-width:860px){
+  .looks-track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;margin-left:calc(-1 * var(--gutter));margin-right:calc(-1 * var(--gutter));padding:6px calc(50% - min(34vw,170px)) 4px}
+  .looks-track::-webkit-scrollbar{display:none}
+  .look-tile{flex:0 0 min(68vw,340px);scroll-snap-align:center}
+  .looks-foot{flex-direction:column;align-items:stretch}
+  .looks-actions .btn{flex:1;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){.looks-track{scroll-behavior:auto}.look-card{transition:none}}
+
+/* ---------- Scene 2b · Momentum carousel of athlete sites ---------- */
 /* Tighter than other sections at both ends: the hero's end state already leaves room above, and Section 03's pin adds its own below. */
-.styles{padding-top:clamp(56px,8vh,96px);padding-bottom:clamp(40px,6vh,72px);overflow-x:clip}
+.styles{padding-top:clamp(48px,7vh,88px);padding-bottom:clamp(40px,6vh,72px);overflow-x:clip}
 .carousel{position:relative;height:calc(var(--ch) + 80px);margin-top:clamp(48px,7vh,80px);perspective:1200px;perspective-origin:50% 45%;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y;--cw:340px;--ch:460px}
 .carousel.is-dragging{cursor:grabbing}
 @media(max-width:1023px){.carousel{--cw:290px;--ch:400px}}
@@ -547,10 +577,29 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 </section>
 
 <!-- Scene 2: momentum carousel of athlete sites -->
+<!-- Scene 2a: one athlete, five looks (Astra P02) -->
+<section class="section looks" id="looks" aria-labelledby="looks-title">
+  <div class="sec-head rise">
+    <div><p class="eyebrow">Made to feel like you</p><h2 id="looks-title">One athlete.<br>Five <span class="serif-i">looks.</span></h2></div>
+    <p>The same photo and the same words: Jordan’s public page in each of the five looks. Five different designs, not five color schemes. Pick the one that feels like you.</p>
+  </div>
+  <div class="looks-track" id="looksTrack" role="radiogroup" aria-label="The five looks, shown with Jordan’s page"></div>
+  <div class="looks-foot">
+    <p class="looks-note" id="looksNote" aria-live="polite"></p>
+    <div class="looks-actions">
+      <button class="looks-arrow" id="looksPrev" type="button" aria-label="Previous look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+      <button class="looks-arrow" id="looksNext" type="button" aria-label="Next look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg></button>
+      <a class="btn btn-ghost" id="looksFull" href="../studio-v1/site.html" target="_blank" rel="noopener">See the full page <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M9 7h8v8"/></svg></a>
+      <a class="btn btn-blue" id="looksStart" href="../studio-v1/studio.html?start=1">Start with this look</a>
+    </div>
+  </div>
+</section>
+
+<!-- Scene 2b: fifteen athletes -->
 <section class="section styles" id="styles" aria-labelledby="styles-title">
   <div class="sec-head rise">
-    <div><p class="eyebrow">Made to feel like you</p><h2 id="styles-title">No two pages<br>look <span class="serif-i">alike.</span></h2></div>
-    <p>Every Athlesite starts in the same studio and ends up looking like its athlete. Drag through fifteen examples, from a high school receiver to a pro dancer, then open one up.</p>
+    <div><p class="eyebrow">Fifteen examples</p><h2 id="styles-title">Every sport,<br>its own <span class="serif-i">page.</span></h2></div>
+    <p>From a high school receiver to a pro dancer. Drag through fifteen fictional athletes, then open one up.</p>
   </div>
   <div class="carousel" id="carousel" role="list" aria-label="Example athlete websites"></div>
   <p class="sr-only" id="carouselHelp">Left and right arrow keys move through the examples. Enter opens one.</p>
@@ -678,6 +727,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 <script src="../studio-v1/src/sports.js"></script>
 <script src="../studio-v1/src/profile.js"></script>
 <script src="../studio-v1/src/color.js"></script>
+<script src="../studio-v1/src/highlight-url.js"></script>
 <script src="../studio-v1/src/render.js"></script>
 <script src="../studio-v1/src/looks/cinematic.js"></script>
 <script src="../studio-v1/src/looks/editorial.js"></script>
@@ -686,6 +736,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 <script src="../studio-v1/src/looks/prospect.js"></script>
 <script src="../studio-v1/src/card.js"></script>
 <script src="../studio-v1/examples/examples.js"></script>
+<script src="../studio-v1/src/public-view.js"></script>
 <!-- Section 03's screenshots of the real Studio and page (made by ../studio-v1/tools/how-shots.js). -->
 <script src="assets/img/how/how.js"></script>
 <script>
@@ -956,6 +1007,64 @@ new IntersectionObserver(([e], io) => {
   io.disconnect();
   [...carousel.querySelectorAll('img')].reduce((p, im) => p.then(() => im.decode().catch(() => {})), Promise.resolve());
 }, { rootMargin: '0px 0px 150% 0px' }).observe($('#styles'));
+
+/* ---------- One athlete, five looks (Astra P02) ---------- */
+// Jordan's public page in each look, as real cover cards (card.js after public-view.js): what a visitor would get.
+// Desktop shows all five; phones swipe one at a time (native scroll snap), and the one in the middle is selected.
+(() => {
+  const sec = $('#looks'), track = $('#looksTrack');
+  if (!sec || !track || !A.renderCard || !EX['jordan-bell']) { if (sec) sec.hidden = true; return; }
+  const LOOKS = [
+    ['cinematic', 'Cinematic', 'Your photo fills the cover, like a film’s opening title. Your last name picks up the accent color.'],
+    ['editorial', 'Editorial', 'Your name and portrait share the page like a magazine feature.'],
+    ['highlight', 'Highlight', 'Loud on purpose: your initials stand in a bold strip beside your photo, never on it.'],
+    ['portrait', 'Portrait', 'Black and white, with room around the photograph, like a gallery print.'],
+    ['prospect', 'Prospect', 'A compact profile with the details a coach scans first, all in one place.'],
+  ];
+  const base = exampleProfile(EX['jordan-bell']);
+  const pub = A.publicView ? A.publicView(base) : base;
+  track.innerHTML = LOOKS.map(([id, name], i) => `<button class="look-tile" type="button" role="radio" aria-checked="false" tabindex="-1" aria-label="${name}"><span class="look-card" aria-hidden="true">${A.renderCard(pub, { look: id })}</span><span class="look-cap" aria-hidden="true"><small>0${i + 1}</small>${name}</span></button>`).join('');
+  new Set(LOOKS.map(([id]) => A.cardFonts(pub, { look: id }))).forEach(href => {
+    if (!document.querySelector(`link[href="${href}"]`)) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+  });
+  const tiles = [...track.children];
+  const fit = () => A.fitCards && A.fitCards(track);
+  fit(); document.fonts?.ready.then(() => requestAnimationFrame(fit)); addEventListener('resize', fit);
+  const narrow = () => matchMedia('(max-width:860px)').matches;
+  let k = 0;
+  function select(i, { scroll = true, focus = false } = {}) {
+    k = (i + LOOKS.length) % LOOKS.length;
+    tiles.forEach((t, j) => { t.setAttribute('aria-checked', String(j === k)); t.tabIndex = j === k ? 0 : -1; });
+    const [id, name, note] = LOOKS[k];
+    $('#looksNote').innerHTML = `<b>${name}</b>${esc(note)}`;
+    $('#looksStart').textContent = `Start with ${name}`;
+    $('#looksStart').href = `${STUDIO}studio.html?start=1&look=${id}`;
+    $('#looksFull').href = `${STUDIO}site.html?ex=jordan-bell&look=${id}&view=public`;
+    if (scroll && narrow()) tiles[k].scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
+    if (focus) tiles[k].focus({ preventScroll: true });
+  }
+  tiles.forEach((t, i) => t.addEventListener('click', () => select(i)));
+  $('#looksPrev').addEventListener('click', () => select(k - 1));
+  $('#looksNext').addEventListener('click', () => select(k + 1));
+  track.addEventListener('keydown', e => {
+    const n = { ArrowLeft: k - 1, ArrowUp: k - 1, ArrowRight: k + 1, ArrowDown: k + 1, Home: 0, End: LOOKS.length - 1 }[e.key];
+    if (n === undefined) return;
+    e.preventDefault(); select(n, { focus: true });
+  });
+  // Phones: the card swiped to the middle becomes the selected look.
+  let settle = 0;
+  track.addEventListener('scroll', () => {
+    if (!narrow()) return;
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      const mid = track.getBoundingClientRect().left + track.clientWidth / 2;
+      let best = k, dist = Infinity;
+      tiles.forEach((t, i) => { const r = t.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < dist) { dist = d; best = i; } });
+      if (best !== k) select(best, { scroll: false });
+    }, 90);
+  }, { passive: true });
+  select(0, { scroll: false });
+})();
 
 // Motion runs on elapsed time, not frames, so it moves the same at 60 and 120 Hz and through a dropped frame.
 const GLIDE = 250, AUTO_SPEED = .027, AUTO_DELAY = 3200, GAP = 22; // fling decay (ms), drift (px/ms), idle before drift (ms), gap (px)

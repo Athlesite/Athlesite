@@ -186,3 +186,24 @@
 
 /* A one-name athlete: no empty second line. */
 .ac-name>span:empty,.ac-name>em:empty{display:none}
+
+/* Highlight · Sideline (the default cover): photo and a strip of stacked initials side by side, the name on a
+   bar below. The initials never sit on the photo (Astra T10). */
+.ac-highlight.ac-cv-sideline{background:var(--bg)}
+.ac-cv-sideline .ac-slrow{position:absolute;left:0;right:0;top:0;height:71%;display:flex}
+.ac-cv-sideline .ac-slrow.is-strip-right{flex-direction:row-reverse}
+.ac-cv-sideline .ac-strip{position:relative;flex:0 0 28%;overflow:hidden;background:var(--accent)}
+.ac-cv-sideline .ac-letters{position:absolute;inset:3cqw 2cqw 9cqw;display:flex;flex-direction:column;align-items:center;font:var(--d-style,normal) var(--d-weight,900) calc(var(--d-scale,1) * 30cqw)/.84 var(--display);text-transform:uppercase;letter-spacing:-.02em;color:#0B0B0C;transform-origin:50% 0}
+.ac-cv-sideline .ac-letters b{display:block;font-weight:inherit}
+.ac-cv-sideline .ac-letters[data-n="1"]{font-size:calc(var(--d-scale,1) * 34cqw);transform:scaleY(2)}
+.ac-cv-sideline .ac-letters[data-n="2"]{transform:scaleY(1.45)}
+.ac-cv-sideline .ac-letters[data-n="3"]{font-size:calc(var(--d-scale,1) * 24cqw);transform:scaleY(1.3)}
+.ac-cv-sideline .ac-hatch{position:absolute;left:2.6cqw;right:2.6cqw;bottom:3cqw;height:2.2cqw;background:repeating-linear-gradient(-55deg,#0B0B0C 0 .5cqw,transparent .5cqw 1.4cqw)}
+.ac-cv-sideline .ac-slph{position:relative;flex:1;min-width:0;overflow:hidden}
+.ac-cv-sideline .ac-slrow.no-photo .ac-strip{flex:1}
+.ac-cv-sideline .ac-slrow.no-photo .ac-letters{flex-direction:row;justify-content:center;align-items:center;gap:2cqw;inset:0;font-size:calc(var(--d-scale,1) * 46cqw);transform:none}
+.ac-cv-sideline .ac-slbar{position:absolute;left:0;right:0;bottom:0;height:29%;display:flex;flex-direction:column;justify-content:center;gap:1.8cqw;padding:0 6cqw;border-top:1px solid var(--line)}
+.ac-cv-sideline .ac-slmeta{display:flex;justify-content:space-between;gap:3cqw;font:500 2.2cqw/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.ac-cv-sideline .ac-slfoot{padding-top:1.8cqw;border-top:1px solid var(--line)}
+.ac-cv-sideline .ac-name{font:var(--d-style,normal) var(--d-weight,900) calc(var(--d-scale,1) * min(13cqw,calc(160cqw / var(--len))))/.95 var(--display);text-transform:uppercase;letter-spacing:-.015em}
+.ac-cv-sideline .ac-big,.ac-cv-sideline .ac-shade{display:none}

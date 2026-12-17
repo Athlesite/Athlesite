@@ -146,7 +146,18 @@
     writes.forEach((w) => w());
     if (writes.length && pass < 2) clearGiants(pass + 1); // measure again: the letters don't shrink exactly in step
   }
-  const fitAll = () => { fitNames(); fitText(); fitGiants(); clearGiants(); tidySeparators(); };
+  // Highlight's Sideline: a narrow strip (phones) fits the initials by width, leaving its lower half empty. Stretch
+  // the letters to the strip's height, tall and condensed like poster type (at most 2.4×; width unchanged).
+  function fitSideline() {
+    document.querySelectorAll('.sl-letters').forEach((el) => {
+      el.style.transform = '';
+      const bs = el.querySelectorAll('b'), room = el.clientHeight;
+      const used = bs.length ? bs[bs.length - 1].offsetTop + bs[bs.length - 1].offsetHeight - bs[0].offsetTop : 0;
+      const k = el.closest('.no-photo') || !used ? 1 : Math.min(2.4, room / used);
+      if (k > 1.04) el.style.transform = `scaleY(${k.toFixed(3)})`;
+    });
+  }
+  const fitAll = () => { fitNames(); fitText(); fitGiants(); clearGiants(); fitSideline(); tidySeparators(); };
   // Before the fonts are in, sizes are about to change anyway: fit once they're ready.
   if (!document.fonts || document.fonts.status === 'loaded') fitAll();
   if (document.fonts) { document.fonts.ready.then(fitAll); document.fonts.addEventListener('loadingdone', () => requestAnimationFrame(fitAll)); }

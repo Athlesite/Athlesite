@@ -15,20 +15,20 @@
   "weightLb": 185,
   "gpa": "3.6",
   "intendedMajor": "Sports management",
-  "tagline": "Driven by the chase. Focused on what’s next.",
-  "bio": "The work happens long before the lights come on. I’m a wide receiver who brings the same energy to the classroom, the weight room, and every snap.\n\nI grew up running routes in the street with my older brother, and I still play like I’m trying to catch him. Still learning. Always competing.",
+  "tagline": "Give me a short throw and one guy to beat.",
+  "bio": "I learned to run routes in the street with my older brother. The two of us could turn a few yards of pavement into a whole field.\n\nI like a short throw with a corner closing in. If I can get him to take one wrong step, I’ve got room up the sideline.",
   "heroPhotoUrl": "assets/img/jordan-bell.webp",
   "heroPhotoAlt": "Jordan Bell on the sideline under stadium lights, towel over his shoulders",
   "heroPhotoPositionX": 0.55,
   "heroPhotoPositionY": 0.3,
   "highlightLinks": [
    {
-    "label": "Junior season highlights",
+    "label": "Junior year · Wide receiver highlights",
     "url": "",
     "poster": "assets/img/jordan-bell-back.webp"
    },
    {
-    "label": "Summer camp reel",
+    "label": "Summer camp · Receiver reps",
     "url": ""
    }
   ],
@@ -89,8 +89,8 @@
    }
   ],
   "custom": {
-   "title": "Beyond the game",
-   "body": "Summers I help run a reading program for kids at the Linden rec center. Most of them come for the football drills after. I’m fine with that.\n\nI also make the playlist for the locker room. Nobody has complained yet."
+   "title": "Books before drills",
+   "body": "The kids at the Linden rec center have figured out the summer reading program. Get through the reading and it’s time for football drills.\n\nI also pick the locker room music. So far, nobody’s asked for the aux back."
   },
   "recruitingStatus": "open",
   "recruitingContact": "coach.harris@example.com",

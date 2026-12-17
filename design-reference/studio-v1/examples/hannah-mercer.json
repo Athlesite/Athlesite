@@ -13,11 +13,11 @@
     "city": "Philadelphia",
     "state": "PA",
     "heightIn": 71,
-    "tagline": "Long pull. Quiet boat.",
-    "bio": "I walked on as a freshman who had never touched an oar. Three years later I row in the first varsity eight, usually in the engine room, where the work is loud and nobody sees it.\n\nRowing is the only sport where you race backwards and trust everyone behind you. I love that about it.",
+    "tagline": "Port side, middle of the eight.",
+    "bio": "My first year I had to learn how to hold an oar. Three years later I’m on port in the first varsity eight, usually in the engine room.\n\nMy favorite sound is all eight blades dropping in together. You’re facing backwards, but you can hear when everybody’s right there with you.",
     "highlightLinks": [
       {
-        "label": "Spring racing, first varsity eight",
+        "label": "First varsity eight · Spring races",
         "url": ""
       }
     ],
@@ -90,8 +90,8 @@
       }
     ],
     "custom": {
-      "title": "Why rowing",
-      "body": "I came to college to study architecture and walked past a boathouse on my second day. A coach was standing outside holding a sign that said “Tall? Come row.” I am, so I did.\n\nIt’s the best accident that has ever happened to me."
+      "title": "The sign outside the boathouse",
+      "body": "I came to college to study architecture. On day two I walked past the boathouse and saw a coach holding a sign.\n\n“Tall? Come row.”\n\nI was, so I did. That’s the whole story of how I walked on."
     },
     "sportDetails": {
       "weight_class": "Openweight"

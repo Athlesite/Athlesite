@@ -14,15 +14,15 @@
     "city": "Baltimore",
     "state": "MD",
     "heightIn": 68,
-    "tagline": "Pace, poise, and the next pass.",
-    "bio": "I’ve run the point since I was nine, at a rec center where the older guys only let me play if I passed. I still think the best play is the one that makes someone else look good.\n\nThree years in, I lead us in assists and steals, and I’m the one who calls the defense. I’m studying statistics, which mostly means I can tell you exactly how many times I’ve been fouled without a whistle.",
+    "tagline": "Nine years old. Pass or sit.",
+    "bio": "At nine I had one way into the older guys’ game at the rec center. I had to pass. Turns out I liked watching somebody catch the ball under the rim with nobody near them.\n\nThree years into college, I’m still running point. You can hear me calling out the defense from the other end. I study statistics, and yes, I’m keeping track of the fouls they don’t call.",
     "highlightLinks": [
       {
-        "label": "Junior season, every assist",
+        "label": "Every assist · Junior year",
         "url": ""
       },
       {
-        "label": "Conference tournament run",
+        "label": "Conference tournament · Point guard film",
         "url": ""
       }
     ],
@@ -71,8 +71,8 @@
       }
     ],
     "custom": {
-      "title": "Off the court",
-      "body": "Tuesday nights I tutor middle schoolers in math at the branch library down the street from our arena. Half of them come for the math. The other half want to know what it’s like to play on TV.\n\nBoth are good reasons to show up."
+      "title": "Tuesday night math",
+      "body": "On Tuesdays I tutor middle schoolers at the branch library down the street from the arena. I’d say about half of them have a math question.\n\nThe other half have a very specific question about what it’s like to play on TV."
     },
     "recruitingContact": "aaliyah.grant@example.com",
     "nilOpen": true,

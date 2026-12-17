@@ -66,6 +66,22 @@
     },
     // Loud: the number the size of the card, the name in caps, three stats like a scoreboard.
     highlight(c) {
+      // Sideline (the default): the photo and a strip of stacked initials side by side, the name on a bar below.
+      if ((c.design.layout.cover || 'sideline') === 'sideline') {
+        const x = +c.d.heroPhotoPositionX, y = +c.d.heroPhotoPositionY;
+        let side = x < 0.42 ? 'right' : x > 0.58 ? 'left' : y < 0.34 ? 'left' : 'right';
+        if (c.design.layout.mirror) side = side === 'left' ? 'right' : 'left';
+        const letters = [...String(c.initials || '')].filter((ch) => ch.trim());
+        return `<div class="ac-slrow is-strip-${side}${c.photo ? '' : ' no-photo'}">
+            <span class="ac-strip" aria-hidden="true"><span class="ac-letters" data-n="${letters.length}">${letters.map((l) => `<b>${esc(l)}</b>`).join('')}</span><i class="ac-hatch"></i></span>
+            ${c.photo ? `<span class="ac-slph">${photo(c)}</span>` : ''}
+          </div>
+          <div class="ac-slbar">
+            <p class="ac-slmeta"><span>${esc(c.sportName || '')}</span><span>${esc(c.d.position || '')}</span></p>
+            <p class="ac-name"><span>${esc(c.name)}</span></p>
+            <p class="ac-slmeta ac-slfoot"><span>${esc(A.location(c.d) || '')}</span><span>${esc(c.year.long || '')}</span></p>
+          </div>`;
+      }
       const big = c.d.jerseyNumber || c.initials;
       const tiles = numbers(c, 3);
       return `${photo(c)}<i class="ac-shade" aria-hidden="true"></i>
@@ -110,7 +126,7 @@
     const cover = covers.find((v) => v.id === layout.cover) || covers[0] || { id: 'default' };
     const mirror = layout.mirror && (cover.mirror === 'always' || (cover.mirror === 'subject-left' && (!c.photo || c.d.heroPhotoPositionX < 0.45)));
     // The longest line of the name sets a first-guess size before fonts load (fitCards refines it).
-    const oneLine = id === 'prospect' || (id === 'editorial' && cover.id === 'stacked') || (id === 'portrait' && cover.id === 'center');
+    const oneLine = id === 'prospect' || (id === 'editorial' && cover.id === 'stacked') || (id === 'portrait' && cover.id === 'center') || (id === 'highlight' && cover.id === 'sideline');
     const len = oneLine ? c.name.length : Math.max(c.first.length, c.last.length, 3);
     const cls = ['ac', `ac-${id}`, `ac-cv-${cover.id}`, mirror ? 'is-mirror' : '', c.palette.dark ? 'is-dark' : '', c.photo ? '' : 'no-photo', `ac-tone-${c.tone}`].filter(Boolean).join(' ');
     return `<div class="${cls}" style="${esc(c.vars)};--len:${len}" role="img" aria-label="${esc(`${c.name}, ${c.look.name} look`)}">${CARDS[id](c)}</div>`;

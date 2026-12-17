@@ -16,15 +16,15 @@
    "city": "Baltimore",
    "state": "MD",
    "heightIn": 68,
-   "tagline": "Pace, poise, and the next pass.",
-   "bio": "I’ve run the point since I was nine, at a rec center where the older guys only let me play if I passed. I still think the best play is the one that makes someone else look good.\n\nThree years in, I lead us in assists and steals, and I’m the one who calls the defense. I’m studying statistics, which mostly means I can tell you exactly how many times I’ve been fouled without a whistle.",
+   "tagline": "Nine years old. Pass or sit.",
+   "bio": "At nine I had one way into the older guys’ game at the rec center. I had to pass. Turns out I liked watching somebody catch the ball under the rim with nobody near them.\n\nThree years into college, I’m still running point. You can hear me calling out the defense from the other end. I study statistics, and yes, I’m keeping track of the fouls they don’t call.",
    "highlightLinks": [
     {
-     "label": "Junior season, every assist",
+     "label": "Every assist · Junior year",
      "url": ""
     },
     {
-     "label": "Conference tournament run",
+     "label": "Conference tournament · Point guard film",
      "url": ""
     }
    ],
@@ -73,8 +73,8 @@
     }
    ],
    "custom": {
-    "title": "Off the court",
-    "body": "Tuesday nights I tutor middle schoolers in math at the branch library down the street from our arena. Half of them come for the math. The other half want to know what it’s like to play on TV.\n\nBoth are good reasons to show up."
+    "title": "Tuesday night math",
+    "body": "On Tuesdays I tutor middle schoolers at the branch library down the street from the arena. I’d say about half of them have a math question.\n\nThe other half have a very specific question about what it’s like to play on TV."
    },
    "recruitingContact": "aaliyah.grant@example.com",
    "nilOpen": true,
@@ -146,11 +146,11 @@
    "city": "Tempe",
    "state": "AZ",
    "heightIn": 72,
-   "tagline": "Patience at the kitchen line.",
-   "bio": "I played tennis until I picked up a paddle at my aunt’s community center and never put it down. Doubles is my game: soft hands, patient dinks, and a partner I trust.\n\nI help run our club team and teach a beginner clinic on Sunday mornings. Half the regulars are retirees, and they are ruthless.",
+   "tagline": "I’ll dink until you reach.",
+   "bio": "I was a tennis player when I walked into my aunt’s community center. Picked up a paddle there and now I’m happiest at the kitchen line, trading dinks until somebody reaches.\n\nI help run our club and teach a beginner clinic on Sunday mornings. About half the regulars are retired. They give me absolutely nothing to attack.",
    "highlightLinks": [
     {
-     "label": "Tournament doubles, gold medal match",
+     "label": "Doubles final · Gold medal match",
      "url": ""
     }
    ],
@@ -289,15 +289,15 @@
    "state": "OH",
    "heightIn": 67,
    "weightLb": 150,
-   "tagline": "Stick it. Then do it again.",
-   "bio": "All-arounder. Pommel horse is where I’m most at home, and rings are where I’ve had to work hardest.\n\nI chalk up the same way before every routine: left hand, right hand, one clap. My coach calls it superstition. I call it a reset.",
+   "tagline": "Left hand, right hand, one clap.",
+   "bio": "I chalk my left hand first, then my right, then clap once. My coach thinks I’m superstitious. I just like knowing exactly what comes next.\n\nI compete all-around. On horse I can settle into my circles. On rings I’m still fighting to make the holds look easy.",
    "highlightLinks": [
     {
-     "label": "Pommel horse, conference final",
+     "label": "Conference final · Pommel horse routine",
      "url": ""
     },
     {
-     "label": "All-around, every routine",
+     "label": "Every routine from the all-around",
      "url": ""
     }
    ],
@@ -422,11 +422,11 @@
    "heightIn": 71,
    "gpa": "",
    "intendedMajor": "",
-   "tagline": "Fairways, greens, patience.",
-   "bio": "I learned the game from my grandfather on a nine-hole course with more geese than golfers. He taught me to play the shot in front of me and forget the last one.\n\nCivil engineer during the week, amateur golfer every weekend I can find. I hit it straight more than I hit it far, and I’m working on both.",
+   "tagline": "Give me the middle of the fairway.",
+   "bio": "My grandfather taught me on a nine-hole course where the geese usually outnumbered us. He could get me thinking about the next shot before I’d finished being mad about the last one.\n\nI’m a civil engineer. Most weekends I’m trying to find a few more yards off the tee without giving up the middle of the fairway.",
    "highlightLinks": [
     {
-     "label": "Swing, down the line and face on",
+     "label": "My swing · Down the line and face-on",
      "url": ""
     }
    ],
@@ -549,11 +549,11 @@
    "city": "Seattle",
    "state": "WA",
    "heightIn": 69,
-   "tagline": "In the water at 5 a.m. since I was eleven.",
-   "bio": "Middle-distance freestyle and the 400 IM. I like the races long enough to need a plan and short enough that the plan has to work.\n\nI’ve been in the water at 5 a.m. since I was eleven. It’s still my favorite part of the day.",
+   "tagline": "I like the turn from breast to free.",
+   "bio": "In the 400 IM I want to hit that last turn from breaststroke to freestyle with enough left to race somebody home. I swim the 200 and 500 free, too.\n\nI’ve been getting in the water at five in the morning since I was eleven. Yes, I still like it.",
    "highlightLinks": [
     {
-     "label": "Conference meet, 400 IM final",
+     "label": "400 IM · Conference final",
      "url": ""
     }
    ],
@@ -672,11 +672,11 @@
    "city": "Philadelphia",
    "state": "PA",
    "heightIn": 71,
-   "tagline": "Long pull. Quiet boat.",
-   "bio": "I walked on as a freshman who had never touched an oar. Three years later I row in the first varsity eight, usually in the engine room, where the work is loud and nobody sees it.\n\nRowing is the only sport where you race backwards and trust everyone behind you. I love that about it.",
+   "tagline": "Port side, middle of the eight.",
+   "bio": "My first year I had to learn how to hold an oar. Three years later I’m on port in the first varsity eight, usually in the engine room.\n\nMy favorite sound is all eight blades dropping in together. You’re facing backwards, but you can hear when everybody’s right there with you.",
    "highlightLinks": [
     {
-     "label": "Spring racing, first varsity eight",
+     "label": "First varsity eight · Spring races",
      "url": ""
     }
    ],
@@ -749,8 +749,8 @@
     }
    ],
    "custom": {
-    "title": "Why rowing",
-    "body": "I came to college to study architecture and walked past a boathouse on my second day. A coach was standing outside holding a sign that said “Tall? Come row.” I am, so I did.\n\nIt’s the best accident that has ever happened to me."
+    "title": "The sign outside the boathouse",
+    "body": "I came to college to study architecture. On day two I walked past the boathouse and saw a coach holding a sign.\n\n“Tall? Come row.”\n\nI was, so I did. That’s the whole story of how I walked on."
    },
    "sportDetails": {
     "weight_class": "Openweight"
@@ -798,15 +798,15 @@
    "heightIn": 67,
    "gpa": "3.8",
    "intendedMajor": "Psychology",
-   "tagline": "The last hundred meters are mine.",
-   "bio": "I run the 200 and the 400, and I anchor our 4×400. My coach calls the last hundred meters “the honest part.” That’s where I like to race.\n\nI got faster the year I stopped looking at the girl next to me. Now I only look at the clock.",
+   "tagline": "I quit checking the next lane.",
+   "bio": "My coach calls the last hundred of the 400 “the honest part.” Coming off that last bend I’m thinking about keeping my arms moving and my eyes straight ahead.\n\nI used to look over. The year I quit doing that, I got faster. I also run the 200 and anchor the 4×400.",
    "highlightLinks": [
     {
-     "label": "State finals, 400m",
+     "label": "400m · State finals",
      "url": ""
     },
     {
-     "label": "Indoor season, 200m",
+     "label": "200m · Indoor race footage",
      "url": ""
     }
    ],
@@ -937,20 +937,20 @@
    "weightLb": 185,
    "gpa": "3.6",
    "intendedMajor": "Sports management",
-   "tagline": "Driven by the chase. Focused on what’s next.",
-   "bio": "The work happens long before the lights come on. I’m a wide receiver who brings the same energy to the classroom, the weight room, and every snap.\n\nI grew up running routes in the street with my older brother, and I still play like I’m trying to catch him. Still learning. Always competing.",
+   "tagline": "Give me a short throw and one guy to beat.",
+   "bio": "I learned to run routes in the street with my older brother. The two of us could turn a few yards of pavement into a whole field.\n\nI like a short throw with a corner closing in. If I can get him to take one wrong step, I’ve got room up the sideline.",
    "heroPhotoUrl": "assets/img/jordan-bell.webp",
    "heroPhotoAlt": "Jordan Bell on the sideline under stadium lights, towel over his shoulders",
    "heroPhotoPositionX": 0.55,
    "heroPhotoPositionY": 0.3,
    "highlightLinks": [
     {
-     "label": "Junior season highlights",
+     "label": "Junior year · Wide receiver highlights",
      "url": "",
      "poster": "assets/img/jordan-bell-back.webp"
     },
     {
-     "label": "Summer camp reel",
+     "label": "Summer camp · Receiver reps",
      "url": ""
     }
    ],
@@ -1011,8 +1011,8 @@
     }
    ],
    "custom": {
-    "title": "Beyond the game",
-    "body": "Summers I help run a reading program for kids at the Linden rec center. Most of them come for the football drills after. I’m fine with that.\n\nI also make the playlist for the locker room. Nobody has complained yet."
+    "title": "Books before drills",
+    "body": "The kids at the Linden rec center have figured out the summer reading program. Get through the reading and it’s time for football drills.\n\nI also pick the locker room music. So far, nobody’s asked for the aux back."
    },
    "recruitingStatus": "open",
    "recruitingContact": "coach.harris@example.com",
@@ -1069,15 +1069,15 @@
    "state": "MN",
    "heightIn": 72,
    "weightLb": 190,
-   "tagline": "I’d rather take the faceoff than watch it.",
-   "bio": "Two-way center. I take the big draws, kill penalties, and still find the net. Before college I played two years of junior hockey, eight hours from home, and it taught me how to be a pro before anyone was paying me like one.\n\nOff the ice I’m an engineering major and the guy who fixes everyone’s skate blades.",
+   "tagline": "I want the draw when we’re down a man.",
+   "bio": "Give me a defensive-zone draw on the kill. Win it clean, get the puck down the ice and we’ve bought ourselves a change.\n\nI played junior hockey for two years, eight hours from home. Now I’m a two-way center studying engineering. Apparently that makes me the guy everybody comes to when there’s something wrong with a skate blade.",
    "highlightLinks": [
     {
-     "label": "Sophomore season goals",
+     "label": "Goals from my sophomore season",
      "url": ""
     },
     {
-     "label": "Faceoff wins, every zone",
+     "label": "Faceoff wins · All three zones",
      "url": ""
     }
    ],
@@ -1174,15 +1174,15 @@
    "heightIn": 66,
    "gpa": "3.9",
    "intendedMajor": "Kinesiology",
-   "tagline": "I’ll run all day if it means we keep the ball.",
-   "bio": "I started playing at four because my sister did, and I kept playing because the field was the one place I never had to think about anything else.\n\nI’m a box-to-box midfielder. I like the ugly parts of the game: winning the second ball, the run nobody tracks, the pass before the assist. Off the field I coach a U8 team on Saturdays, and I’m pretty sure they teach me more than I teach them.\n\nI want to play in college somewhere that takes both the game and the classroom seriously.",
+   "tagline": "I want the pass before the assist.",
+   "bio": "I was four when I followed my sister onto a soccer field. I still like how, for a whole game, there’s nothing else on my mind.\n\nI play box to box. When a clearance goes up, I’m already looking for where the second ball might drop. Win it there and I can play somebody in before the defense turns.\n\nOn Saturdays I coach U8s. Try explaining that last bit to a seven-year-old. I’m looking for a college where I can take my classes as seriously as my soccer.",
    "heroPhotoUrl": "assets/img/maya-rodriguez.webp",
    "heroPhotoAlt": "Maya Rodriguez standing on a soccer field in a green kit",
    "heroPhotoPositionX": 0.7,
    "heroPhotoPositionY": 0.25,
    "highlightLinks": [
     {
-     "label": "Fall 2025 highlights",
+     "label": "Midfield highlights · Fall 2025",
      "url": ""
     }
    ],
@@ -1258,15 +1258,15 @@
    "state": "IL",
    "heightIn": null,
    "weightLb": null,
-   "tagline": "All in, every count.",
-   "bio": "Contemporary dancer with Harborline Dance Company. I trained in ballet for twelve years before I found contemporary, and I still warm up at the barre every morning.\n\nI’m drawn to work that asks for both: control you can’t see and risk you can. On Saturdays I teach a class for kids who are just starting.",
+   "tagline": "I still start every morning at the barre.",
+   "bio": "I spent twelve years in ballet. I still start my mornings at the barre, even though I dance contemporary now.\n\nI like the second when a balance becomes a fall. How long can I let it go before I catch myself? On Saturdays I teach kids who are taking their first dance class.",
    "highlightLinks": [
     {
-     "label": "Reel, 2025–26 season",
+     "label": "Contemporary reel · 2025–26",
      "url": ""
     },
     {
-     "label": "Solo, National Finals",
+     "label": "National Finals · Senior contemporary solo",
      "url": ""
     }
    ],
@@ -1386,11 +1386,11 @@
    "heightIn": 66,
    "gpa": "",
    "intendedMajor": "",
-   "tagline": "Point by point.",
-   "bio": "Counterpuncher with a forehand I’m allowed to be proud of. I win long rallies and I don’t mind three-setters.\n\nTurned pro after two years of college tennis. Most weeks it’s a new city, a new surface and the same plan: make you hit one more ball than you want to.",
+   "tagline": "I’m fine playing a third set.",
+   "bio": "If you’ve had me running corner to corner for ten shots, I’m probably enjoying myself. Give me a shorter ball and I’ll step around it to hit my forehand.\n\nI turned pro after two seasons of college tennis. Most weeks I’m figuring out how high the ball kicks in a new city.",
    "highlightLinks": [
     {
-     "label": "Match play, final, 2025",
+     "label": "2025 final · Singles match play",
      "url": ""
     }
    ],
@@ -1476,15 +1476,15 @@
    "state": "CA",
    "heightIn": 70,
    "weightLb": 160,
-   "tagline": "Bigger. Cleaner. Again.",
-   "bio": "Slopestyle and big air. I grew up riding the park before school and still treat every lap like the first one of the day.\n\nThe tricks get bigger every season. What I work on most is landing them clean, because that’s what the judges remember.",
+   "tagline": "Watch the ride-away.",
+   "bio": "I grew up squeezing in park laps before school. These days I ride slopestyle and big air.\n\nWhen I watch a clip back, I skip ahead to the landing. Did I put a hand down? How long did it take me to get flat and ride away?",
    "highlightLinks": [
     {
-     "label": "Slopestyle runs, 2025–26",
+     "label": "2025–26 · Slopestyle run footage",
      "url": ""
     },
     {
-     "label": "Big air, every attempt",
+     "label": "Big air · All my attempts",
      "url": ""
     }
    ],
@@ -1613,15 +1613,15 @@
    "city": "San Diego",
    "state": "CA",
    "heightIn": 73,
-   "tagline": "I want the ball at 24–24.",
-   "bio": "I grew up in a family of swimmers and found volleyball by accident in seventh grade, when a coach asked the tall new girl if she wanted to try. I never left the gym.\n\nI play all six rotations. I care about the dig as much as the kill, and I’m the one talking to the setter between every point. Senior year, one more run.",
+   "tagline": "At 24–24, set me outside.",
+   "bio": "Everyone in my family swam. In seventh grade a volleyball coach asked the tall new girl if she wanted to play. That was me.\n\nNow I’m a senior playing outside, all six rotations. Between points I’m talking to my setter about the block. And if I dig a ball in the back row and we score off it, I’m just as happy as if I’d put it away myself.",
    "highlightLinks": [
     {
-     "label": "Senior season kills",
+     "label": "Kills from the outside · Senior year",
      "url": ""
     },
     {
-     "label": "Serve receive, conference play",
+     "label": "Conference matches · Serve receive",
      "url": ""
     }
    ],
@@ -1737,19 +1737,19 @@
    "weightLb": 175,
    "gpa": "",
    "intendedMajor": "",
-   "tagline": "Glove first. Bat that keeps getting louder.",
-   "bio": "Shortstop for the Sioux River Cranes, Double-A. Drafted out of high school in Kearney in 2023, and I still take ground balls like I’m trying to earn a spot.\n\nI keep a notebook on every pitcher I face. My coaches have stopped telling me it’s a little much. My on-base percentage is why.",
+   "tagline": "Every pitcher gets a page.",
+   "bio": "I’m a shortstop from Kearney. I still want one more ground ball before I come off the field, especially the one deep in the hole where I have to plant and throw.\n\nI keep a notebook on every pitcher I face. What did he start me with? What did he go to with two strikes?",
    "heroPhotoUrl": "assets/img/tyler-brooks.webp",
    "heroPhotoAlt": "Tyler Brooks on the infield holding his glove",
    "heroPhotoPositionX": 0.68,
    "heroPhotoPositionY": 0.2,
    "highlightLinks": [
     {
-     "label": "Defense at short, 2025 season",
+     "label": "2025 · Shortstop fielding clips",
      "url": ""
     },
     {
-     "label": "Every at-bat, July 2025",
+     "label": "July 2025 · Every at-bat",
      "url": ""
     }
    ],
