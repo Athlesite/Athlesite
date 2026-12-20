@@ -63,7 +63,17 @@ module.exports = async (t) => {
   expect('first run closes', !(await t.ev(`return document.querySelector('.fr')`)), 'still open');
   expect('starts in Cinematic', (await t.ev(`return Athlesite.studio.store.get().design.look`)) === 'cinematic', await t.ev(`return Athlesite.studio.store.get().design.look`));
   expect('page shows in the preview', /look-cinematic/.test(await t.ev(`return document.querySelector('.pv-frame.is-front').contentDocument.body.className`)), 'not cinematic');
-  expect('a tip points at the other looks', /four more looks/.test((await q('.panel-hint')) || ''), await q('.panel-hint'));
+  // One hint at a time (Astra 3b #2): the next-step row, no second tip; phones open on the cover (Peek).
+  expect('one hint: the next step, no second tip', !!(await t.ev(`return document.querySelector('.next-edit:not([hidden])')`)) && !(await t.ev(`return document.querySelector('.panel-hint:not([hidden])')`)), await q('.panel-hint'));
+  // v1.9 phones: setup ends on the reveal (the new page, full screen, as a visitor sees it), then "Make it yours".
+  if (await t.ev(`return innerWidth < 800`)) {
+    const rv = await t.ev(`return {reveal:document.documentElement.classList.contains('is-reveal'), visitor:document.body.classList.contains('is-visitor'), card:!!document.querySelector('.reveal-card:not([hidden])'), h2:(document.querySelector('.reveal-card h2')||{}).textContent, dock:document.querySelector('.dock').getBoundingClientRect().top >= innerHeight}`);
+    expect('phones: setup ends on the reveal, their page full screen, the dock out of the way', rv.reveal && rv.visitor && rv.card && /Riley/.test(rv.h2) && rv.dock, rv);
+    await t.sleep(2800); await t.shot('start-5b-reveal');
+    await t.clickSel('.reveal-go'); await t.sleep(900);
+    const mine = await t.ev(`return {tab:document.documentElement.dataset.tab, sheet:document.getElementById('panel').dataset.sheet, visitor:document.body.classList.contains('is-visitor'), reveal:document.documentElement.classList.contains('is-reveal'), me:(document.querySelector('.me-name')||{}).textContent}`);
+    expect('phones: "Make it yours" opens My page, with their name on it', mine.tab === 'page' && mine.sheet === 'full' && !mine.visitor && !mine.reveal && /Riley/.test(mine.me), mine);
+  }
   await t.shot('start-6');
   const d = await data();
   expect('profile has what they entered', d.firstName === 'Riley' && d.lastName === 'Okonkwo-Brandt' && d.sport === 'basketball' && d.position === 'Point guard' && d.jerseyNumber === '3' && d.classYear === '2027' && d.level === 'hs', d);
@@ -137,12 +147,15 @@ module.exports = async (t) => {
   expect('replacing warns on the last step, with a save link', !!(await t.ev(`return document.querySelector('.fr-replace .fr-save')`)), 'no note');
   await t.shot('start-8');
   await t.clickSel('.fr-skip'); await t.sleep(2200); // Skip and build my page
+  if (await t.ev(`return innerWidth < 800`)) { await t.sleep(2800); await t.clickSel('.reveal-go'); await t.sleep(900); } // phones: past the reveal
   const d3 = await data(), g3 = await t.ev(`return Athlesite.studio.store.get().design`);
   expect('college athlete saved with their year', d3.level === 'college' && d3.academicYear === 'Junior' && d3.sport === 'pickleball' && d3.firstName === 'Sam', d3);
   expect('the example’s whole design carried over', ['look', 'palette', 'accent', 'type', 'photo', 'layout', 'order', 'intro'].every((k) => JSON.stringify(g3[k]) === JSON.stringify(devon[k])), { got: g3, want: devon });
   expect('none of the example’s words or photos came along', !d3.heroPhotoUrl && !d3.stats.length && !d3.bio && !d3.gallery.length && d3.lastName === '', d3);
   expect('the tip names the style it came from', /Devon Carter’s style \(Highlight\)/.test((await q('.panel-hint')) || ''), await q('.panel-hint'));
   expect('replacing a page is one undo step', await t.ev(`return Athlesite.studio.store.canUndo()`), 'no undo');
+  // Phones open with the tools lowered (Peek); raise them to reach the tip, as an athlete would.
+  await t.ev(`if (innerWidth < 800) document.querySelector('.sheet-tools [aria-label="Split preview and tools"]')?.click(); return 1`); await t.sleep(500);
   await t.clickSel('.panel-hint .link-btn'); await t.sleep(700);
   expect('the tip opens Design and goes away', /Design/i.test(await q('.panel-title h2')) && !(await t.ev(`return document.querySelector('.panel-hint:not([hidden])')`)), await q('.panel-title h2'));
   t.log('PROBLEMS ' + (problems.length ? problems.join('; ') : 'none'));

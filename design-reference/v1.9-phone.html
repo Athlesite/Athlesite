@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Athlesite v1.9 phone preview</title>
+<meta name="claude:search" content="A start page for a phone preview of Athlesite's v1.9 design: the homepage, making a page in the Studio, the Studio with an example athlete, and an athlete's public page. Four large buttons on a dark background, each opening one part of the design. Fictional athletes; nothing is saved to a server.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Anton&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0f;--ink:#f6f5f1;--muted:#a9abb2;--line:#2a2b31;--blue:#2563eb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:520px;margin:0 auto;padding:40px 20px 48px}
+img{display:block;width:64px;height:auto;margin-bottom:22px}
+h1{margin:0;font:400 46px/1 Anton,Impact,sans-serif;text-transform:uppercase}
+h1 span{color:#6ea1ff}
+.lead{margin:14px 0 28px;color:var(--muted)}
+nav{display:grid;gap:12px}
+a{display:grid;gap:2px;padding:18px 20px;border:1px solid var(--line);border-radius:18px;background:#15161b;color:inherit;text-decoration:none;transition:transform .12s}
+a:active{transform:scale(.98)}
+a b{font-size:18px;font-weight:600}
+a small{color:var(--muted);font-size:14px}
+a:first-child{background:var(--blue);border-color:var(--blue)}
+a:first-child small{color:#fff}
+a:focus-visible{outline:2px solid #6ea1ff;outline-offset:3px}
+.note{margin-top:28px;color:var(--muted);font-size:13.5px}
+</style>
+</head>
+<body>
+<main>
+  <img src="studio-v1/assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite">
+  <h1>v1.9 on your <span>phone</span></h1>
+  <p class="lead">The phone-first design: the homepage, making a page, the Studio and an athlete page. Open it on your phone.</p>
+  <nav>
+    <a href="homepage-v2/index.html"><b>1 · Homepage</b><small>Nothing pins; 18 examples open full screen</small></a>
+    <a href="studio-v1/studio.html?start=1"><b>2 · Make a page</b><small>Setup, then the reveal, then the dock (any code works)</small></a>
+    <a href="studio-v1/studio.html?ex=jordan-bell"><b>3 · The Studio with an example</b><small>My page · Design · tap the cover to preview</small></a>
+    <a href="studio-v1/site.html?ex=jordan-bell&amp;view=public"><b>4 · An athlete page</b><small>What a visitor sees: the opening, then the Menu</small></a>
+  </nav>
+  <p class="note">Fictional athletes. Nothing is published or saved to a server; a draft stays in this browser only.</p>
+</main>
+</body>
+</html>

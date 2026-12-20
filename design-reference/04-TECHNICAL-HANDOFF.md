@@ -292,3 +292,11 @@ Every change is in `design-reference/CHANGES-v1.8.md`. No new saved fields, sett
 Worth mirroring when you port: the Studio's "what visitors can see" wording and "Show in Edit" on private
 sections (A2), the next-step rules (A1), the link-only film sections (B1) and the printed coach sheet (C2).
 The homepage headline is now your line, "Your sport. Your story. Your website."
+
+## 16. v1.9 phone-first: PREVIEW, not final (2026-12-20)
+
+This branch (`claude/design-v1.9-preview`) is a preview for your review on a real phone; nothing here is
+tagged, and `claude/studio-design-reference` stays at `design-v1.8` until you agree. What changed:
+`design-reference/CHANGES-v1.9.md`. To try it on a phone: `npx serve design-reference`, then open the
+"Network" address it prints plus `/v1.9-phone` on a phone on the same Wi-Fi. Lab: `52a5ad7` plus uncommitted
+v1.9 work (committed in the lab once you agree). Desktop is unchanged; no backend or contract changes.
