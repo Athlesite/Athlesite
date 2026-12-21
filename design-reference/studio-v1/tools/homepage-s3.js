@@ -8,6 +8,21 @@ module.exports = async (t) => {
   const problems = [];
   const expect = (label, ok, got) => { t.log((ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) problems.push(label); };
   await t.sleep(1200);
+  // v1.9 phones (≤640px): the walkthrough is four cards you swipe; nothing is scroll-driven.
+  if ((await t.ev(`return innerWidth`)) <= 640) {
+    await t.ev(`document.querySelector('.how-cards').scrollIntoView({block:'start'}); return 1`); await t.sleep(1200);
+    const how = await t.ev(`const cs=[...document.querySelectorAll('.how-card')]; await Promise.all(cs.map(c=>{const i=c.querySelector('img'); return i.complete?0:new Promise(r=>{i.onload=i.onerror=r})}));
+      return {n:cs.length, titles:cs.map(c=>c.querySelector('h3').textContent), loaded:cs.every(c=>c.querySelector('img').naturalWidth>0), sticky:getComputedStyle(document.querySelector('.how-sticky')).display,
+        h:+(document.getElementById('how').offsetHeight/innerHeight).toFixed(2), first:cs[0].getBoundingClientRect().left, snap:getComputedStyle(document.querySelector('.how-row')).scrollSnapType}`);
+    expect('phone: four step cards (Create, Personalize, Publish, Share)', how.n === 4 && how.titles.join('|') === 'Create|Personalize|Publish|Share', how);
+    expect('phone: their pictures load', how.loaded, how);
+    expect('phone: the desktop scene’s 22 screenshots never load', (await t.ev(`return [...document.querySelectorAll('#howScreen img')].filter((i) => i.getAttribute('src')).length`)) === 0, null);
+    expect('phone: no scroll-driven scene (the pinned walkthrough is off)', how.sticky === 'none' && how.h < 1.2, how);
+    expect('phone: cards sit in the page margin and snap as you swipe', how.first >= 16 && /x/.test(how.snap), how);
+    await t.shot('s3-phone-cards');
+    t.log('PROBLEMS ' + (problems.length ? problems.join(' | ') : 'none'));
+    return;
+  }
   const frames = await t.ev(`return ((window.ATHLESITE_HOW || {}).frames || []).map((f) => f.name)`);
   const want = ['account-1', 'account-2', 'account-3', 'create-1', 'create-2', 'create-3', 'create-4', 'create-5', 'create-6', 'style-1', 'style-2', 'style-3', 'style-4', 'style-5', 'live-1', 'live-2', 'live-3', 'live-4', 'share-0', 'share-kit', 'share-1', 'share-page'];
   expect('the screenshot list has every frame', want.every((n) => frames.includes(n)), frames);

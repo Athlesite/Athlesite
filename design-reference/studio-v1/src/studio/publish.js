@@ -150,7 +150,7 @@
       input.addEventListener('input', sync);
       sync();
       wireName();
-      dlg.querySelector('.pub-visit').addEventListener('click', () => goVisit('This is your page as a visitor sees it. Choose Publish again to come back: your link name is kept.'));
+      dlg.querySelector('.pub-visit').addEventListener('click', () => goVisit(S.phoneDock && S.phoneDock.on() ? 'This is your page as a visitor sees it. My page takes you back to editing; your link name is kept.' : 'This is your page as a visitor sees it. Choose Publish again to come back: your link name is kept.'));
       dlg.querySelector('.pub-cancel').addEventListener('click', () => dlg.close());
       go.addEventListener('click', () => {
         if (!sync().ok || !hasName()) return;

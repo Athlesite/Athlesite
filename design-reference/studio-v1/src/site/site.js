@@ -8,6 +8,11 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || motion === 'off';
   // Calm: tapped-open details (Folio's project view) appear without travelling, like reduced motion.
   const calm = motion === 'calm';
+  // v1.9 phones: one signature entrance (the opening, as chosen), then natural scrolling. Below the cover a
+  // phone behaves like Calm: quick fades that start just before a section arrives, no scroll-linked moments,
+  // no pinned reel. (CFul: "didn't love the scroll animations"; Astra: "statistics immediately readable".)
+  // A phone held sideways counts too, so turning it never brings the pinned reel back (Astra v1.9 #9).
+  const phone = matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)').matches;
 
   // Reveal: stagger siblings that enter together.
   const items = [...document.querySelectorAll('[data-reveal]')];
@@ -17,11 +22,11 @@
   } else {
     const io = revealIO = new IntersectionObserver((entries) => {
       entries.filter((e) => e.isIntersecting).forEach((e, i) => {
-        e.target.style.transitionDelay = Math.min(i * 70, 350) + 'ms';
+        e.target.style.transitionDelay = Math.min(i * (phone ? 40 : 70), phone ? 160 : 350) + 'ms';
         e.target.classList.add('is-in');
         io.unobserve(e.target);
       });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    }, phone ? { rootMargin: '0px 0px 12% 0px', threshold: 0 } : { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
     items.forEach((el) => io.observe(el));
   }
 
@@ -255,6 +260,12 @@
     if (num) flyNumber(num, dur);
     intro.classList.add('is-out');
     root.classList.replace('intro-running', 'intro-landing'); // page scrolls, nav and cover entrances resume
+    // The page can scroll while the name lands (a swipe is what skipped the opening). The overlay is fixed,
+    // so it follows the page's scroll: the name keeps travelling with its cover and lands on the real
+    // headline wherever the page has got to, instead of hanging in place and snapping (Astra 3b #3).
+    const y0 = scrollY;
+    intro._follow = () => { intro.style.translate = `0 ${(y0 - scrollY).toFixed(1)}px`; };
+    addEventListener('scroll', intro._follow, { passive: true });
     name.style.transition = `transform ${dur}ms cubic-bezier(.16,1,.3,1), color .45s`;
     requestAnimationFrame(() => { name.style.transform = to; });
     riseCoverDetails(fast);
@@ -328,6 +339,7 @@
   }
 
   function endIntro(intro) {
+    if (intro._follow) removeEventListener('scroll', intro._follow);
     root.classList.remove('intro-running', 'intro-landing');
     root.classList.add('intro-played');
     intro.remove();
@@ -382,6 +394,7 @@
       const m = target.match(/^([^\d.]*)(\d[\d,]*\.?\d*|\.\d+)(.*)$/);
       if (!m || target.includes(':')) return; // times like 2:09.80 stay as written
       const [, pre, num, post] = m;
+      if (/^(st|nd|rd|th)\b/i.test(post)) return; // places ("2nd") stay as written: counting up showed "0nd" (Astra 3b #7)
       const value = parseFloat(num.replace(/,/g, ''));
       const decimals = (num.split('.')[1] || '').length;
       const start = performance.now(), dur = 900;
@@ -532,7 +545,7 @@
    */
   const look = (document.body.className.match(/\blook-(\w+)/) || [])[1];
   // data-still: set by test tools that render pages into frames (no URL to carry static=1).
-  const still = reduced || motion === 'calm' || /[?&]static=1/.test(location.search) || root.hasAttribute('data-still');
+  const still = reduced || motion === 'calm' || phone || /[?&]static=1/.test(location.search) || root.hasAttribute('data-still');
   const clamp01 = (n) => Math.max(0, Math.min(1, n));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const scrubbers = [];

@@ -70,7 +70,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* Frosted: content blurs as it passes under the nav instead of being cut off at its edge. Measured on this page
    (60Hz, Iris Xe, 2026-11-10) the blur cost no frames; a solid bar made no difference. Solid for reduced transparency. */
 .nav.is-light{color:var(--ink);background:#f3f1ecd9;box-shadow:0 1px 0 #0000000f;-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}
-@media(prefers-reduced-transparency:reduce){.nav.is-light{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}}
+.nav.is-dark{background:#0b0b0fd9;box-shadow:0 1px 0 #ffffff14;-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}
+.carousel-foot .for-touch{display:none}
+@media(hover:none) and (pointer:coarse){.carousel-foot .for-mouse{display:none}.carousel-foot .for-touch{display:inline}}
+@media(prefers-reduced-transparency:reduce){.nav.is-light{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}.nav.is-dark{background:#0b0b0f;-webkit-backdrop-filter:none;backdrop-filter:none}}
 .brand{position:relative;display:flex;align-items:center;gap:12px;text-decoration:none}
 .brand .mark{height:34px;width:auto}
 .brand .word{height:10px;width:auto}
@@ -120,7 +123,8 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* The small hero lines cross the bright towel on phones: a soft dark halo, and a deeper fade at the bottom of the
    photo there, keep them readable without a box (Astra T15). */
 .hero-copy .eyebrow,.hero-row p{text-shadow:0 1px 2px #05070acc,0 0 18px #05070aa6}
-@media(max-width:640px){.hero-shade{background:linear-gradient(90deg,#05070acc 0%,#05070a66 38%,#05070a00 64%),linear-gradient(0deg,#05070ae0 0%,#05070a8c 30%,#05070a00 58%)}}
+/* Phones: the copy sits low over the brightest part of the photo (the towel), so the shade reaches higher there (Astra 3b #9). */
+@media(max-width:640px){.hero-shade{background:linear-gradient(90deg,#05070acc 0%,#05070a66 38%,#05070a00 64%),linear-gradient(0deg,#05070af0 0%,#05070ad0 34%,#05070a70 52%,#05070a00 68%)}.hero-row p{color:#fff}}
 .hero-cta{display:grid;justify-items:end;gap:10px;flex:none}
 .hero-cta small{color:#ffffffb3;font-size:13px}
 @media(max-width:480px){.hero-cta{justify-items:start}}
@@ -438,7 +442,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .claim{background:var(--night);color:#fff;text-align:center;overflow:hidden}
 .claim .eyebrow{color:#ffffff80}
 .claim-line{margin:0;font:400 clamp(36px,8.4vw,150px)/.95 var(--display);text-transform:uppercase;letter-spacing:-.01em;white-space:nowrap}
-.claim-line .dom{color:#ffffff3d}
+.claim-line .dom{color:#ffffff80}
 .claim-line .slug{color:var(--blue-light)}
 .claim-alt{min-height:44px;margin-left:6px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .claim-line .caret{display:inline-block;width:.06em;height:.8em;margin-left:.04em;vertical-align:-.02em;background:var(--blue-light)}
@@ -449,7 +453,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .claim-input input{flex:1;min-width:0;height:100%;border:0;background:none;color:#fff;font:inherit;outline:none}
 .claim-input:focus-within{box-shadow:inset 0 0 0 1.5px var(--blue-light)}
 .claim-note{margin-top:16px;min-height:1.5em;color:#ffffff80;font-size:13px}
-.claim-fine{margin:6px 0 0;color:#ffffff80;font-size:13px}
+.claim-fine{margin:6px 0 0;color:#ffffffb3;font-size:13px}
 @media(max-width:640px){.claim-form .btn{flex:1 1 100%;justify-content:center}} /* full width under the full-width field */
 /* The page closes on the logo: the A mark and the wordmark as a lockup, with plain links beside it and the
    fine print under it. Sized so the brand files stay sharp: every copy of the logo is a raster image (no
@@ -563,6 +567,81 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .footer-legal,.footer-fine{align-items:center}
 @media(max-width:860px){.coach-grid,.footer-row{grid-template-columns:1fr}.footer-end{width:100%}.footer-fine{align-items:flex-start}.footer .footer-follow{justify-content:flex-start}.coach .coach-shot{width:min(85%,340px)}}
 @media(max-width:440px){.footer-links{font-size:14px;gap:8px}.footer-legal{gap:4px 12px}}
+/* ===== v1.9 phone-first (≤640px). CFul: "a lot of scrolling", "didn't love the scroll animations", "hard to scroll
+   through the phone inside the phone". Nothing pins on phones: the hero is one screen, "Five looks" folds into a
+   look filter on the examples, examples open as the real page full screen, the walkthrough is four swipe cards.
+   Desktop is unchanged. (!important: these override the scroll-scene heights set for every width above.) ===== */
+.exp,.how-cards,.ex-full{display:none}
+@media(max-width:640px){
+  .hero-scene{height:auto!important}
+  .hero-sticky{position:relative!important;height:100svh;min-height:560px}
+  .reveal-head,.win,.scroll-cue{display:none!important}
+  .hero-media{transform:none!important;clip-path:none!important}
+  .hero-copy{opacity:1!important;transform:none!important}
+  #looks,.nav-menu a[href="#looks"]{display:none!important}
+  .styles .carousel,.styles .carousel-foot,.styles #carouselHelp{display:none!important}
+  .styles .sec-head p{display:none}
+  .exp{display:block;margin-top:18px}
+  .exp-filters{display:flex;gap:8px;overflow-x:auto;margin:0 calc(-1 * var(--gutter)) 14px;padding:2px var(--gutter);scrollbar-width:none}
+  .exp-filters::-webkit-scrollbar{display:none}
+  .exp-filters button{flex:none;min-height:44px;padding:0 16px;border:1px solid var(--line,#DAD6CE);border-radius:999px;background:#fff;color:var(--ink);font:500 14px/1 var(--sans,inherit)}
+  .exp-filters [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .exp-row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-1 * var(--gutter));padding:4px var(--gutter) 16px;scroll-padding-inline:var(--gutter);scrollbar-width:none;overscroll-behavior-x:contain}
+  .exp-row::-webkit-scrollbar{display:none}
+  .exp-card{flex:0 0 min(232px,64vw);scroll-snap-align:start;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit}
+  .exp-card .exp-slot{display:block;aspect-ratio:340/460;border-radius:16px;overflow:hidden;box-shadow:0 20px 34px -24px #0b0b0f99;transition:transform .14s var(--ease)}
+  .exp-card:active .exp-slot{transform:scale(.97)}
+  .exp-card b{display:block;margin-top:9px;font-size:14.5px;font-weight:600}
+  .exp-card small{color:var(--muted,#62656B);font-size:13px}
+  .exp-hint{margin:2px 0 0;color:var(--muted,#62656B);font-size:13px}
+  .how{height:auto!important}
+  .how-sticky{display:none!important}
+  .how-cards{display:block;padding:56px var(--gutter) 8px}
+  .how-cards>.eyebrow{margin-bottom:10px}
+  .how-cards h2{margin:12px 0 20px;font:400 48px/.9 var(--display);letter-spacing:-.012em;text-transform:uppercase}
+  .how-cards h2 .serif-i{font-size:1.1em;color:var(--blue)}
+  .how-row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-1 * var(--gutter));padding:4px var(--gutter) 14px;scroll-padding-inline:var(--gutter);scrollbar-width:none;overscroll-behavior-x:contain}
+  .how-row::-webkit-scrollbar{display:none}
+  .how-card{flex:0 0 min(290px,78vw);scroll-snap-align:start;margin:0;border-radius:18px;background:#fff;border:1px solid var(--line,#DAD6CE);overflow:hidden}
+  .how-card img{display:block;width:100%;height:230px;object-fit:cover;object-position:top;background:#ECE9E2}
+  .how-card figcaption{padding:14px 16px 16px}
+  .how-card span{font:500 11px/1 var(--mono,monospace);letter-spacing:.08em;color:var(--blue,#2563EB)}
+  .how-card h3{margin:6px 0 4px;font-size:19px}
+  .how-card p{margin:0;color:#3a3d43;font-size:14.5px;line-height:1.5}
+  .faq-intro{position:static!important}
+  .coach-shot{display:none} /* the examples row above already shows real pages; the story stands on its own */
+  /* An example opens as the real page, full screen: no phone inside the phone */
+  .ex-full{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:#0b0b0f;transform:translateY(100%);visibility:hidden;transition:transform .42s var(--ease),visibility 0s .42s}
+  .ex-full.is-in{transform:none;visibility:visible;transition:transform .42s var(--ease),visibility 0s}
+  .ex-full-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:env(safe-area-inset-top) 10px 0 6px;color:#fff;border-bottom:1px solid #ffffff1a}
+  .ex-full-bar button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;background:none;color:#fff;font:600 15px/1 var(--sans,inherit)}
+  .ex-full-bar small{padding:5px 10px;border-radius:999px;background:#ffffff1a;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56vw}
+  .ex-full iframe{flex:1;width:100%;border:0;background:#0b0b0f}
+  .ex-full-cta{padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid #ffffff1a}
+  .ex-full-cta p{margin:0 4px 9px;color:#ffffffa6;font-size:12.5px;line-height:1.4}
+  .ex-full-cta a{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:999px;background:var(--blue,#2563EB);color:#fff;font-weight:600;text-decoration:none}
+}
+/* Willy, after v1.9: still "a lot of scrolling … to get all the way through the site" on a phone (6.25 screens).
+   Desktop spacing and desktop-only detail come off on phones: tighter sections, the why section is its headline and
+   one paragraph, the FAQ is just the questions, the footer drops the link lists the Menu already has. */
+@media(max-width:640px){
+  .section{padding-top:56px;padding-bottom:56px}
+  .how-cards{padding-top:48px}
+  .coach-list{display:none}
+  .coach-lead{margin-bottom:0}
+  .faq-intro>p{display:none}
+  .faq{row-gap:6px}
+  #qas{margin-top:4px}
+  .qa button{padding:15px 0}
+  .faq-ask{margin-top:8px}
+  .claim{padding-top:64px;padding-bottom:48px}
+  .footer{padding-top:32px}
+  .footer-links{display:none}
+  .footer-row{gap:20px}
+  .footer-mark{width:44px;height:auto}
+  .footer-word{width:150px;height:auto}
+  .footer-fine{gap:10px;margin-top:22px;padding-top:18px}
+}
 </style>
 </head>
 <body>
@@ -663,7 +742,9 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   </div>
   <div class="carousel" id="carousel" role="list" aria-label="Example athlete websites"></div>
   <p class="sr-only" id="carouselHelp">Left and right arrow keys move through the examples. Enter opens one.</p>
-  <div class="carousel-foot"><span>Drag · Swipe</span><span>Click to open</span><button class="carousel-pause" id="carouselPause" type="button">Pause</button></div>
+  <div class="carousel-foot"><span class="for-mouse">Drag to browse</span><span class="for-mouse">Click to open</span><span class="for-touch">Swipe to browse</span><span class="for-touch">Tap to open</span><button class="carousel-pause" id="carouselPause" type="button">Pause</button></div>
+  <!-- Phones (v1.9): filter by look, swipe, tap to open the real page full screen. Built from the same examples. -->
+  <div class="exp" id="exp"><div class="exp-filters" role="group" aria-label="Filter examples by look"></div><div class="exp-row" role="group" aria-label="Example athlete websites"></div><p class="exp-hint">Fictional examples · Swipe to browse · Tap to open</p></div>
 </section>
 
 <!-- Scene 3: how it works -->
@@ -682,6 +763,17 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <div class="how-progress"><i id="howBar"></i></div>
     </div>
     <div class="phone" aria-hidden="true"><div class="phone-screen" id="howScreen"></div></div>
+  </div>
+  <!-- Phones (v1.9): the same four steps as cards you swipe, not a scroll-driven scene. -->
+  <div class="how-cards">
+    <p class="eyebrow">How it works</p>
+    <h2>Four <span class="serif-i">steps.</span></h2>
+    <div class="how-row" role="list">
+      <figure class="how-card" role="listitem"><img src="assets/img/how/create-4.webp" alt="" loading="lazy" decoding="async"><figcaption><span>01</span><h3>Create</h3><p>Answer a few questions about you and your sport. It takes about a minute.</p></figcaption></figure>
+      <figure class="how-card" role="listitem"><img src="assets/img/how/style-3.webp" alt="" loading="lazy" decoding="async"><figcaption><span>02</span><h3>Personalize</h3><p>Choose a look, then change the colors, fonts and photos until it feels like you.</p></figcaption></figure>
+      <figure class="how-card" role="listitem"><img src="assets/img/how/live-2.webp" alt="" loading="lazy" decoding="async"><figcaption><span>03</span><h3>Publish</h3><p>It stays private until you publish it. You can unpublish it any time.</p></figcaption></figure>
+      <figure class="how-card" role="listitem"><img src="assets/img/how/share-page.webp" alt="" loading="lazy" decoding="async"><figcaption><span>04</span><h3>Share</h3><p>Put your link in your bio, your messages and your highlight videos. It opens on any phone.</p></figcaption></figure>
+    </div>
   </div>
 </section>
 
@@ -807,6 +899,8 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 <script>
 (() => {
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// v1.9: on phones nothing is scroll-driven (the hero is one screen; the walkthrough is cards).
+const phoneMQ = matchMedia('(max-width: 640px)');
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ramp = (p, a, b) => clamp((p - a) / (b - a));
@@ -877,6 +971,13 @@ function measure() {
 }
 function heroFrame() {
   if (!innerHeight) return; // a background tab reports a 0×0 viewport; measure once it's visible
+  if (phoneMQ.matches) {
+    // Phones: the title screen stays as it is; only the bar changes (light past the hero, dark over Claim).
+    const overClaim = claimSec.getBoundingClientRect().top <= 40;
+    nav.classList.toggle('is-light', !overClaim && scene.getBoundingClientRect().bottom < 80);
+    nav.classList.toggle('is-dark', overClaim);
+    return;
+  }
   if (!geo) measure();
   const total = scene.offsetHeight - innerHeight;
   const raw = clamp(-scene.getBoundingClientRect().top / total);
@@ -908,7 +1009,10 @@ function heroFrame() {
   });
   // Light bar as soon as the copy has gone: white links would sit on the cream that opens round the photo.
   // ...and dark again over the black Claim section and footer: the cream bar turned a muddy grey there.
-  nav.classList.toggle('is-light', claimSec.getBoundingClientRect().top > 40 && (p > .24 || scene.getBoundingClientRect().bottom < 80));
+  const overClaim = claimSec.getBoundingClientRect().top <= 40;
+  nav.classList.toggle('is-light', !overClaim && (p > .24 || scene.getBoundingClientRect().bottom < 80));
+  // Over the black Claim section and footer the bar gets its own dark backdrop (Astra 3b #1: a transparent bar sat on top of Claim it).
+  nav.classList.toggle('is-dark', overClaim);
 }
 
 /* ---------- Scene 3: how it works, on the real Studio and the real page ---------- */
@@ -942,7 +1046,8 @@ howScreen.append(tapEl);
 // The frames load (and decode, off the main thread) once the section is near, not with the page.
 let howWarm = false;
 function warmHow() {
-  if (howWarm) return; howWarm = true;
+  if (howWarm || phoneMQ.matches) return; // phones show four cards instead: the scene's frames never load there
+  howWarm = true;
   BEATS.flat().forEach(b => shotEl(b.name));
   (async () => { for (const im of shotImg.values()) { if (!im.src) im.src = im.dataset.src; try { await im.decode(); } catch (e) {} } })();
 }
@@ -979,6 +1084,7 @@ steps.forEach((step,i) => {
   title.replaceChildren(button);
 });
 function howFrame() {
+  if (phoneMQ.matches) return; // phones: the walkthrough is four swipe cards
   const total = how.offsetHeight - innerHeight;
   const p = reduced ? .999 : clamp(-how.getBoundingClientRect().top / total, 0, .9999);
   const i = Math.floor(p * 4), sub = p * 4 - i;
@@ -1020,6 +1126,7 @@ let ticking = false;
 const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; heroFrame(); howFrame(); }); } };
 addEventListener('scroll', onScroll, { passive: true });
 addEventListener('resize', () => { geo = null; onScroll(); });
+phoneMQ.addEventListener?.('change', () => { geo = null; ['transform', 'clipPath'].forEach(k => { media.style[k] = ''; }); onScroll(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { geo = null; onScroll(); } });
 heroFrame(); howFrame();
 
@@ -1337,7 +1444,8 @@ function fill(s) {
   $('#modalDesc').textContent = s.desc;
   $('#modalList').innerHTML = s.list.map(x => typeof x === 'string' ? `<li>${esc(x)}</li>` : `<li>${esc(x.t)} <span class="soon">Coming soon</span></li>`).join('');
   $('#modalStart').href = `${STUDIO}studio.html?start=1&from=${encodeURIComponent(s.slug)}`;
-  $('#modalFull').href = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}`;
+  // The preview has just played this page's opening; the full page opens straight onto the athlete (Astra 3b #6).
+  $('#modalFull').href = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}&intro=never`;
   $('#modalNote').textContent = `Your own words and photos, in ${s.first}’s design.`;
   phone.style.setProperty('--m-bg', s.bg);
   frame.title = `${s.name}'s page, live preview`;
@@ -1571,6 +1679,60 @@ $('#claimForm').addEventListener('submit', e => {
   // Into the Studio setup; the link name they claimed goes with them onto their new page.
   location.href = `../studio-v1/studio.html?start=1&slug=${encodeURIComponent(v)}`;
 });
+
+/* ---------- Phones (v1.9): the examples, filtered by look; each opens as the real page, full screen ---------- */
+(() => {
+  const box = $('#exp'); if (!box || !SITES.length) return;
+  const filters = box.querySelector('.exp-filters'), row = box.querySelector('.exp-row');
+  const LOOKS = ['cinematic', 'editorial', 'highlight', 'portrait', 'prospect'].filter(id => A.LOOKS && A.LOOKS[id]);
+  filters.innerHTML = `<button type="button" aria-pressed="true" data-f="">All</button>` + LOOKS.map(id => `<button type="button" aria-pressed="false" data-f="${id}">${esc(A.LOOKS[id].name)}</button>`).join('');
+  let built = false;
+  const build = (f) => {
+    row.innerHTML = SITES.filter(s => !f || s.p.design.look === f).map(s => `<button type="button" class="exp-card" data-slug="${esc(s.slug)}" aria-label="Example page: ${esc(s.name)}, ${esc(s.sport)}, ${esc(s.style)} style. Opens full screen."><span class="exp-slot" aria-hidden="true">${A.renderCard(s.p)}</span><b>${esc(s.name)}</b><small>${esc(s.sport)} · ${esc(s.style)}</small></button>`).join('');
+    row.scrollLeft = 0;
+    if (A.fitCards) { A.fitCards(row); document.fonts?.ready.then(() => requestAnimationFrame(() => A.fitCards(row))); }
+  };
+  // Built when a phone first needs it (desktop never pays for it).
+  const ensure = () => { if (!built && phoneMQ.matches) { built = true; build(''); } };
+  ensure(); phoneMQ.addEventListener?.('change', ensure);
+  filters.addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    filters.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    build(b.dataset.f);
+  });
+  // The full-screen page: the real example, its own scroll, a way back, and its style to start from.
+  const full = document.createElement('div');
+  full.className = 'ex-full'; full.setAttribute('role', 'dialog'); full.setAttribute('aria-modal', 'true'); full.setAttribute('aria-label', 'Example page');
+  full.innerHTML = `<div class="ex-full-bar"><button type="button" data-close>‹ Examples</button><small></small></div><iframe title="Example page"></iframe><div class="ex-full-cta"><p>A fictional example. At launch a published page shows the basics; stats and some sections stay in your Studio for now.</p><a href="#">Start with this style</a></div>`;
+  document.body.appendChild(full);
+  const frame = full.querySelector('iframe'), tag = full.querySelector('small'), start = full.querySelector('.ex-full-cta a'), close = full.querySelector('[data-close]');
+  let opener = null;
+  // Everything behind the dialog (bar, page, footer) is out of reach while it's open (Astra v1.9 #6).
+  const behind = () => [...document.body.children].filter(n => n !== full && n.tagName !== 'SCRIPT');
+  const shut = () => {
+    if (!full.classList.contains('is-in')) return;
+    full.classList.remove('is-in'); document.body.style.overflow = '';
+    behind().forEach(n => n.removeAttribute('inert'));
+    setTimeout(() => { if (!full.classList.contains('is-in')) frame.src = 'about:blank'; }, 450);
+    (phoneMQ.matches ? opener : document.querySelector('#carousel .card[tabindex="0"]'))?.focus({ preventScroll: true });
+  };
+  row.addEventListener('click', e => {
+    const b = e.target.closest('[data-slug]'); if (!b) return;
+    const s = SITES.find(x => x.slug === b.dataset.slug); if (!s) return;
+    opener = b;
+    tag.textContent = `Example · ${s.style} · ${s.sport}`;
+    start.href = `${STUDIO}studio.html?start=1&from=${encodeURIComponent(s.slug)}`;
+    frame.src = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}&embed=1`;
+    document.body.style.overflow = 'hidden';
+    behind().forEach(n => n.setAttribute('inert', ''));
+    // Focus moves in once the dialog is visible (a hidden button can't take focus).
+    requestAnimationFrame(() => { full.classList.add('is-in'); close.focus({ preventScroll: true }); });
+  });
+  // Turned sideways past the phone layout, the dialog closes properly instead of leaving the page locked (Astra v1.9 #3).
+  phoneMQ.addEventListener?.('change', () => { if (!phoneMQ.matches) shut(); });
+  close.addEventListener('click', shut);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && full.classList.contains('is-in')) shut(); });
+})();
 })();
 </script>
 </body>

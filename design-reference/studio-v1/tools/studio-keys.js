@@ -9,8 +9,8 @@ module.exports = async (t) => {
   await t.ev(`localStorage.clear(); location.href = location.pathname + '?ex=jordan-bell'; return 1`);
   await t.sleep(4000);
   const sheet = () => t.ev('return document.getElementById("panel").dataset.sheet');
-  for (let i = 0; i < 3 && (await sheet()) !== 'half'; i++) { await t.clickSel('#sheet-handle'); await t.sleep(600); }
-  expect('the sheet starts at half', (await sheet()) === 'half', await sheet());
+  // v1.9: on phones My page fills the screen (no half sheet); the field still has to clear the keyboard.
+  expect('the tools fill the screen', (await sheet()) === 'full', await sheet());
   await t.clickSel('.sec-row[data-key=stats] .sec-open'); await t.sleep(900);
   // The last text field in Stats: low in the sheet, where a keyboard would cover it.
   await t.ev(`const f = [...document.querySelectorAll('.screen input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file])')].filter((i) => i.offsetParent).pop(); f.focus({ preventScroll: true }); window.__f = f; return 1`);
@@ -22,6 +22,6 @@ module.exports = async (t) => {
   expect('keyboard up: the field sits above the keyboard', r.bottom <= KB - 8 && r.top >= 0 && r.focused, r);
   await t.ev(`delete VisualViewport.prototype.height; Object.defineProperty(VisualViewport.prototype, 'height', { configurable: true, get: () => innerHeight }); visualViewport.dispatchEvent(new Event('resize')); return 1`);
   await t.sleep(700);
-  expect('keyboard down: the sheet goes back to half', (await sheet()) === 'half', await sheet());
+  expect('keyboard down: the tools still fill the screen', (await sheet()) === 'full', await sheet());
   t.log('PROBLEMS ' + (problems.length ? problems.join('; ') : 'none'));
 };

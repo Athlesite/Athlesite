@@ -265,6 +265,10 @@
     function buildHome() {
       const el = h(`<div>
         <div class="panel-hint" role="note" hidden></div>
+        <div class="me-card">
+          <button type="button" class="me-cover" aria-label="Preview your page"><span class="me-art" aria-hidden="true"></span></button>
+          <div class="me-text"><b class="me-name"></b><span class="me-look"></span><span class="me-url"></span><small class="me-note"></small></div>
+        </div>
         <div class="design-card">
           <button type="button" class="design-open">
             <span class="design-look"></span>
@@ -282,6 +286,7 @@
       // Astra A1. A hidden section is an intentional choice.
       const next = h('<aside class="next-edit" aria-label="Next step"><div><small></small><button type="button" class="next-task"></button></div><button type="button" class="next-hide" aria-label="Dismiss next step">×</button></aside>');
       el.prepend(next);
+      el.prepend(el.querySelector('.me-card')); // phones: the athlete's own cover comes first (hidden on computers)
       const task = next.querySelector('.next-task');
       next.querySelector('.next-hide').onclick = () => { quiet = true; next.hidden = true; el.querySelector('.design-open').focus({preventScroll:true}); };
       function suggest(p) {
@@ -448,7 +453,30 @@
         grip.addEventListener('pointercancel', onUp);
       }
 
+      // v1.9 phones: My page opens on the athlete's own public cover, name, look and address (Mobile 03);
+      // the look itself is the Design tab's job there. Tap the cover to see the page.
+      let meKey = '';
+      el.querySelector('.me-cover').addEventListener('click', (e) => { if (S.phoneDock) S.phoneDock.preview(el.querySelector('.me-art')); });
+      function syncMe(p) {
+        const look = lookOf(p), pal = look.palettes.find((x) => x.id === p.design.palette) || look.palettes[0];
+        el.querySelector('.me-name').textContent = A.fullName ? A.fullName(p.data) || 'Your name' : 'Your name';
+        el.querySelector('.me-look').textContent = `${look.name} · ${pal.label}`;
+        el.querySelector('.me-url').textContent = `athlesite.com/${p.data.slug || 'yourname'}`;
+        const live = S.publishState && S.publishState.live && S.publishState.live();
+        el.querySelector('.me-note').textContent = live ? 'Live' : 'Goes live when you publish';
+        if (!A.renderCard) return;
+        // Public fields first, then a photo stored on this device becomes a loaded URL, as Design does (Astra v1.9 #2:
+        // an uploaded cover showed initials here). Until it loads the URL is '', so the key changes when it arrives.
+        const pub0 = A.publicView ? A.publicView(p) : p, pub = S.photos ? S.photos.resolve(pub0) : pub0;
+        const key = JSON.stringify([pub.design, pub.data.firstName, pub.data.lastName, pub.data.heroPhotoUrl, pub.data.heroPhotoPositionX, pub.data.heroPhotoPositionY, pub.data.sport, pub.data.position, pub.data.classYear]);
+        if (key === meKey) return; meKey = key;
+        const href = A.cardFonts && A.cardFonts(pub);
+        if (href && !document.querySelector(`link[href="${href}"]`)) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+        el.querySelector('.me-art').innerHTML = A.renderCard(pub);
+        if (A.fitCards) requestAnimationFrame(() => A.fitCards(el.querySelector('.me-card')));
+      }
       function syncCard(p) {
+        syncMe(p);
         const look = lookOf(p), pal = look.palettes.find((x) => x.id === p.design.palette) || look.palettes[0];
         const type = (look.types || []).find((t) => t.id === p.design.type) || (look.types || [])[0];
         loadLookFonts(look);

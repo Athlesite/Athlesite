@@ -31,6 +31,8 @@
   // How much of the page each sheet height covers (the preview keeps picked things above it).
   const sheetCover = (state) => (!narrow() || state === 'away' ? 0 : state === 'full' ? innerHeight : state === 'half' ? innerHeight * 0.52 : 132);
   function setSheet(state) {
+    // v1.9 phones: My page and Design fill the screen; Preview is the page alone. No in-between heights.
+    if (S.phoneDock && S.phoneDock.on() && (state === 'peek' || state === 'half')) state = 'full';
     panelEl.dataset.sheet = state;
     sizes.forEach((b,i) => b.setAttribute('aria-pressed',String(state === SHEET[i]))); // Astra A4
     if (onSheet) onSheet(state);
@@ -134,6 +136,7 @@
   const jump = document.createElement('select');
   jump.className = 'tool-jump'; jump.setAttribute('aria-label','Jump to another section');
   const panel = S.createPanel($('#panel-inner'), { preview, announce, onScreen(id) {
+    if (S.phoneDock) S.phoneDock.screen(id);
     if (narrow() && id !== 'home' && panelEl.dataset.sheet === 'peek') setSheet('half');
     jump.hidden = id === 'home';
     jump.replaceChildren(new Option('Jump to…',''),new Option('Design','design'));
@@ -226,7 +229,8 @@
   S.publish.attach($('#publish-btn'), {
     get: () => store.get(),
     setSlug: (slug) => store.commit((d) => { d.data.slug = slug; }, { kind: 'content', key: 'slug' }),
-    visit: () => { mode.set('visitor'); showMode('visitor'); },
+    // Phones: through the dock, so Preview is marked and My page / Design lead back (Astra v1.9 #1).
+    visit: () => { if (S.phoneDock && S.phoneDock.on()) S.phoneDock.preview(); else { mode.set('visitor'); showMode('visitor'); } },
     subscribe: store.subscribe,
     // "Add your first name to publish": straight to the field (the Cover screen holds the name).
     editName: () => { mode.set('edit'); showMode('edit'); panel.go('section:cover'); setTimeout(() => panel.focusField('name'), 380); },
@@ -321,15 +325,13 @@
         if (replacing) store.commit((d) => { d.data = p.data; d.design = p.design; }, { kind: 'load' });
         else store.load(p);
         panel.go('home', { back: true, focusTitle: false });
-        // One tip, on the panel's home screen, about where the other looks are. On phones the
-        // sheet rises halfway so the tip (and the tools) can be seen, with the page above it.
-        if (narrow()) setSheet('half');
+        // Phones open on the athlete's own cover, name and all, with the tools lowered (Peek): the first thing
+        // they see is their page, not a sheet over it (Astra 3b #2). One hint at a time: the next-step row
+        // covers what to do; the style tip only appears when the page borrowed an example's style.
+        if (narrow() && S.phoneDock) S.phoneDock.reveal(); else if (narrow()) setSheet('peek');
         const lookName = A.LOOKS[p.design.look].name;
-        panel.hint({
-          text: start.name ? `Your page starts in ${start.name}’s style (${lookName}).` : `Your page starts in ${lookName}. Try four more looks in Design.`,
-          action: 'Try the other looks',
-        });
-        announce('Your page is ready. Click anything on it to change it.');
+        if (start.name) panel.hint({ text: `Your page starts in ${start.name}’s style (${lookName}).`, action: 'Try the other looks' });
+        announce(narrow() ? 'Your page is ready. Choose Make it yours to edit it.' : 'Your page is ready. Click anything on it to change it.');
       },
       onOpenFile: (close) => { afterOpen = close; fileInput.click(); },
       onCancel: () => { afterOpen = null; settleAddress(); },
@@ -373,10 +375,198 @@
   }
   addEventListener('keydown', keys);
 
+  /*
+   * — v1.9 phones: the dock (My page · Design · your own cover) —
+   * Mobile 05 (Astra, 2026-12-20), approved by Willy. The tools are the whole screen (My page, Design) or away
+   * (Preview: the page as a visitor sees it). The pill that marks the tab is one physical piece: an exact
+   * damped spring (frame-rate independent) carries it, it stretches along its path and thins a little, and a
+   * second tap turns it round mid-flight with its momentum. It changes width by moving two round ends and
+   * scaling a 1px middle, so nothing is laid out while it moves. Your cover is the Preview button; the page
+   * grows out of it. The dock tucks away while you scroll down and in Preview after a moment.
+   * Calm, Off and reduced motion: everything just changes.
+   */
+  (() => {
+    const dock = document.createElement('nav');
+    dock.className = 'dock'; dock.setAttribute('aria-label', 'Studio');
+    dock.innerHTML = `<span class="dock-spring" aria-hidden="true"><i></i><b></b><i></i></span>
+      <button type="button" class="dock-word" data-tab="page">My page</button>
+      <button type="button" class="dock-word" data-tab="design">Design</button>
+      <button type="button" class="dock-me" data-tab="preview" aria-label="Preview your page"><span class="dock-me-art" aria-hidden="true"></span></button>`;
+    document.body.appendChild(dock);
+    const spring = dock.querySelector('.dock-spring'), [capL, mid, capR] = spring.children, art = dock.querySelector('.dock-me-art');
+    const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || ['calm', 'off'].includes(store.get().design.motion);
+    let tab = 'page', screenId = 'home', hideTimer = 0;
+    const on = () => narrow();
+    // An exact damped spring between input events: x(t) for stiffness k, damping c (mass 1).
+    const evolve = (st, dt, k, c) => {
+      const a = c / 2, w = Math.sqrt(k - a * a), q = st.x - st.target, h = (st.v + a * q) / w, z = Math.exp(-a * dt), co = Math.cos(w * dt), si = Math.sin(w * dt);
+      st.x = st.target + z * (q * co + h * si);
+      st.v = z * ((w * h - a * q) * co - (w * q + a * h) * si);
+    };
+    const center = { x: 0, v: 0, target: 0 }, width = { x: 0, v: 0, target: 0 };
+    let active = false, last = 0, raf = 0;
+    function paint() {
+      const speed = Math.min(1, Math.abs(center.v) / 1430), r = 23, wd = Math.max(46, width.x), half = wd / 2 - r;
+      spring.style.transform = `translate3d(${center.x.toFixed(2)}px,0,0) scale(${(1 + 0.2 * speed).toFixed(3)},${(1 - 0.12 * speed).toFixed(3)})`;
+      capL.style.transform = `translateX(${(-half - r).toFixed(2)}px)`;
+      capR.style.transform = `translateX(${(half - r).toFixed(2)}px)`;
+      mid.style.transform = `translateX(${(-half).toFixed(2)}px) scaleX(${Math.max(0.001, 2 * half).toFixed(2)})`;
+    }
+    function rest() { for (const st of [center, width]) { st.x = st.target; st.v = 0; } active = false; cancelAnimationFrame(raf); raf = 0; }
+    function step(t) {
+      const dt = Math.max(0, (t - last) / 1000); last = Math.max(t, last);
+      evolve(center, dt, 515, 30); evolve(width, dt, 500, 33);
+      if ([center, width].every((st) => Math.abs(st.x - st.target) < 0.06 && Math.abs(st.v) < 1)) rest();
+      paint();
+    }
+    const tick = (t) => { raf = 0; if (!active) return; step(t); if (active) raf = requestAnimationFrame(tick); };
+    function aim(instant) {
+      const b = dock.querySelector(`[data-tab="${tab}"]`); if (!b) return;
+      const t = performance.now();
+      if (active) step(t);
+      center.target = b.offsetLeft + b.offsetWidth / 2; width.target = b.offsetWidth;
+      if (instant || still() || !b.offsetWidth) { rest(); paint(); return; }
+      active = true; last = t; if (!raf) raf = requestAnimationFrame(tick);
+    }
+    function mark() {
+      dock.querySelectorAll('[data-tab]').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+      aim(false);
+    }
+    // Out of reach (a section's editor, the reveal, wider screens) the dock is inert, so Tab never lands on a
+    // button below the screen. Merely tucked (scrolling down) it stays in the Tab order and comes back on focus.
+    const reach = () => { const html = document.documentElement; dock.inert = !on() || html.classList.contains('dock-away') || html.classList.contains('is-reveal'); };
+    const tuck = (yes) => { clearTimeout(hideTimer); if (yes && dock.contains(document.activeElement)) return; dock.classList.toggle('is-tucked', !!yes); };
+    dock.addEventListener('focusin', () => tuck(false));
+    // The cover thumbnail: the public cover, as a visitor sees it (no jersey number).
+    let artKey = '';
+    function drawArt() {
+      if (!A.renderCard) return;
+      const p = store.get(), pub0 = A.publicView ? A.publicView(p) : p, pub = S.photos ? S.photos.resolve(pub0) : pub0, key = JSON.stringify([pub.design, pub.data.firstName, pub.data.lastName, pub.data.heroPhotoUrl, pub.data.heroPhotoPositionX, pub.data.heroPhotoPositionY, pub.data.sport, pub.data.position]);
+      if (key === artKey) return; artKey = key;
+      const href = A.cardFonts && A.cardFonts(pub);
+      if (href && !document.querySelector(`link[href="${href}"]`)) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+      art.innerHTML = A.renderCard(pub);
+      dock.querySelector('.dock-me').setAttribute('aria-label', `Preview your page${A.fullName ? ', ' + A.fullName(p.data) : ''}`);
+    }
+    let artTimer = 0;
+    store.subscribe(() => { clearTimeout(artTimer); artTimer = setTimeout(drawArt, 250); });
+    if (S.photos) S.photos.onLoaded(() => { if (on()) drawArt(); }); // an uploaded cover arrives after the first draw
+    // The page grows out of the thumbnail that was tapped.
+    // Transform and opacity only (composited), from the thumbnail's centre (Astra v1.9 #11).
+    function growFrom(el) {
+      const cv = $('#canvas'); if (!el || still() || !cv.animate) return;
+      const r = el.getBoundingClientRect(), c = cv.getBoundingClientRect(); if (!r.width || !c.width) return;
+      const s0 = Math.max(0.08, Math.min(1, r.width / c.width));
+      cv.animate([{ transformOrigin: `${r.left + r.width / 2 - c.left}px ${r.top + r.height / 2 - c.top}px`, transform: `scale(${s0.toFixed(3)})`, opacity: 0.2 },
+        { transformOrigin: `${r.left + r.width / 2 - c.left}px ${r.top + r.height / 2 - c.top}px`, transform: 'none', opacity: 1 }],
+        { duration: 420, easing: 'cubic-bezier(.23,1,.32,1)' });
+    }
+    function go(next, from) {
+      if (!on()) return;
+      const was = tab; tab = next; tuck(false); settleUntil = Date.now() + 900;
+      if (next === 'preview') {
+        // The dock stays in reach in Preview (a short page has nothing to scroll, so a tucked dock never came
+        // back, Astra v1.9 #1): it only tucks while scrolling down, like the page's own bars.
+        document.documentElement.classList.remove('dock-away');
+        if (!document.body.classList.contains('is-visitor')) { showMode('visitor'); mode.set('visitor', true); }
+        if (was !== 'preview') growFrom(from);
+      } else {
+        if (document.body.classList.contains('is-visitor')) { showMode('edit'); mode.set('edit', true); }
+        setSheet('full');
+        const inSection = screenId !== 'home' && screenId !== 'design';
+        if (next === 'design' && screenId !== 'design') panel.go('design', { focusTitle: false });
+        // From Preview, My page goes back to the editor that was open (its own Back leads home).
+        if (next === 'page' && screenId !== 'home' && !(was === 'preview' && inSection)) panel.go('home', { back: true, focusTitle: false });
+        if (next === 'page' && was === 'preview' && inSection) document.documentElement.classList.add('dock-away');
+      }
+      reach();
+      mark();
+      document.documentElement.dataset.tab = tab;
+    }
+    dock.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab, b.dataset.tab === 'preview' ? art : null); });
+    // Tuck while scrolling down (tools or page); back on the way up or at the top.
+    // Only scrolling the athlete does counts: a page that rebuilds or restores its place also scrolls, and that
+    // used to tuck the dock the moment Preview opened (a short page then had no way back, Astra v1.9 #1).
+    let lastInput = 0, settleUntil = 0; // settleUntil: a switch moves things for a moment; that isn't scrolling
+    const touched = () => { lastInput = Date.now(); };
+    const listenInput = (w) => ['pointerdown', 'touchmove', 'wheel', 'keydown'].forEach((ev) => w.addEventListener(ev, touched, { passive: true, capture: true }));
+    listenInput(window);
+    const watch = (node, read) => {
+      let prev = read(), run = 0;
+      node.addEventListener('scroll', () => {
+        const y = read(), d = y - prev; prev = y; if (!d) return;
+        if (Date.now() - lastInput > 1200 || Date.now() < settleUntil) { run = 0; return; }
+        if (Math.sign(d) !== Math.sign(run)) run = 0;
+        run += d;
+        if (run > 8 && y > 18) { tuck(true); run = 0; }
+        else if (run < -5 || y <= 0) { tuck(false); run = 0; }
+      }, { passive: true, capture: true });
+    };
+    watch(panelEl, () => { if (tab === 'preview') return 0; const sc = panelEl.querySelector('.screen.is-on, .screen:last-child'); return sc ? sc.scrollTop : 0; });
+    const hookFrames = () => document.querySelectorAll('.pv-frame').forEach((f) => {
+      const w = f.contentWindow; if (!w || w.__dockWatch) return;
+      try { w.__dockWatch = true; listenInput(w); watch(w, () => w.scrollY); } catch (e) {}
+    });
+    new MutationObserver(hookFrames).observe($('#canvas'), { childList: true, subtree: true });
+    setInterval(hookFrames, 1500); // a page rebuilt in place keeps its frame but gets a new window
+    // The reveal after setup: the new page, full screen, its opening playing; then "Make it yours".
+    const card = document.createElement('div');
+    card.className = 'reveal-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Your page is ready'); card.hidden = true;
+    document.body.appendChild(card);
+    function reveal() {
+      if (!on()) return;
+      const first = store.get().data.firstName || '';
+      card.innerHTML = `<small>Private draft · only you can see it</small><h2>This is your page${first ? ', ' + first.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])) : ''}.</h2><p>Add your film and a few lines about how you play, then publish when it’s ready.</p><button type="button" class="btn btn-publish reveal-go">Make it yours</button><button type="button" class="link-btn reveal-later">Keep looking</button>`;
+      document.documentElement.classList.add('is-reveal');
+      go('preview'); tuck(true); clearTimeout(hideTimer); reach();
+      if (!still()) requestAnimationFrame(() => preview.play && preview.play());
+      // The card's buttons are only reachable while it's up; focus moves to it when it arrives (Astra v1.9 #12).
+      const up = () => { card.classList.add('is-up'); card.inert = false; card.querySelector('.reveal-go').focus({ preventScroll: true }); };
+      card.hidden = false; card.classList.remove('is-up'); card.inert = true;
+      setTimeout(up, still() ? 0 : 2600);
+      card.querySelector('.reveal-go').onclick = () => { card.hidden = true; document.documentElement.classList.remove('is-reveal'); go('page'); dock.querySelector('[data-tab="page"]').focus({ preventScroll: true }); };
+      card.querySelector('.reveal-later').onclick = () => { card.classList.remove('is-up'); card.inert = true; setTimeout(up, 5000); };
+    }
+    function sync() {
+      document.documentElement.classList.toggle('has-dock', on());
+      if (!on()) { tuck(false); reach(); delete document.documentElement.dataset.tab; return; }
+      drawArt();
+      tab = document.body.classList.contains('is-visitor') ? 'preview' : screenId === 'design' ? 'design' : 'page';
+      // Visitor chosen on a wide screen and then narrowed: the tools move away and the dock is in reach (Astra v1.9 #5).
+      if (tab === 'preview') { if (panelEl.dataset.sheet !== 'away') setSheet('away'); document.documentElement.classList.remove('dock-away'); }
+      else { if (panelEl.dataset.sheet !== 'full') setSheet('full'); document.documentElement.classList.toggle('dock-away', screenId !== 'home' && screenId !== 'design'); }
+      reach();
+      document.documentElement.dataset.tab = tab;
+      dock.querySelectorAll('[data-tab]').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+      requestAnimationFrame(() => aim(true));
+    }
+    S.phoneDock = {
+      on,
+      reveal,
+      preview: (fromEl) => go('preview', fromEl),
+      // A section's own editor has its own Back; the dock steps aside there.
+      screen(id) {
+        screenId = id;
+        document.documentElement.classList.toggle('dock-away', on() && id !== 'home' && id !== 'design');
+        if (id === 'home' || id === 'design') tuck(false); // a new screen starts with the dock in reach
+        reach();
+        if (!on() || document.body.classList.contains('is-visitor')) return;
+        const t = id === 'design' ? 'design' : 'page';
+        if (t !== tab) { tab = t; document.documentElement.dataset.tab = tab; mark(); }
+      },
+    };
+    addEventListener('resize', () => { clearTimeout(sync._t); sync._t = setTimeout(sync, 120); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && on() && tab === 'preview' && !document.documentElement.classList.contains('is-reveal') && !document.querySelector('dialog[open]')) go('page'); });
+    // The top bar's Edit/Visitor switch (still there for keyboards and on computers) keeps the dock in step.
+    document.getElementById('mode-slot').addEventListener('click', () => setTimeout(() => { if (on()) sync(); }, 0));
+    sync();
+  })();
+
   // — Start: ?a=<athlete> loads a test athlete; otherwise the last saved page; with no saved page
   //   (or ?start, e.g. the homepage's "Start with this style" with ?look=…) the first run —
   store.subscribe((p, change) => {
     panelEl.classList.toggle('still-tools', ['calm','off'].includes(p.design.motion)); // Astra A4
+    document.documentElement.classList.toggle('still-studio', ['calm','off'].includes(p.design.motion)); // and the dock, reveal (Astra v1.9 #11)
     // While typing, the page catches up a moment after you pause instead of rebuilding per key.
     preview.update(p, { delay: change && change.kind === 'content' && change.key ? 320 : 0 });
     panel.sync(p, change);

@@ -9,7 +9,7 @@ module.exports = async (t) => {
   expect('no test dropdown in the live Studio', !(await t.ev('return document.querySelector(".test-pick")')), 'shown');
   const W = await t.ev('return innerWidth');
   if (W < 800) for (let i = 0; i < 3 && (await t.ev('return document.getElementById("panel").dataset.sheet')) !== 'full'; i++) { await t.clickSel('#sheet-handle'); await t.sleep(600); }
-  await t.clickSel('.design-open'); await t.sleep(1500);
+  await t.clickSel((await t.ev('return innerWidth < 800')) ? '.dock [data-tab=design]' : '.design-open'); await t.sleep(1500);
   expect('18 styles in Design', (await t.ev('return document.querySelectorAll(".style-card").length')) === 18, await t.ev('return document.querySelectorAll(".style-card").length'));
   await t.shot('styles-' + W);
   await t.clickSel('.style-card[data-ex=aaliyah-grant]'); await t.sleep(1800);

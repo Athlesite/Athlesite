@@ -22,6 +22,35 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /**
+   * Phones: while the on-screen keyboard is up, keep the whole form (field, main button, resend and notes)
+   * above it, scrolling the setup screen as far as it takes without pushing the field off the top. The screen
+   * gets the keyboard's height as extra room at the bottom so it can scroll that far (Astra 3b #4).
+   */
+  function keysAware(stage) {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const base = parseFloat(getComputedStyle(stage).paddingBottom) || 0;
+    const fit = () => {
+      const keys = Math.max(0, innerHeight - vv.height - vv.offsetTop);
+      stage.style.paddingBottom = keys > 80 ? base + keys + 'px' : '';
+      const el = document.activeElement;
+      if (keys <= 80 || !el || !stage.contains(el) || !el.matches('input,select,textarea')) return;
+      requestAnimationFrame(() => {
+        const form = el.closest('form, .fr-form') || el, step = el.closest('.fr-step');
+        const bottom = vv.offsetTop + vv.height - 12, top = vv.offsetTop + 12;
+        let want = form.getBoundingClientRect().bottom - bottom;
+        const extra = step && step.querySelector('.fr-proto, .fr-resend');
+        if (extra) want = Math.max(want, extra.getBoundingClientRect().bottom - bottom);
+        const room = el.getBoundingClientRect().top - top; // never past the field itself
+        const by = Math.min(want, room);
+        if (by > 0) stage.scrollTop += by;
+      });
+    };
+    vv.addEventListener('resize', fit);
+    stage.addEventListener('focusin', () => setTimeout(fit, 300));
+  }
   const SPORTS = Object.keys(A.SPORT_CATALOG).filter((k) => k !== 'other');
   const STEPS = 5;
 
@@ -67,6 +96,7 @@
       <div class="fr-stage"></div>
     </div>`);
     const stage = root.querySelector('.fr-stage'), bar = root.querySelector('.fr-progress');
+    keysAware(stage);
     // The editor behind the setup is out of reach (Tab, clicks, screen readers) until it closes;
     // the live region and toasts stay so messages still reach the athlete.
     const behind = [...document.body.children].filter((el) => !el.inert && !el.matches('script,#studio-live,.toast'));
@@ -369,7 +399,7 @@
         const el = h(`<div class="fr-step">${head(4, 'Add a cover photo?', 'A game shot or a portrait. It goes at the top of your page; you can change it any time.')}
           <div class="fr-drop">
             <div class="fr-drop-shot"${st.photo ? '' : ' hidden'}><img alt="Your cover photo"></div>
-            <div class="fr-drop-say"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Drop a photo here</span></div>
+            <div class="fr-drop-say"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span class="for-mouse">Drop a photo here</span><span class="for-touch">Tap to choose a photo</span></div>
           </div>
           <p class="fr-note" hidden></p>
           <div class="fr-actions"><button type="button" class="btn btn-go fr-next"${st.photo ? '' : ' hidden'}>Build my page<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><span class="fr-pick"></span><button type="button" class="fr-skip"></button></div>
@@ -398,6 +428,9 @@
         const picker = S.photoInput.fileButton('Choose a photo', false, take);
         el.querySelector('.fr-pick').append(picker.el);
         S.photoInput.dropZone(el.querySelector('.fr-drop'), take);
+        // The whole area opens the picker too (on a phone it's the obvious thing to tap). The button stays for
+        // keyboards and screen readers (Astra 3b #13).
+        el.querySelector('.fr-drop').addEventListener('click', () => { if (!st.photo) picker.input.click(); });
         goBtn.addEventListener('click', finish);
         skip.addEventListener('click', () => { if (st.photo) { st.photo = null; show(); } else finish(); });
         const save = el.querySelector('.fr-save');
@@ -426,8 +459,14 @@
         (el._focus || (() => el.querySelector('.fr-q').focus({ preventScroll: true })))();
       };
       if (!old || reduced()) { if (old) old.remove(); enter(); return; }
-      old.style.pointerEvents = 'none';
-      old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${dir * -20}px)` }], { duration: 150, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'forwards' }).onfinish = () => { old.remove(); enter(); };
+      // The old question leaves while the new one arrives, in the same tap: no blank frame between them, and
+      // the next field takes focus right away, so a phone's keyboard can stay up (Astra 3b #8). The old one
+      // is lifted out of the flow exactly where it sits on screen.
+      const top = old.offsetTop - stage.scrollTop, left = old.offsetLeft, width = old.offsetWidth;
+      Object.assign(old.style, { position: 'absolute', top: top + 'px', left: left + 'px', width: width + 'px', margin: '0', pointerEvents: 'none' });
+      old.setAttribute('aria-hidden', 'true');
+      old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${dir * -20}px)` }], { duration: 150, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'forwards' }).onfinish = () => old.remove();
+      enter();
     }
     go(0);
     return { close };
@@ -449,6 +488,7 @@
       <div class="fr-stage"></div>
     </div>`);
     const stage = root.querySelector('.fr-stage');
+    keysAware(stage);
     const behind = [...document.body.children].filter((el) => !el.inert && !el.matches('script,#studio-live,.toast'));
     behind.forEach((el) => { el.inert = true; });
     document.body.append(root);

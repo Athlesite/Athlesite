@@ -63,10 +63,10 @@ module.exports = async (t) => {
     await shot('editor');
   });
 
-  // On a phone, editing in earnest means pulling the sheet all the way up (the handle steps peek → half → full).
-  if (W < 800) await step('sheet up', async () => {
-    for (let i = 0; i < 3 && (await t.ev('return document.getElementById("panel").dataset.sheet')) !== 'full'; i++) { await t.clickSel('#sheet-handle'); await t.sleep(550); }
-    expect('the sheet goes up to full', (await t.ev('return document.getElementById("panel").dataset.sheet')) === 'full', await t.ev('return document.getElementById("panel").dataset.sheet'));
+  // v1.9 phones: setup ends on the reveal; "Make it yours" opens My page, the tools filling the screen.
+  if (W < 800) await step('make it yours', async () => {
+    await t.sleep(2800); await t.clickSel('.reveal-go'); await t.sleep(900);
+    expect('My page fills the screen', (await t.ev('return document.getElementById("panel").dataset.sheet')) === 'full' && (await t.ev('return document.documentElement.dataset.tab')) === 'page', await t.ev('return document.getElementById("panel").dataset.sheet'));
   });
 
   await step('cover', async () => {
@@ -179,7 +179,7 @@ module.exports = async (t) => {
 
   await step('look', async () => {
     await t.ev(`const b = document.querySelector('.back'); if (b && !b.hidden) b.click(); return 1`); await t.sleep(450);
-    await t.clickSel('.design-open'); await t.sleep(700);
+    await t.clickSel(W < 800 ? '.dock [data-tab=design]' : '.design-open'); await t.sleep(900); // v1.9 phones: Design is a dock tab
     await shot('design');
     await t.clickSel('.look-cards [data-v=editorial]'); await t.sleep(1800);
     expect('look changed to Editorial', (await t.ev('return Athlesite.studio.store.get().design.look')) === 'editorial', 'not editorial');

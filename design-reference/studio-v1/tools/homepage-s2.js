@@ -13,6 +13,63 @@ module.exports = async (t) => {
   const expect = (label, ok, got) => { t.log((ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) problems.push(label); };
   const W = await t.ev(`return innerWidth`), H = await t.ev(`return innerHeight`);
   const tag = W < 640 ? 'phone' : 'desk';
+  // v1.9 phones (≤640px): no carousel or pop-up preview. Examples are filtered by look and swiped; one opens as the
+  // real page, full screen (no phone inside the phone), with a way back and "Start with this style".
+  if (W <= 640) {
+    await t.ev(`document.getElementById('styles').scrollIntoView({block:'start'}); return 1`); await t.sleep(1500);
+    const page = await t.ev(`const pins=[];document.querySelectorAll('body *').forEach(el=>{const cs=getComputedStyle(el);if(cs.position==='sticky'&&el.offsetParent){const x=(el.parentElement.offsetHeight-el.offsetHeight)/innerHeight;if(x>.3)pins.push(String(el.className))}});
+      return {screens:+(document.documentElement.scrollHeight/innerHeight).toFixed(1),pins,looks:getComputedStyle(document.getElementById('looks')).display,carousel:getComputedStyle(document.getElementById('carousel')).display,
+        cards:document.querySelectorAll('.exp-card').length,filters:[...document.querySelectorAll('.exp-filters button')].map(b=>b.textContent)}`);
+    expect('phone: nothing pins while scrolling', !page.pins.length, page.pins);
+    expect('phone: the page is short (under 5 screens; it was 6.25 when Willy said it was still a lot of scrolling)', page.screens < 5, page.screens);
+    expect('phone: "Five looks" folds into the filter; no carousel', page.looks === 'none' && page.carousel === 'none', page);
+    expect(`phone: all ${N} examples, with All + five looks to filter by`, page.cards === N && page.filters.join('|') === 'All|Cinematic|Editorial|Highlight|Portrait|Prospect', page);
+    const fit = await t.ev(`await document.fonts.ready; const cs=[...document.querySelectorAll('.exp-card')]; return cs.every(c=>{const r=c.querySelector('.exp-slot').getBoundingClientRect(); return r.width>=200 && Math.abs(r.width/r.height-340/460)<.02}) && cs.every(c=>c.getBoundingClientRect().height>=44)`);
+    expect('phone: cards are big enough to read and tap, in the cards’ own shape', fit, fit);
+    await t.shot('s2-phone-1-examples');
+    await t.ev(`document.querySelector('.exp-filters [data-f=highlight]').click(); return 1`); await t.sleep(500);
+    const hl = await t.ev(`const cs=[...document.querySelectorAll('.exp-card')]; return {n:cs.length, all:cs.every(c=>c.querySelector('.ac-highlight'))}`);
+    expect('phone: Highlight shows only Highlight pages', hl.n >= 3 && hl.all, hl);
+    await t.ev(`document.querySelector('.exp-filters [data-f=""]').click(); return 1`); await t.sleep(400);
+    expect('phone: All brings every example back', (await t.ev(`return document.querySelectorAll('.exp-card').length`)) === N, null);
+    const first = await t.ev(`const c=document.querySelector('.exp-card'); c.click(); return c.dataset.slug`); await t.sleep(1600);
+    const open = await t.ev(`const f=document.querySelector('.ex-full'), r=f.getBoundingClientRect(); return {in:f.classList.contains('is-in'), full:Math.round(r.width)===innerWidth && Math.round(r.height)===innerHeight && r.top===0,
+      src:f.querySelector('iframe').getAttribute('src'), start:f.querySelector('.ex-full-cta a').getAttribute('href'), inert:document.getElementById('main').hasAttribute('inert'), focus:document.activeElement && document.activeElement.textContent.trim()}`);
+    expect('phone: a card opens its real page full screen (no phone frame)', open.in && open.full && open.src === `../studio-v1/site.html?ex=${first}&embed=1`, open);
+    expect('phone: the page behind is out of reach; focus on "‹ Examples"', open.inert && /Examples/.test(open.focus), open);
+    expect('phone: "Start with this style" opens the setup with that design', open.start === `../studio-v1/studio.html?start=1&from=${first}`, open.start);
+    await t.shot('s2-phone-2-open');
+    await t.ev(`document.querySelector('.ex-full [data-close]').click(); return 1`); await t.sleep(700);
+    const shut = await t.ev(`return {in:document.querySelector('.ex-full').classList.contains('is-in'), inert:document.getElementById('main').hasAttribute('inert'), focus:document.activeElement && document.activeElement.dataset.slug}`);
+    expect('phone: Back closes it and returns to the card', !shut.in && !shut.inert && shut.focus === first, shut);
+    await t.ev(`document.querySelectorAll('.exp-card')[1].click(); return 1`); await t.sleep(900); await t.key('Escape'); await t.sleep(700);
+    expect('phone: Escape closes it too', !(await t.ev(`return document.querySelector('.ex-full').classList.contains('is-in')`)), null);
+    // Astra v1.9 #6: everything behind the dialog is out of reach (the bar and footer too), so Tab stays inside it.
+    await t.ev(`document.querySelectorAll('.exp-card')[2].click(); return 1`); await t.sleep(900);
+    const trap = await t.ev(`return {nav:document.getElementById('nav').inert, foot:document.querySelector('.footer').inert, main:document.getElementById('main').inert}`);
+    expect('phone: the bar, page and footer are all out of reach behind an open example', trap.nav && trap.foot && trap.main, trap);
+    await t.key('Tab'); await t.sleep(150);
+    const tab1 = await t.ev(`const a=document.activeElement; return {inside:!!a.closest('.ex-full') || a.tagName==='IFRAME' || a===document.body, what:a.className||a.tagName}`);
+    expect('phone: Tab stays in the open example', tab1.inside, tab1);
+    // Astra v1.9 #3: turned sideways past the phone layout, the example closes and the page works again.
+    await t.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true }); await t.sleep(900);
+    const turned = await t.ev(`return {in:document.querySelector('.ex-full').classList.contains('is-in'), inert:[...document.body.children].some(n=>n.inert), overflow:document.body.style.overflow}`);
+    expect('phone turned sideways with an example open: it closes, nothing left locked', !turned.in && !turned.inert && turned.overflow === '', turned);
+    await t.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await t.sleep(900);
+    await t.ev(`document.querySelectorAll('.exp-card')[1].click(); return 1`); await t.sleep(1200);
+    expect('…and turned back, an example opens normally', await t.ev(`return document.querySelector('.ex-full').classList.contains('is-in')`), null);
+    await t.key('Escape'); await t.sleep(600);
+    // Astra v1.9 #8: the Menu doesn't offer "Five looks" on a phone (that section isn't there).
+    const looksLink = await t.ev(`const a=document.querySelector('.nav-menu a[href="#looks"]'); return a ? getComputedStyle(a).display : 'none'`);
+    expect('phone: the Menu has no dead "Five looks" link', looksLink === 'none', looksLink);
+    // Astra v1.9 #4: the launch note travels with the example on phones too.
+    expect('phone: the open example says it is fictional and what a published page shows', await t.ev(`return /fictional/i.test(document.querySelector('.ex-full-cta p')?.textContent||'') && /Fictional/.test(document.querySelector('.exp-hint').textContent)`), null);
+    await t.ev(`scrollTo(0, document.documentElement.scrollHeight); return 1`); await t.sleep(600);
+    const bar = await t.ev(`return {dark:document.getElementById('nav').classList.contains('is-dark'), over:document.getElementById('claim').getBoundingClientRect().top <= 40}`);
+    expect('phone: the bar is dark exactly when it sits over the black Claim section', bar.dark === bar.over, bar);
+    t.log('PROBLEMS ' + (problems.length ? problems.join(' | ') : 'none'));
+    return;
+  }
   // The card nearest the middle of the screen (its name), and how many cards are hidden (one is "in" the phone).
   const middle = () => t.ev(`const cs=[...document.querySelectorAll('#carousel .card')];return cs.map(e=>({e,r:e.getBoundingClientRect()})).sort((a,b)=>Math.abs(a.r.left+a.r.width/2-innerWidth/2)-Math.abs(b.r.left+b.r.width/2-innerWidth/2))[0].e.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0]`);
   const hidden = () => t.ev(`return [...document.querySelectorAll('#carousel .card')].filter(e=>e.style.visibility==='hidden').map(e=>e.getAttribute('aria-label').replace(/^Example page: /, '').split(',')[0])`);
@@ -67,7 +124,7 @@ module.exports = async (t) => {
   expect('the live page loads in the phone', m.src === PAGE(mid.name) && m.screen === 1, m);
   expect('info: style · sport, four lines about their choices', /style · /.test(m.style) && m.items.length === 4, m);
   expect('"Start with this style" → the Studio setup with this design', m.start === `../studio-v1/studio.html?start=1&from=${SLUG(mid.name)}`, m.start);
-  expect('"See the full page" → the page, in a new tab', m.full === `../studio-v1/site.html?ex=${SLUG(mid.name)}` && m.fullTarget === '_blank', m);
+  expect('"See the full page" → the page, in a new tab', m.full === `../studio-v1/site.html?ex=${SLUG(mid.name)}&intro=never` && m.fullTarget === '_blank', m);
   expect('the rest of the homepage is inert while open', m.mainInert && m.navInert, m);
   expect('focus goes to Close', m.focus === 'modalClose', m.focus);
   expect('only the opened card is hidden behind the glass', JSON.stringify(await hidden()) === JSON.stringify([mid.name]), await hidden());

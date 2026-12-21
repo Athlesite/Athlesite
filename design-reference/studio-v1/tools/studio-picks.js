@@ -18,6 +18,16 @@ module.exports = async (t) => {
   const home = async () => { await t.ev(`const b = document.querySelector('.back'); if (b && !b.hidden) b.click(); if (innerWidth < 800) document.getElementById('panel').dataset.sheet = 'peek'; return 1`); await t.sleep(500); };
 
   await t.ev(`localStorage.clear(); setTimeout(() => location.href = location.pathname + '?a=jordan', 30); return 1`);
+  // v1.9 phones: editing happens from My page (Preview is what a visitor sees, so taps there act like the real
+  // page). Check that a section row opens its editor, then stop: the tap-the-page checks are for computers.
+  if (phone) {
+    await t.sleep(4000);
+    await t.clickSel('.sec-row[data-key=stats] .sec-open'); await t.sleep(900);
+    const f = await t.ev(`return { title: (document.querySelector('.panel-title h2') || {}).textContent, away: document.documentElement.classList.contains('dock-away') }`);
+    expect('phones: a section opens its editor, full screen, the dock out of the way', /Stats|numbers/i.test(f.title || '') && f.away, f);
+    t.log('PROBLEMS ' + (problems.length ? problems.join('; ') : 'none'));
+    return;
+  }
   await t.sleep(3400);
 
   // A stat on the cover (Cinematic's strip)

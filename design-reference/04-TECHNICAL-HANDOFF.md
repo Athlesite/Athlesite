@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.8`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `8d3b29c`. |
+| Latest approved frontend | tag **`design-v1.9`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `72ac1c2`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -292,3 +292,13 @@ Every change is in `design-reference/CHANGES-v1.8.md`. No new saved fields, sett
 Worth mirroring when you port: the Studio's "what visitors can see" wording and "Show in Edit" on private
 sections (A2), the next-step rules (A1), the link-only film sections (B1) and the printed coach sheet (C2).
 The homepage headline is now your line, "Your sport. Your story. Your website."
+
+## 16. `design-v1.9`: phone-first (2026-12-20, your phone test)
+
+Every change is in `design-reference/CHANGES-v1.9.md` (§5 lists Astra's pre-commit review). Phones get their own
+design; desktop is unchanged. No new saved fields, settings or contract changes.
+Worth mirroring when you port the phone Studio: the dock (My page / Design / your cover as Preview) replacing the
+Peek/Split/Full sheet, full-screen tools, the reveal after setup, and the dock's rules (always a way back from
+Preview, out of the Tab order when out of reach, tucks only on the athlete's own scrolling). To try it on a phone,
+open `design-reference/v1.9-phone.html`. `COPY-STUDIO-STATES-for-CFul.md` is the save, conflict and signed-out
+wording for your connected Studio (signed-out keeps the page hidden, as you decided).
