@@ -620,7 +620,27 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .ex-full-cta{padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid #ffffff1a}
   .ex-full-cta a{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:999px;background:var(--blue,#2563EB);color:#fff;font-weight:600;text-decoration:none}
 }
-@media(max-width:640px) and (prefers-reduced-motion:reduce){.ex-full,.ex-full.is-in{transition:none}}
+/* Willy, after v1.9: still "a lot of scrolling … to get all the way through the site" on a phone (6.25 screens).
+   Desktop spacing and desktop-only detail come off on phones: tighter sections, the why section is its headline and
+   one paragraph, the FAQ is just the questions, the footer drops the link lists the Menu already has. */
+@media(max-width:640px){
+  .section{padding-top:56px;padding-bottom:56px}
+  .how-cards{padding-top:48px}
+  .coach-list{display:none}
+  .coach-lead{margin-bottom:0}
+  .faq-intro>p{display:none}
+  .faq{row-gap:6px}
+  #qas{margin-top:4px}
+  .qa button{padding:15px 0}
+  .faq-ask{margin-top:8px}
+  .claim{padding-top:64px;padding-bottom:48px}
+  .footer{padding-top:32px}
+  .footer-links{display:none}
+  .footer-row{gap:20px}
+  .footer-mark{width:44px;height:auto}
+  .footer-word{width:150px;height:auto}
+  .footer-fine{gap:10px;margin-top:22px;padding-top:18px}
+}
 </style>
 </head>
 <body>

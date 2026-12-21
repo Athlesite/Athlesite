@@ -21,7 +21,7 @@ module.exports = async (t) => {
       return {screens:+(document.documentElement.scrollHeight/innerHeight).toFixed(1),pins,looks:getComputedStyle(document.getElementById('looks')).display,carousel:getComputedStyle(document.getElementById('carousel')).display,
         cards:document.querySelectorAll('.exp-card').length,filters:[...document.querySelectorAll('.exp-filters button')].map(b=>b.textContent)}`);
     expect('phone: nothing pins while scrolling', !page.pins.length, page.pins);
-    expect('phone: the page is short (under 7.5 screens)', page.screens < 7.5, page.screens);
+    expect('phone: the page is short (under 5 screens; it was 6.25 when Willy said it was still a lot of scrolling)', page.screens < 5, page.screens);
     expect('phone: "Five looks" folds into the filter; no carousel', page.looks === 'none' && page.carousel === 'none', page);
     expect(`phone: all ${N} examples, with All + five looks to filter by`, page.cards === N && page.filters.join('|') === 'All|Cinematic|Editorial|Highlight|Portrait|Prospect', page);
     const fit = await t.ev(`await document.fonts.ready; const cs=[...document.querySelectorAll('.exp-card')]; return cs.every(c=>{const r=c.querySelector('.exp-slot').getBoundingClientRect(); return r.width>=200 && Math.abs(r.width/r.height-340/460)<.02}) && cs.every(c=>c.getBoundingClientRect().height>=44)`);

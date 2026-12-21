@@ -19,7 +19,10 @@ the fixes from Astra's review of Willy's screen recording, all built on the real
 
 ## 2. Homepage on phones
 
-- **Nothing pins while you scroll.** 6.3 screens instead of 10.8 (it had three pinned stretches).
+- **Nothing pins while you scroll, and the page is 4.7 screens instead of 10.8** (it had three pinned stretches).
+  After the first preview Willy said it was still too long, so phones also get tighter section spacing, "Why
+  make one" as its headline and one paragraph (the three steps are desktop only), the FAQ as just the questions,
+  and a footer without the link lists the Menu already has.
 - The hero is one screen; "Your sport. Your story. Your website." stays.
 - **Examples:** all 18, filtered by look (this replaces "One athlete. Five looks." on phones), in a row you
   swipe. **Tapping one opens the real page full screen** with "‹ Examples" and "Start with this style" (no more
