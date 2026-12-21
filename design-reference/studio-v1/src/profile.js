@@ -208,7 +208,11 @@
 
   const sportOf = (d) => SPORTS[d.sport] || SPORTS.other;
   const fullName = (d) => [d.firstName, d.lastName].filter(Boolean).join(' ').trim();
-  const initials = (d) => ((d.firstName[0] || '') + (d.lastName[0] || '')).toUpperCase() || 'A';
+  // A name's first whole character, preferring a letter or digit: "🏀Alex" gives "A", "Émile" gives "É".
+  // (v1.10, Astra #03: d.firstName[0] took half of an emoji, which broke the page's icon and its render.)
+  const graphemes = (s) => { try { if (typeof Intl !== 'undefined' && Intl.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map((x) => x.segment); } catch (e) {} return Array.from(s); };
+  const firstChar = (s) => { const g = graphemes(String(s || '').trim()); return g.find((x) => /[\p{L}\p{N}]/u.test(x)) || g[0] || ''; };
+  const initials = (d) => (firstChar(d.firstName) + firstChar(d.lastName)).toUpperCase() || 'A';
   const location = (d) => [d.city, d.state].filter(Boolean).join(', ');
 
   function heightLabel(inches) {

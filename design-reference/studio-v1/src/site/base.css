@@ -50,6 +50,7 @@ button{font:inherit;color:inherit}
 .nav{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:14px;height:64px;padding:0 var(--gutter);transition:background .35s,border-color .35s,color .35s,transform .55s var(--ease),opacity .8s var(--ease)}
 .nav>*{flex-shrink:0}
 .nav-mark{font-weight:700;letter-spacing:.02em}
+@media (pointer:coarse){.nav-mark{position:relative}.nav-mark::after{content:"";position:absolute;inset:-6px -8px}} /* v1.10: a 44px target around the initials (Astra #12) */
 /* A long name gives way to initials when the nav can't fit it (site.js adds .is-short) */
 .nm-short,.nav.is-short .nm-full{display:none}
 .nav.is-short .nm-short{display:inline}
@@ -96,7 +97,7 @@ button{font:inherit;color:inherit}
 @media (prefers-reduced-transparency:reduce),(forced-colors:active){.nav-sheet{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}}
 .nav-sheet.is-open{animation:sheet-in .5s var(--ease) both}
 .nav-sheet.is-closing{animation:sheet-out .22s cubic-bezier(.23,1,.32,1) both}
-@keyframes sheet-in{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes sheet-in{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}} /* v1.10: transform and opacity only (was a clip-path sweep) */
 @keyframes sheet-out{to{opacity:0}}
 .sheet-open body{overflow:hidden}
 .nav-close{position:absolute;top:12px;right:var(--gutter);width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;color:inherit;cursor:pointer}
@@ -237,6 +238,12 @@ html[data-motion=calm].js [data-reveal]{transform:none}
 html[data-motion=calm] main *,html[data-motion=calm] main *::before,html[data-motion=calm] main *::after{animation:none!important}
 html[data-motion=calm] main{animation:calm-in .7s ease both}
 @keyframes calm-in{from{opacity:0}to{opacity:1}}
+/* v1.10 (Astra #18): the Menu follows Motion too. Calm: a short fade, the rows already in place. Off and
+   reduce-motion: it's simply there (no delays left behind by the shortened animations). */
+html[data-motion=calm] .nav-sheet.is-open{animation:calm-in .18s ease both}
+html[data-motion=calm] .nav-sheet.is-open li{animation:none}
+html[data-motion=off] .nav-sheet.is-open,html[data-motion=off] .nav-sheet.is-open li{animation:none!important}
+@media (prefers-reduced-motion:reduce){.nav-sheet.is-open,.nav-sheet.is-open li{animation:none!important}}
 /* Once the name is landing, no look-specific clipping may cut its edges. */
 .intro.is-out .intro-name{clip-path:none!important}
 .intro-name *{transition:color .45s}

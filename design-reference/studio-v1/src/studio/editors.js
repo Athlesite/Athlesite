@@ -117,9 +117,15 @@
     const el = h(`<div class="photo-edit" data-fieldkey="heroPhoto">
       <div class="photo-stage" hidden><img alt=""><span class="focus-dot" aria-hidden="true"></span></div>
       <div class="photo-empty"><p>No cover photo yet. A tall, well-lit photo of you in action or in uniform works best.</p></div>
-      <div class="crops" hidden aria-hidden="true">
-        <figure><div class="crop crop-wide"><img alt=""></div><figcaption>Computer</figcaption></figure>
-        <figure><div class="crop crop-tall"><img alt=""></div><figcaption>Phone</figcaption></figure>
+      <div class="crops" hidden>
+        <p class="crops-h">Where your photo travels</p>
+        <div class="crops-row" aria-hidden="true">
+          <figure class="cc-phone"><div class="cc-frame"></div><figcaption>Phone</figcaption></figure>
+          <div class="cc-col">
+            <figure class="cc-laptop"><div class="cc-frame"></div><figcaption>Laptop</figcaption></figure>
+            <figure class="cc-link"><div class="cc-frame"></div><figcaption>Shared link</figcaption></figure>
+          </div>
+        </div>
       </div>
       <label class="zoom" hidden><span>Zoom</span><input type="range" min="1" max="1.8" step="0.01"></label>
       <p class="photo-warn" hidden></p>
@@ -128,6 +134,41 @@
     const stage = el.querySelector('.photo-stage'), stageImg = stage.querySelector('img'), dot = stage.querySelector('.focus-dot');
     const empty = el.querySelector('.photo-empty'), crops = el.querySelector('.crops'), zoomLabel = el.querySelector('.zoom'), zoom = zoomLabel.querySelector('input');
     const warn = el.querySelector('.photo-warn'), buttons = el.querySelector('.photo-buttons');
+    // v1.10 crop check (Astra): one focus point, three real places it travels. The public page at phone and
+    // laptop size (its own look, mirroring and all) and the link image, built by the real renderers. Rebuilt a
+    // moment after you stop moving; the new one swaps in only once loaded, so nothing flashes.
+    const NO_MOTION = '<style>*,*::before,*::after{transition:none!important;animation:none!important}[data-reveal]{opacity:1!important;transform:none!important}html{scrollbar-width:none}</style>';
+    const shot = (box, w, hgt) => {
+      let cur = null, token = 0;
+      const fit = () => { const k = box.clientWidth / w; box.style.height = `${hgt * k}px`; box.querySelectorAll('iframe').forEach((f) => { f.style.transform = `scale(${k})`; }); };
+      new ResizeObserver(fit).observe(box);
+      return (html) => {
+        const t = ++token, f = document.createElement('iframe');
+        f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.width = w; f.height = hgt; f.style.opacity = '0';
+        f.onload = () => { if (t !== token) { f.remove(); return; } f.style.opacity = '1'; if (cur) cur.remove(); cur = f; fit(); };
+        f.srcdoc = html.replace('</head>', NO_MOTION + '</head>');
+        box.append(f); fit();
+      };
+    };
+    const phoneShot = shot(crops.querySelector('.cc-phone .cc-frame'), 390, 844), laptopShot = shot(crops.querySelector('.cc-laptop .cc-frame'), 1440, 900);
+    const linkBox = crops.querySelector('.cc-link .cc-frame');
+    const fitLink = () => { const img = linkBox.firstElementChild; if (!img) return; const k = linkBox.clientWidth / 1200; img.style.transform = `scale(${k})`; linkBox.style.height = `${630 * k}px`; };
+    new ResizeObserver(fitLink).observe(linkBox);
+    let shotKey = '', shotTimer = 0;
+    const renderShots = () => {
+      const p = store.get(), pub0 = A.publicView ? A.publicView(p) : p, pub = P().resolve ? P().resolve(pub0) : pub0;
+      if (!pub.data.heroPhotoUrl) return;
+      const key = JSON.stringify([pub.design, pub.data.firstName, pub.data.lastName, pub.data.heroPhotoUrl, pub.data.heroPhotoPositionX, pub.data.heroPhotoPositionY, pub.data.heroPhotoZoom, pub.data.sport, pub.data.position]);
+      if (key === shotKey) return; shotKey = key;
+      const html = A.renderSite(pub, { intro: 'never' });
+      phoneShot(html); laptopShot(html);
+      if (A.shareImage) {
+        const fonts = A.cardFonts && A.cardFonts(pub);
+        if (fonts && !document.querySelector(`link[data-card-fonts="${CSS.escape(fonts)}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = fonts; l.dataset.cardFonts = fonts; document.head.append(l); }
+        linkBox.innerHTML = A.shareImage(pub, 'link'); fitLink();
+        document.fonts.ready.then(() => { A.fitCards && A.fitCards(linkBox); A.fitShare && A.fitShare(linkBox); });
+      }
+    };
     const setPhoto = (r) => {
       if (!r) return;
       store.commit((p) => { p.data.heroPhotoUrl = r.ref; p.data.heroPhotoPositionX = 0.5; p.data.heroPhotoPositionY = 0.35; p.data.heroPhotoZoom = 1; }, { kind: 'content', key: null });
@@ -171,11 +212,11 @@
         remove.hidden = !has;
         up.setText(has ? 'Replace photo' : 'Upload a photo');
         if (!has) { warn.hidden = true; return; }
-        el.querySelectorAll('img').forEach((img) => { if (src && img.getAttribute('src') !== src) img.src = src; });
+        if (src && stageImg.getAttribute('src') !== src) stageImg.src = src; // only the editor's own photo (the shots below render their own)
         const x = d.heroPhotoPositionX * 100, y = d.heroPhotoPositionY * 100;
         dot.style.left = x + '%'; dot.style.top = y + '%';
         stage.setAttribute('aria-valuetext', `${Math.round(x)}% across, ${Math.round(y)}% down`);
-        crops.querySelectorAll('img').forEach((img) => { img.style.objectPosition = `${x}% ${y}%`; img.style.transformOrigin = `${x}% ${y}%`; img.style.transform = `scale(${d.heroPhotoZoom})`; });
+        clearTimeout(shotTimer); shotTimer = setTimeout(renderShots, shotKey ? 260 : 0);
         if (document.activeElement !== zoom) zoom.value = d.heroPhotoZoom;
       },
     };
@@ -337,8 +378,15 @@
           const note = linkNote(A.highlightHref ? A.highlightHref(x.url) || x.url : x.url, 'video');
           return (p.design.hidden.includes('film') ? 'Hidden with Film.' : 'Included in public preview.') + (note ? ' ' + note : '');
         },
-        after: (row, i) => posterControl(row, i),
+        after: (row, i) => {
+          posterControl(row, i);
+          const see = h('<button type="button" class="link-btn see-film" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>See it on your page</button>');
+          see.addEventListener('click', () => S.seeFilm && S.seeFilm(i));
+          row.querySelector('.row-fields').appendChild(see);
+        },
         each: (row, x) => {
+          const see = row.querySelector('.see-film'), p = store.get();
+          if (see) see.hidden = !String(x.url || '').trim() || !!(A.highlightUrlProblem && A.highlightUrlProblem(x.url)) || p.design.hidden.includes('film');
           const box = row.querySelector('.poster-ctl'), img = box.querySelector('img'), src = x.poster ? P().url(x.poster) : '';
           box.classList.toggle('has-poster', !!x.poster);
           if (src && img.getAttribute('src') !== src) img.src = src;

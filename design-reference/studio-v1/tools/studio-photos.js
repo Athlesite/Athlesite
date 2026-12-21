@@ -17,6 +17,7 @@ module.exports = async (t) => {
   const loaded = (sel) => page(`const imgs = [...doc.querySelectorAll(${JSON.stringify(sel)})]; await Promise.all(imgs.map((i) => i.decode().catch(() => {}))); return imgs.map((i) => ({ src: i.getAttribute('src').slice(0, 5), ok: i.naturalWidth > 0 }))`);
 
   await t.ev(`localStorage.clear(); location.href = location.pathname + '?a=maya'`);
+  await t.sleep(2500); await t.ev(`Athlesite.studio.store.useScratch(false); Athlesite.studio.store.load(Athlesite.studio.store.get()); return 1`); // v1.10: test athletes save to a scratch copy; make Maya the own draft (as opening a file does)
   await t.sleep(3200);
 
   // Cover: upload a big photo

@@ -35,6 +35,7 @@ const TESTS = [
   ['studio-picks', drive('studio-picks.js', 'studio.html'), [DESK, PHONE]],
   ['studio-keys', drive('studio-keys.js', 'studio.html'), [PHONE]],
   ['studio-dock', drive('studio-dock.js', 'studio.html'), [PHONE]], // v1.9 dock: Preview exit, uploaded cover, rotation, focus (Astra v1.9)
+  ['studio-safety', drive('studio-safety.js', 'studio.html'), [DESK, PHONE]], // v1.10: Astra's six must-fix findings + the Publish double click
   ['studio-styles', drive('studio-styles.js', 'studio.html'), [DESK, PHONE]],
   ['studio-account', drive('studio-account.js', 'studio.html'), [DESK, PHONE]], // phones only: the on-screen keyboard
   ['new-athlete', drive('new-athlete.js', 'studio.html', { env: { PHOTOS, OUT } }), [DESK, PHONE]],

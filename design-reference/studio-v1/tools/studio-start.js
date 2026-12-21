@@ -73,6 +73,8 @@ module.exports = async (t) => {
     await t.clickSel('.reveal-go'); await t.sleep(900);
     const mine = await t.ev(`return {tab:document.documentElement.dataset.tab, sheet:document.getElementById('panel').dataset.sheet, visitor:document.body.classList.contains('is-visitor'), reveal:document.documentElement.classList.contains('is-reveal'), me:(document.querySelector('.me-name')||{}).textContent}`);
     expect('phones: "Make it yours" opens My page, with their name on it', mine.tab === 'page' && mine.sheet === 'full' && !mine.visitor && !mine.reveal && /Riley/.test(mine.me), mine);
+    const tip = await t.ev(`const x=document.querySelector('.dock-tip'), me=document.querySelector('.dock-me').getBoundingClientRect(), r=x&&x.getBoundingClientRect(); return {shown:!!x && !x.hidden, text:x&&x.textContent, above:!!r && r.bottom <= me.top && r.right <= innerWidth}`);
+    expect('v1.10 phones: the hint says once, above the dock, that the cover is Preview', tip.shown && /Tap your cover/.test(tip.text) && tip.above, tip);
   }
   await t.shot('start-6');
   const d = await data();

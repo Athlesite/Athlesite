@@ -52,13 +52,13 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .btn:active{transform:scale(.97);transition-duration:.08s}
 .btn-blue{background:var(--blue);color:#fff}
 .btn-light{background:#fff;color:var(--ink)}
-.btn-ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px currentColor}
+.btn-ghost{background:color-mix(in srgb,currentColor 10%,transparent);color:inherit} /* v1.10: soft fill, no outline */
 /* Hover only with a mouse: on a phone a tap leaves the hover lift stuck on the button. */
 @media(hover:hover) and (pointer:fine){
   .btn:hover svg{transform:translate(3px,-3px)}
   .btn-blue:hover{background:#2f6df0;transform:translateY(-2px)}
   .btn-light:hover{transform:translateY(-2px);box-shadow:0 14px 36px -14px #0008}
-  .btn-ghost:hover{background:#0000000a}
+  .btn-ghost:hover{background:color-mix(in srgb,currentColor 16%,transparent)}
   .nav-links a:hover,.nav-login:hover{opacity:1}
   .nav-menu a:hover{background:var(--bg)}
   .modal-nav:hover{background:#ffffff2e}
@@ -75,6 +75,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 @media(hover:none) and (pointer:coarse){.carousel-foot .for-mouse{display:none}.carousel-foot .for-touch{display:inline}}
 @media(prefers-reduced-transparency:reduce){.nav.is-light{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}.nav.is-dark{background:#0b0b0f;-webkit-backdrop-filter:none;backdrop-filter:none}}
 .brand{position:relative;display:flex;align-items:center;gap:12px;text-decoration:none}
+@media (pointer:coarse){.brand::after{content:"";position:absolute;inset:-6px -4px}} /* v1.10: 44px to tap (Astra #12) */
 .brand .mark{height:34px;width:auto}
 .brand .word{height:10px;width:auto}
 .brand .on-light{position:absolute;opacity:0;transition:opacity .35s}
@@ -93,7 +94,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* Log in sits beside the button; on phones it moves into Menu with the page links. */
 .nav-end{display:flex;align-items:center;gap:20px}
 .nav-login{font-size:14px;font-weight:500;text-decoration:none;opacity:.82;transition:opacity .2s}
-.nav-menu-btn{display:none;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 32%,transparent);font:500 13px/1 var(--sans);color:inherit;cursor:pointer;user-select:none;-webkit-user-select:none}
+.nav-menu-btn{display:none;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent);box-shadow:none;/* v1.10: a soft fill, like the Studio's buttons (no outline) */font:500 13px/1 var(--sans);color:inherit;cursor:pointer;user-select:none;-webkit-user-select:none}
 .nav-menu-btn i{width:14px;height:6px;border-block:1.5px solid currentColor}
 .nav-menu-btn:active{transform:scale(.97)}
 .nav-menu{position:absolute;top:calc(100% - 8px);right:var(--gutter);display:grid;min-width:220px;padding:8px;border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px #0000000f,0 24px 50px -20px #0b0b0f73}
@@ -1201,7 +1202,7 @@ for (let i = 0; i < N; i++) {
   el.className = 'card'; el.setAttribute('role', 'listitem'); el.tabIndex = i === 0 ? 0 : -1; // one Tab stop; arrows move between cards
   el.setAttribute('aria-describedby', 'carouselHelp');
   el.setAttribute('aria-label', `Example page: ${s.name}, ${s.sport}, ${s.style} style. Open preview.`);
-  el.innerHTML = `<div class="card-shadow"></div><div class="card-inner">${A.renderCard(s.p)}</div><div class="card-shine"></div><span class="card-tag" aria-hidden="true"><b>Example</b> · ${esc(s.style)} · ${esc(s.sport)}</span>`;
+  el.innerHTML = `<div class="card-shadow"></div><div class="card-inner">${phoneMQ.matches ? A.renderCard(s.p).replace(/<img /g, '<img loading="lazy" ') : A.renderCard(s.p)}</div><div class="card-shine"></div><span class="card-tag" aria-hidden="true"><b>Example</b> · ${esc(s.style)} · ${esc(s.sport)}</span>`;
   carousel.appendChild(el);
   cards.push({ el, shine: el.querySelector('.card-shine'), site: i % SITES.length, z: null, op: null, sh: null });
 }
@@ -1444,6 +1445,7 @@ function fill(s) {
   $('#modalDesc').textContent = s.desc;
   $('#modalList').innerHTML = s.list.map(x => typeof x === 'string' ? `<li>${esc(x)}</li>` : `<li>${esc(x.t)} <span class="soon">Coming soon</span></li>`).join('');
   $('#modalStart').href = `${STUDIO}studio.html?start=1&from=${encodeURIComponent(s.slug)}`;
+  $('#modalStart').textContent = `Start with ${s.style}`; // v1.10: name the look you're about to start in
   // The preview has just played this page's opening; the full page opens straight onto the athlete (Astra 3b #6).
   $('#modalFull').href = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}&intro=never`;
   $('#modalNote').textContent = `Your own words and photos, in ${s.first}’s design.`;
@@ -1579,6 +1581,7 @@ addEventListener('resize', () => {
 scrim.addEventListener('click', closeModal);
 modal.addEventListener('click', e => { if (e.target === modal || e.target.classList.contains('modal-box')) closeModal(); });
 $('#modalClose').addEventListener('click', closeModal);
+addEventListener('message', e => { const f = document.getElementById('mFrame'); if (f && e.source === f.contentWindow && e.data && e.data.athlesite === 'close-example' && $('#modal').classList.contains('is-open')) closeModal(); });
 $('#modalPrev').addEventListener('click', () => step(-1));
 $('#modalNext').addEventListener('click', () => step(1));
 addEventListener('keydown', e => {
@@ -1688,7 +1691,7 @@ $('#claimForm').addEventListener('submit', e => {
   filters.innerHTML = `<button type="button" aria-pressed="true" data-f="">All</button>` + LOOKS.map(id => `<button type="button" aria-pressed="false" data-f="${id}">${esc(A.LOOKS[id].name)}</button>`).join('');
   let built = false;
   const build = (f) => {
-    row.innerHTML = SITES.filter(s => !f || s.p.design.look === f).map(s => `<button type="button" class="exp-card" data-slug="${esc(s.slug)}" aria-label="Example page: ${esc(s.name)}, ${esc(s.sport)}, ${esc(s.style)} style. Opens full screen."><span class="exp-slot" aria-hidden="true">${A.renderCard(s.p)}</span><b>${esc(s.name)}</b><small>${esc(s.sport)} · ${esc(s.style)}</small></button>`).join('');
+    row.innerHTML = SITES.filter(s => !f || s.p.design.look === f).map(s => `<button type="button" class="exp-card" data-slug="${esc(s.slug)}" aria-label="Example page: ${esc(s.name)}, ${esc(s.sport)}, ${esc(s.style)} style. Opens full screen."><span class="exp-slot" aria-hidden="true">${A.renderCard(s.p).replace(/<img /g, '<img loading="lazy" ')}</span><b>${esc(s.name)}</b><small>${esc(s.sport)} · ${esc(s.style)}</small></button>`).join('');
     row.scrollLeft = 0;
     if (A.fitCards) { A.fitCards(row); document.fonts?.ready.then(() => requestAnimationFrame(() => A.fitCards(row))); }
   };
@@ -1722,6 +1725,7 @@ $('#claimForm').addEventListener('submit', e => {
     opener = b;
     tag.textContent = `Example · ${s.style} · ${s.sport}`;
     start.href = `${STUDIO}studio.html?start=1&from=${encodeURIComponent(s.slug)}`;
+    start.textContent = `Start with ${s.style}`;
     frame.src = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}&embed=1`;
     document.body.style.overflow = 'hidden';
     behind().forEach(n => n.setAttribute('inert', ''));
@@ -1732,6 +1736,8 @@ $('#claimForm').addEventListener('submit', e => {
   phoneMQ.addEventListener?.('change', () => { if (!phoneMQ.matches) shut(); });
   close.addEventListener('click', shut);
   addEventListener('keydown', e => { if (e.key === 'Escape' && full.classList.contains('is-in')) shut(); });
+  // v1.10 (Astra #15): with focus inside the example page, its Escape arrives as a message from that frame.
+  addEventListener('message', e => { if (e.source === frame.contentWindow && e.data && e.data.athlesite === 'close-example' && full.classList.contains('is-in')) shut(); });
 })();
 })();
 </script>

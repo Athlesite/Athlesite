@@ -503,7 +503,8 @@
     const EX_ORDER = ['jordan-bell', 'maya-rodriguez', 'aaliyah-grant', 'grace-nakamura', 'cole-bennett', 'sofia-lindqvist', 'liam-kowalski', 'ethan-whitaker', 'kenzie-morales', 'priya-raman', 'imani-wallace', 'hannah-mercer', 'mateo-ruiz', 'rhys-calloway', 'naomi-sutton', 'dane-kovac', 'owen-castellanos', 'tyler-brooks'];
     // What "use this style" copies: the whole design (the same keys "Start with this style" copies), never
     // the example's words, photos or hidden sections.
-    const STYLE_KEYS = ['look', 'palette', 'accent', 'type', 'photo', 'layout', 'order', 'intro', 'motion'];
+    // Never motion: Calm / Off is the athlete's own setting, not part of a style (Astra, v1.10 research #01).
+    const STYLE_KEYS = ['look', 'palette', 'accent', 'type', 'photo', 'layout', 'order', 'intro'];
     function buildDesign() {
       const el = h('<div></div>');
 
@@ -540,9 +541,11 @@
           store.commit((p) => {
             if (p.design.look === id) return;
             const look = A.LOOKS[id];
+            // Back to the look you came in with (by its card, Astra #10): its colors, fonts and cover come back too.
+            if (typeof entry !== 'undefined' && entry && id === entry.look) { p.design.look = id; p.design.palette = entry.palette; p.design.accent = entry.accent; p.design.type = entry.type; p.design.layout.cover = entry.cover; return; }
             // Palette, fonts and cover belong to a look; the athlete's own color, layouts and photo choice carry over.
             p.design.look = id; p.design.palette = look.palettes[0].id; p.design.type = ''; p.design.layout.cover = '';
-          }, { kind: 'design', key: 'look' });
+          }, { kind: 'design', key: null }); // one undo step per look, even picked quickly (v1.10)
           announce(`Look: ${A.LOOKS[id].name}`);
         },
         render: (it) => `<span class="own-cover" aria-hidden="true"></span><span class="look-name" style="${fontStyle(LOOK_FONT[it.id])}">${esc(it.label)}</span><span class="look-line">${esc(it.line)}</span><span class="look-dots" aria-hidden="true">${it.dots.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`,
@@ -551,6 +554,15 @@
       looks.items(LOOK_IDS.map((id) => { const L = A.LOOKS[id]; return { id, label: L.name, line: L.line, dots: L.palettes.map((x) => x.accent) }; }));
       // Astra A3. Keep focus on the original radios when refreshing art.
       const b1 = block('Your five looks', 'Public covers with your photo and name. Choose one to see the whole page.');
+      // v1.10: try looks freely, then one tap back to the one you came in with (colors, fonts and cover included).
+      const entry = (() => { const d = store.get().design; return { look: d.look, palette: d.palette, accent: d.accent, type: d.type, cover: (d.layout || {}).cover || '' }; })();
+      const lookBack = h(`<button type="button" class="link-btn look-back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Back to ${esc(A.LOOKS[entry.look] ? A.LOOKS[entry.look].name : 'your look')}</button>`);
+      lookBack.addEventListener('click', () => {
+        store.commit((p) => { p.design.look = entry.look; p.design.palette = entry.palette; p.design.accent = entry.accent; p.design.type = entry.type; p.design.layout.cover = entry.cover; }, { kind: 'design', key: null });
+        announce(`Back to ${A.LOOKS[entry.look].name}`);
+        looks.el.querySelector(`[data-v="${entry.look}"]`)?.focus({ preventScroll: true });
+      });
+      b1.querySelector('header').append(lookBack);
       function refreshCovers(p) {
         const visible = A.publicView(p);
         const draft = S.photos ? S.photos.resolve(visible) : visible;
@@ -581,7 +593,7 @@
       // Color
       const palettes = Cards({
         label: 'Color', className: 'swatch-list',
-        onPick: (id) => store.commit((p) => { p.design.palette = id; p.design.accent = ''; }, { kind: 'design', key: 'palette' }),
+        onPick: (id) => store.commit((p) => { p.design.palette = id; p.design.accent = ''; }, { kind: 'design', key: null }),
         render: (it) => `<i class="sw" style="--sw-bg:${it.bg};--sw-accent:${it.accent}" aria-hidden="true"></i><span>${esc(it.label)}</span>`,
       });
       const accentRow = h(`<div class="accent-row">
@@ -604,7 +616,7 @@
       // Fonts
       const fonts = Cards({
         label: 'Fonts', className: 'font-cards',
-        onPick: (id) => store.commit((p) => { p.design.type = id; }, { kind: 'design', key: 'type' }),
+        onPick: (id) => store.commit((p) => { p.design.type = id; }, { kind: 'design', key: null }),
         render: (it) => `<span class="font-sample" style="${fontStyle(it.font)}">${esc(it.sample)}</span><span class="font-label">${esc(it.label)}</span><span class="font-note">${esc(it.note || '')}</span>`,
       });
       const b3 = block('Fonts');
@@ -643,6 +655,8 @@
           const look = lookOf(p);
           loadLookFonts(look);
           looks.set(look.id);
+          const same = (a, b) => (a || '') === (b || '');
+          lookBack.hidden = same(p.design.look, entry.look) && same(p.design.palette, entry.palette) && same(p.design.accent, entry.accent) && same(p.design.type, entry.type) && same((p.design.layout || {}).cover, entry.cover);
           refreshCovers(p); // Astra A3
           palettes.items(look.palettes.map((x) => ({ id: x.id, label: x.label, bg: x.bg, accent: x.accent })));
           palettes.set(p.design.accent ? '' : (p.design.palette || look.palettes[0].id));

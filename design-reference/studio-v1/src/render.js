@@ -594,7 +594,8 @@
   function favicon(c) {
     const accent = (c.design.accent && /^#[0-9a-f]{6}$/i.test(c.design.accent)) ? c.design.accent : c.palette.accent;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${accent}"/><text x="32" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="26" fill="${c.palette.onAccent}">${esc(c.initials)}</text></svg>`;
-    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    // A malformed character can never stop the page from rendering (Astra #03).
+    try { return `data:image/svg+xml,${encodeURIComponent(svg.toWellFormed ? svg.toWellFormed() : svg)}`; } catch (e) { return ''; }
   }
 
   /*

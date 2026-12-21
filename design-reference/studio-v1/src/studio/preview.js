@@ -132,7 +132,9 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       // as the product's 'view as visitor' must use the same projection as the public page.
       const shown = mode === 'visitor' && A.publicView ? A.publicView(latest) : latest;
       // Photos stored on this device become object URLs just for this render.
-      let html = A.renderSite(A.studio.photos ? A.studio.photos.resolve(shown) : shown, { intro: playing ? 'always' : 'never', prompts: mode === 'edit', updated: mode === 'visitor' ? visitorDate() : '' });
+      let html;
+      try { html = A.renderSite(A.studio.photos ? A.studio.photos.resolve(shown) : shown, { intro: playing ? 'always' : 'never', prompts: mode === 'edit', updated: mode === 'visitor' ? visitorDate() : '' }); }
+      catch (e) { console.warn('Athlesite: the page could not render', e); return; } // a visitor view stays veiled (setMode), never the old frame
       html = html.replace('</head>', `<style id="studio-css">${SETTLE_CSS}${mode === 'edit' ? EDIT_CSS : ''}</style></head>`);
       // The opening keeps its own motion; everything else settles while the new frame is prepared.
       if (!playing) html = html.replace('<html lang="en">', '<html lang="en" class="studio-settle">');
@@ -171,6 +173,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       if (firstPaint || reduced()) snap(next);
       front = next; back = prev;
       front.classList.add('is-front');
+      front.classList.remove('is-veiled'); back.classList.remove('is-veiled');
       front.removeAttribute('aria-hidden'); front.inert = false; front.tabIndex = 0; front.title = 'Your page';
       back.classList.remove('is-front');
       back.setAttribute('aria-hidden', 'true'); back.inert = true; back.tabIndex = -1; back.title = 'Your page (loading)';
@@ -324,6 +327,17 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       frame.animate([{ opacity: from }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
     }
 
+    /** v1.10 "See it on your page": bring one item into view and outline it for a moment. True when found. */
+    function point(item) {
+      const doc = front.contentDocument, el = doc && item && doc.querySelector(`[data-item="${CSS.escape(item)}"]`);
+      if (!el) return false;
+      const win = front.contentWindow, r = el.getBoundingClientRect(), H = visibleH(win);
+      if (r.top < 8 || r.bottom > H - 8) glideTo(Math.max(0, r.top + win.scrollY - Math.min(H * 0.3, 160)));
+      const was = el.style.outline, off = el.style.outlineOffset;
+      el.style.outline = '3px solid #2563EB'; el.style.outlineOffset = '4px';
+      setTimeout(() => { el.style.outline = was; el.style.outlineOffset = off; }, 1800);
+      return true;
+    }
     /** Keep one item ("stats:2") in view above the sheet, near the top of what's visible. */
     function reveal(item) {
       const doc = front.contentDocument, win = front.contentWindow;
@@ -368,13 +382,16 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     function setMode(next) {
       if (next === mode) return;
       mode = next;
+      // v1.10 (Astra #02): Visitor shows nothing private, not even for a moment. The editing frame (school,
+      // number, stats, contact…) is hidden and out of reach right away; the visitor's page appears when ready.
+      if (next === 'visitor') [front, back].forEach((f) => { f.classList.add('is-veiled'); f.setAttribute('aria-hidden', 'true'); f.inert = true; });
       if (latest) { cancelAnimationFrame(rafId); clearTimeout(buildTimer); renderNow(true); }
     }
 
     addEventListener('resize', layout);
     layout();
     return {
-      update, setDevice, setSmallView, setMode, setActive, reveal, layout,
+      update, setDevice, setSmallView, setMode, setActive, reveal, point, layout,
       setInset(px) { inset = Math.max(0, px || 0); },
       play: () => latest && update(latest, { intro: true }),
       get device() { return device; },

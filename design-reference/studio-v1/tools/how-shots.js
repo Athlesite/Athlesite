@@ -4,8 +4,9 @@
 // editor, the visibility and publish controls, and his page as a visitor opens the link.
 // Writes WebP files + how.js (the frame list and where each tap lands, which the homepage loads) into OUT
 // (default ../homepage-v2/assets/img/how).
-// Run at the phone size, 1.5× pixels (sharp enough for the homepage phone at 2×, light to load):
-//   DPR=1.5 node tools/drive.js tools/how-shots.js file:///…/studio-v1/studio.html <scratch> 390 844
+// Run at the phone size, 2× pixels (v1.10: at 1.5× headless Chrome drew a stale piece of the dock's pill,
+// a square right edge that phones never show):
+//   DPR=2 node tools/drive.js tools/how-shots.js file:///…/studio-v1/studio.html <scratch> 390 844
 // Re-run whenever the Studio or the athlete page changes.
 const fs = require('fs'), path = require('path');
 module.exports = async (t) => {
@@ -83,13 +84,11 @@ module.exports = async (t) => {
   await t.ev(`localStorage.clear(); setTimeout(() => location.href = location.pathname + '?ex=jordan-bell', 50); return 1`);
   await t.sleep(4200);
   await calm();
-  const sheet = async (want) => { for (let i = 0; i < 4 && (await t.ev('return document.getElementById("panel").dataset.sheet')) !== want; i++) { await t.clickSel('#sheet-handle'); await t.sleep(600); } };
-  // The page with the tools at half height, then Design.
-  await sheet('half');
-  await t.ev(`document.querySelector('.panel-hint')?.querySelector('[data-act=x]')?.click(); return 1`);
-  await t.sleep(400);
-  await shot('style-1', '.design-open');
-  await t.clickSel('.design-open'); await t.sleep(1200);
+  // v1.9+ phones: My page (his cover, name, look and address) with the dock; Design is the dock's middle tab.
+  const noHints = () => t.ev(`document.querySelector('.panel-hint')?.querySelector('[data-act=x]')?.click(); document.querySelector('.next-edit .next-hide')?.click(); document.querySelector('.dock-tip')?.setAttribute('hidden', ''); return 1`);
+  await noHints(); await t.sleep(400);
+  await shot('style-1', '.dock [data-tab=design]');
+  await t.clickSel('.dock [data-tab=design]'); await t.sleep(1200);
   await toView('.look-cards'); await t.sleep(400);
   await shot('style-2', '.look-cards [data-v=editorial]');
   // Editorial, Highlight, then back to Cinematic (the look of his page everywhere else on the homepage),
@@ -108,10 +107,9 @@ module.exports = async (t) => {
   await t.ev(`localStorage.clear(); setTimeout(() => location.href = location.pathname + '?ex=jordan-bell', 50); return 1`);
   await t.sleep(4200);
   await calm();
-  await sheet('half');
-  await t.ev(`document.querySelector('.panel-hint')?.querySelector('[data-act=x]')?.click(); return 1`);
-  // Scroll the sections list so the last ones (NIL, Details & contact) are in view.
-  await t.ev(`const s = document.querySelector('.screen'); s.scrollTop = s.scrollHeight; return 1`);
+  await noHints();
+  // Scroll the sections list so the last ones (NIL, Details & contact) are in view, above the dock.
+  await t.ev(`const s = [...document.querySelectorAll('.panel .screen')].pop(); s.scrollTop = s.scrollHeight; return 1`);
   await t.sleep(500);
   await shot('live-1', '.sec-row[data-key=details] .eye');
   await t.clickSel('.sec-row[data-key=details] .eye'); await t.sleep(1400);
@@ -129,10 +127,11 @@ module.exports = async (t) => {
   await shot('live-4', '.pub-copy');
   // Share begins where Publish ends: Copy link pressed. The button's own "copied" state (publish.js) is set
   // here, since headless Chrome has no clipboard to write to.
-  await t.ev(`document.querySelector('.pub-copy').textContent = 'Link copied'; return 1`);
+  await t.ev(`document.querySelector('.pub-copy').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Link copied'; return 1`);
   await shot('share-0');
-  // The share kit under it: the QR code for camps and printouts, the story image, the coach sheet (v1.3+).
-  await t.ev(`document.querySelector('.pub-kit').scrollIntoView({ block: 'center' }); return 1`); await t.sleep(500);
+  // v1.10: the same sheet switched to the QR code (for camps and printouts); Story and the coach sheet sit beside it.
+  await t.clickSel('.pub-fmt [data-v=qr]'); await t.sleep(700);
+  await t.ev(`document.querySelector('.pub-fmt').scrollIntoView({ block: 'center' }); return 1`); await t.sleep(400);
   await shot('share-kit');
 
   // ———— 4 · Share: his link, opened on someone else's phone ————

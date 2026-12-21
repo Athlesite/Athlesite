@@ -999,3 +999,13 @@
     return out;
   }
 })();
+
+// v1.10 (Astra #15): shown inside the homepage (embed=1), Escape also closes the example around it. The page's
+// own Menu goes first: this listens before it, and steps aside while the Menu is open.
+(() => {
+  if (window.parent === window || !/[?&]embed=1\b/.test(location.search)) return;
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || document.querySelector('.nav-sheet.is-open')) return;
+    try { window.parent.postMessage({ athlesite: 'close-example' }, '*'); } catch (err) {}
+  }, true);
+})();

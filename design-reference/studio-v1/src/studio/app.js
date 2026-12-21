@@ -202,13 +202,25 @@
   let lastSave = 'saved';
   store.onSaveState((s) => {
     saveEl.dataset.state = s;
-    saveEl.textContent = s === 'error' ? 'Couldn’t save your draft' : s === 'saving' ? 'Saving…' : 'Draft saved';
+    saveEl.textContent = s === 'error' ? 'Couldn’t save your draft' : s === 'conflict' ? 'Paused · changed in another tab' : s === 'saving' ? 'Saving…' : 'Draft saved';
     // A failed save must never be just a colored dot (Astra T04): narrow screens show "Not saved", and the toast
     // says what to do. It's announced once per failure, and the status stays until a save succeeds.
-    saveEl.dataset.short = s === 'error' ? 'Not saved' : '';
+    saveEl.dataset.short = s === 'error' ? 'Not saved' : s === 'conflict' ? 'Paused' : '';
+    if (s === 'conflict') saveEl.dataset.state = 'error'; // shown like a problem (it needs a choice), worded as a pause
     if (s === 'error' && lastSave !== 'error' && S.toast) S.toast('Your latest changes aren’t saved yet. Keep this tab open: we’ll keep trying.', { error: true });
     lastSave = s;
   });
+
+  // — v1.10 (Astra #05): another tab saved this page while this one has unsaved edits. Saving pauses; the athlete
+  //   picks which version to keep (the wording CFul's connected Studio uses, COPY-STUDIO-STATES-for-CFul.md §3).
+  const clash = document.createElement('div');
+  clash.className = 'clash'; clash.setAttribute('role', 'alertdialog'); clash.setAttribute('aria-labelledby', 'clash-h'); clash.hidden = true;
+  clash.innerHTML = `<h2 id="clash-h">Your page changed in another tab</h2><p>Saving is paused here so nothing gets overwritten. Pick the version to keep.</p>
+    <div class="clash-actions"><button type="button" class="btn btn-go clash-mine">Keep what I typed here</button><button type="button" class="btn clash-other">Use the other version</button></div>`;
+  document.body.appendChild(clash);
+  clash.querySelector('.clash-mine').addEventListener('click', () => store.resolve(true));
+  clash.querySelector('.clash-other').addEventListener('click', () => store.resolve(false));
+  store.onConflict((on) => { clash.hidden = !on; if (on) { clash.querySelector('.clash-mine').focus({ preventScroll: true }); announce('Your page changed in another tab. Saving is paused here.'); } });
 
   // — Toast: a short confirmation (saved, opened) or problem, also read out to screen readers —
   const toastEl = $('#toast');
@@ -266,6 +278,15 @@
     catch (e) { toast('Couldn’t save the file. Try again.', { error: true }); }
   }
 
+  // v1.10 (Astra #06): an example or test athlete saves to a scratch copy. Opening a file or making a page is
+  // the athlete's own draft again: saves go back to it, and the address stops naming the example.
+  function ownDraft() {
+    if (store.scratch) store.useScratch(false);
+    const u = new URL(location.href);
+    if (!u.searchParams.has('ex') && !u.searchParams.has('a')) return;
+    u.searchParams.delete('ex'); u.searchParams.delete('a');
+    try { history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) {}
+  }
   /** Is there a page worth keeping on screen right now (so opening a file should be undoable)? */
   const hasPage = () => !!(A.fullName(store.get().data) || store.canUndo());
   let afterOpen = null; // set while the first run is open: closes it once a file opens
@@ -274,8 +295,9 @@
     try { res = await S.files.open(file); }
     catch (e) { toast(e.friendly ? e.message : 'That file couldn’t be opened.', { error: true }); return; }
     const name = A.fullName(res.profile.data) || 'the page';
+    ownDraft();
     if (afterOpen) { const close = afterOpen; afterOpen = null; close(); settleAddress(); store.load(res.profile); }
-    else if (hasPage()) store.commit((d) => { d.data = res.profile.data; d.design = res.profile.design; }, { kind: 'load' });
+    else if (hasPage()) { store.commit((d) => { d.data = res.profile.data; d.design = res.profile.design; }, { kind: 'load' }); store.newPage(); } // undoable, but Undo crosses back to the other page
     else store.load(res.profile);
     panel.go('home', { back: true, focusTitle: false });
     toast(`Opened ${name}${res.dropped ? ` (${res.dropped} photo${res.dropped > 1 ? 's' : ''} couldn’t be read)` : ''}.${store.canUndo() ? ' Undo brings your page back.' : ''}`);
@@ -321,8 +343,9 @@
       onDone: (p) => {
         afterOpen = null;
         settleAddress();
+        ownDraft();
         if (cleanSlug(slug)) p.data.slug = cleanSlug(slug);
-        if (replacing) store.commit((d) => { d.data = p.data; d.design = p.design; }, { kind: 'load' });
+        if (replacing) { store.commit((d) => { d.data = p.data; d.design = p.design; }, { kind: 'load' }); store.newPage(); }
         else store.load(p);
         panel.go('home', { back: true, focusTitle: false });
         // Phones open on the athlete's own cover, name and all, with the tools lowered (Peek): the first thing
@@ -352,6 +375,7 @@
     pick.value = '';
     const p = k.startsWith('ex:') ? exampleOf(k.slice(3)) : A.ATHLETES[k] ? structuredClone(A.ATHLETES[k]) : null;
     if (!p) return;
+    store.useScratch(true);
     store.load(p);
     panel.go('home', { back: true, focusTitle: false });
     announce(`Loaded ${k.startsWith('ex:') ? 'example' : 'test athlete'} ${A.fullName(p.data)}`);
@@ -434,8 +458,14 @@
     }
     // Out of reach (a section's editor, the reveal, wider screens) the dock is inert, so Tab never lands on a
     // button below the screen. Merely tucked (scrolling down) it stays in the Tab order and comes back on focus.
-    const reach = () => { const html = document.documentElement; dock.inert = !on() || html.classList.contains('dock-away') || html.classList.contains('is-reveal'); };
-    const tuck = (yes) => { clearTimeout(hideTimer); if (yes && dock.contains(document.activeElement)) return; dock.classList.toggle('is-tucked', !!yes); };
+    const reach = () => {
+      const html = document.documentElement, cv = $('#canvas');
+      dock.inert = !on() || html.classList.contains('dock-away') || html.classList.contains('is-reveal');
+      // v1.10 (Astra #07): on a phone the tools cover the page; Tab must not wander through it until Preview.
+      const covered = on() && tab !== 'preview' && !html.classList.contains('is-reveal');
+      cv.inert = covered; if (covered) cv.setAttribute('aria-hidden', 'true'); else cv.removeAttribute('aria-hidden');
+    };
+    const tuck = (yes) => { clearTimeout(hideTimer); if (yes && dock.contains(document.activeElement)) return; dock.classList.toggle('is-tucked', !!yes); if (yes && typeof hideTip === 'function') hideTip(); };
     dock.addEventListener('focusin', () => tuck(false));
     // The cover thumbnail: the public cover, as a visitor sees it (no jersey number).
     let artKey = '';
@@ -483,7 +513,22 @@
       mark();
       document.documentElement.dataset.tab = tab;
     }
-    dock.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab, b.dataset.tab === 'preview' ? art : null); });
+    // v1.10 (Astra): the cover button is the dock's one thing people might not guess. Say it once, in words,
+    // right after the reveal; it goes on the first dock tap or after a few seconds. No pulsing.
+    const tip = document.createElement('div');
+    tip.className = 'dock-tip'; tip.setAttribute('role', 'status'); tip.hidden = true; tip.textContent = 'Tap your cover to see your page';
+    document.body.appendChild(tip);
+    const hideTip = () => { clearTimeout(tip._t); tip.hidden = true; };
+    function showTip() {
+      try { if (localStorage.getItem('athlesite-dock-tip')) return; } catch (e) {}
+      const r = dock.querySelector('.dock-me').getBoundingClientRect(); if (!r.width || r.bottom > innerHeight || dock.inert) return;
+      try { localStorage.setItem('athlesite-dock-tip', '1'); } catch (e) {}
+      const right = Math.max(10, innerWidth - r.right - 4);
+      tip.style.right = right + 'px'; tip.style.bottom = (innerHeight - r.top + 12) + 'px';
+      tip.style.setProperty('--arrow', (innerWidth - right - (r.left + r.width / 2) - 6) + 'px');
+      tip.hidden = false; tip._t = setTimeout(hideTip, 7000);
+    }
+    dock.addEventListener('click', (e) => { hideTip(); const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab, b.dataset.tab === 'preview' ? art : null); });
     // Tuck while scrolling down (tools or page); back on the way up or at the top.
     // Only scrolling the athlete does counts: a page that rebuilds or restores its place also scrolls, and that
     // used to tuck the dock the moment Preview opened (a short page then had no way back, Astra v1.9 #1).
@@ -524,7 +569,7 @@
       const up = () => { card.classList.add('is-up'); card.inert = false; card.querySelector('.reveal-go').focus({ preventScroll: true }); };
       card.hidden = false; card.classList.remove('is-up'); card.inert = true;
       setTimeout(up, still() ? 0 : 2600);
-      card.querySelector('.reveal-go').onclick = () => { card.hidden = true; document.documentElement.classList.remove('is-reveal'); go('page'); dock.querySelector('[data-tab="page"]').focus({ preventScroll: true }); };
+      card.querySelector('.reveal-go').onclick = () => { card.hidden = true; document.documentElement.classList.remove('is-reveal'); go('page'); dock.querySelector('[data-tab="page"]').focus({ preventScroll: true }); setTimeout(showTip, 450); };
       card.querySelector('.reveal-later').onclick = () => { card.classList.remove('is-up'); card.inert = true; setTimeout(up, 5000); };
     }
     function sync() {
@@ -562,6 +607,24 @@
     sync();
   })();
 
+  // — v1.10 "See it on your page" (Film rows): a laptop points at the row in the editing preview; a phone opens
+  //   Preview (the visitor's page, where only working links show, so the row's number there can differ) and
+  //   points at it there. My page leads back to the Film editor.
+  // Both show the visitor's page (a coach sees the film list, not the Studio-only Reel), where only working links
+  // appear, so the row's place there can differ from the editor's.
+  S.seeFilm = (i) => {
+    const p = store.get(), draft = p.data.highlightLinks, x = draft[i]; if (!x) return;
+    const tryPoint = (item, tries = 14) => { if (!preview.point(item) && tries > 0) setTimeout(() => tryPoint(item, tries - 1), 150); };
+    const pub = (A.publicView ? A.publicView(p) : p).data.highlightLinks || [];
+    const same = (a) => a.url === x.url && (a.label || '') === (x.label || '');
+    const nth = draft.slice(0, i).filter(same).length;
+    const vi = pub.map((a, k) => (same(a) ? k : -1)).filter((k) => k >= 0)[nth];
+    if (vi == null) return;
+    if (narrow() && S.phoneDock && S.phoneDock.on()) S.phoneDock.preview(null);
+    else if (!document.body.classList.contains('is-visitor')) { mode.set('visitor', true); showMode('visitor'); } // the tools stay open on a laptop
+    setTimeout(() => tryPoint(`highlightLinks:${vi}`), 350);
+  };
+
   // — Start: ?a=<athlete> loads a test athlete; otherwise the last saved page; with no saved page
   //   (or ?start, e.g. the homepage's "Start with this style" with ?look=…) the first run —
   store.subscribe((p, change) => {
@@ -580,9 +643,10 @@
   // ?login=1 (the homepage's "Log in"): email and code, then the page saved here. No setup, no age check again.
   const login = q.has('login') && !q.has('start') && !A.ATHLETES[q.get('a')] && !example;
   const fresh = !login && !A.ATHLETES[q.get('a')] && !example && (!saved || q.has('start'));
+  if (example || A.ATHLETES[q.get('a')]) store.useScratch(true); // never over the athlete's own draft (Astra #06)
   if (example) store.load(example);
   else if (A.ATHLETES[q.get('a')]) store.load(structuredClone(A.ATHLETES[q.get('a')]));
-  else if (saved) store.load(saved, { save: false });
+  else if (saved) store.load(saved, { save: false, samePage: true }); // the athlete's own draft: the same page as saved
   else store.load(A.createEmptyProfile(), { save: false }); // nothing is saved until the first run ends
   // Photos the saved page no longer uses are cleared out (no undo history exists yet at this point).
   // A first run's own uploads aren't in any page yet, so this runs before it starts.

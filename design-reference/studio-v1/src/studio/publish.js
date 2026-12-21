@@ -80,7 +80,7 @@
   function reviewHtml(p) {
     const { shown, byYou, hidden, broken } = whatShows(p);
     return `<h3 class="pub-h">What visitors will see</h3>
-      ${shown.length ? `<ul class="pub-list">${shown.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="pub-note">Only your name so far. Add more in the editor any time.</p>'}
+      ${shown.length ? `<ul class="pub-list">${shown.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : String(p.data.firstName || '').trim() ? '<p class="pub-note">Only your name so far. Add more in the editor any time.</p>' : ''}
       <p class="pub-note">Your bio, photo and film titles are public. Check them for school names, contact details or anything you’d rather keep private.</p>
       ${byYou.length ? `<p class="pub-note">Hidden by you: ${esc(byYou.join(', '))}.</p>` : ''}
       ${broken ? `<p class="pub-note">${broken} film ${broken === 1 ? 'row has' : 'rows have'} no working link yet, so ${broken === 1 ? 'it doesn’t' : 'they don’t'} show.</p>` : ''}
@@ -95,6 +95,11 @@
     const hasName = () => !!String(get().data.firstName || '').trim();
     const dlg = document.createElement('dialog');
     dlg.className = 'pub';
+    // v1.10 (Astra #08): when a click replaces the sheet, the rest of that press (a double click, a second tap)
+    // must not land on whatever now sits under the finger (it was Unpublish).
+    let swappedAt = 0;
+    const swapped = () => { swappedAt = performance.now(); };
+    dlg.addEventListener('click', (e) => { if (e.detail > 1 && performance.now() - swappedAt < 600 && !e.target.closest('.pub-x')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     dlg.setAttribute('aria-labelledby', 'pub-title');
     document.body.append(dlg);
     const syncButton = () => {
@@ -105,7 +110,14 @@
       if (changes) button.setAttribute('aria-label', 'Publish changes'); else button.removeAttribute('aria-label');
     };
     syncButton();
-    if (subscribe) subscribe(() => { if (live) syncButton(); });
+    // v1.10 (Astra #04): a different page (an opened file, a new page, an example) is never live at the last
+    // page's link. Only the same page coming back from another tab keeps its publish state.
+    if (subscribe) subscribe((p, change) => {
+      // A different page: loaded here, from another tab (change.page), or by Undo/Redo back across an import.
+      const otherPage = change && ((change.kind === 'load' && change.key !== 'other-tab') || change.page);
+      if (otherPage && live) { live = ''; publishedView = null; publishedKey = ''; publishedAt = 0; draftSlug = ''; if (dlg.open) dlg.close(); syncButton(); return; }
+      if (live) syncButton();
+    });
     // For the visitor view and the printed sheet: the real publish date, or none (Astra T23).
     S.publishState = { live: () => live, pending, publishedAt: () => publishedAt };
 
@@ -118,6 +130,7 @@
     const focusTitle = () => { const t = dlg.querySelector('#pub-title'); t.tabIndex = -1; t.focus({ preventScroll: true }); dlg.querySelector('.pub-card').scrollTop = 0; dlg.scrollTop = 0; };
 
     function showSetup() {
+      swapped();
       const p = get(), d = p.data;
       // The suggestion is the name run together (jordanbell): the style the homepage and every example use.
       // The hyphenated form (jordan-bell) is the fallback when that one can't be had.
@@ -165,35 +178,52 @@
     // waiting (publishing them first, then the live page and its share kit, clearly labeled; Astra T07).
     function showLive(title) {
       const changes = pending();
-      const linkRow = `<div class="pub-live"><span class="pub-url">athlesite.com/${esc(live)}</span><button type="button" class="btn pub-copy">Copy link</button></div>`;
+      // v1.10 (Willy + Astra): publishing ends on the page itself, ready to send. The share image is the hero,
+      // Link / Story / QR code switch what it shows, and Copy link (blue) sits next to the phone's own Share.
+      const canShare = !!navigator.share;
+      const actions = `<p class="pub-url">athlesite.com/${esc(live)}</p>
+          <div class="pub-actions pub-send"><button type="button" class="btn pub-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>Copy link</button>${canShare ? '<button type="button" class="btn pub-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button>' : ''}</div>`;
+      const status = '<p class="pub-status" role="status"></p>';
+      const tail = `${status}<div class="pub-more"><button type="button" class="link-btn pub-print">Print a one-page sheet for coaches</button><button type="button" class="link-btn pub-unpub">Unpublish this page…</button></div>`;
+      swapped();
       dlg.innerHTML = changes ? `<div class="pub-card">
           <div class="pub-head"><h2 id="pub-title">${title || 'Publish your changes?'}</h2>${closeBtn}</div>
           <p class="pub-sub">Your page is live. The changes you’ve made since are private until you publish them.</p>
           <button type="button" class="link-btn pub-visit">See the changes as a visitor</button>
           ${hasName() ? '' : needName}
-          <div class="pub-actions"><button type="button" class="btn btn-go pub-go"${hasName() ? '' : ' disabled'}>Publish changes</button><button type="button" class="fr-skip pub-later">Not yet</button></div>
-          <h3 class="pub-h pub-h-live">Your live page, without these changes</h3>
-          ${linkRow}
-          ${shareKit()}
-          <button type="button" class="link-btn pub-unpub">Unpublish this page…</button>
+          <div class="pub-actions"><button type="button" class="btn btn-go pub-go pub-go-changes"${hasName() ? '' : ' disabled'}>Publish changes</button><button type="button" class="fr-skip pub-later">Not yet</button></div>
+          <h3 class="pub-h pub-h-live">Share your live page (without these changes)</h3>
+          <p class="pub-livenow"><i aria-hidden="true"></i>Live now · ${esc((A.fullName && A.fullName(shared().data)) || 'your page')}</p>
+          ${shareBlock()}
+          ${actions}
+          ${tail}
         </div>` : `<div class="pub-card">
           <div class="pub-head"><h2 id="pub-title">${title || 'Your page is published'}</h2>${closeBtn}</div>
           <p class="pub-sub">Anyone with your link can view it. New changes stay private until you publish them.</p>
-          ${linkRow}
-          <div class="pub-actions"><button type="button" class="btn btn-go pub-done">Done</button></div>
-          <h3 class="pub-h">More ways to share</h3>
-          ${shareKit()}
-          <button type="button" class="link-btn pub-unpub">Unpublish this page…</button>
+          ${shareBlock()}
+          ${actions}
+          ${tail}
+          <div class="pub-actions pub-end"><button type="button" class="btn pub-done">Done</button></div>
         </div>`;
       // The dialog sits above the toasts, so the button itself says it worked.
-      const copy = dlg.querySelector('.pub-copy');
+      const copy = dlg.querySelector('.pub-copy'), copyHtml = copy.innerHTML;
+      const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+      const say = (t) => { const st = dlg.querySelector('.pub-status'); if (st) st.textContent = t; };
+      const selectUrl = () => { const u = dlg.querySelector('.pub-url'); if (!u) return; const r = document.createRange(); r.selectNodeContents(u); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); };
       copy.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(`https://athlesite.com/${live}`); copy.textContent = 'Link copied'; }
-        catch (e) { copy.textContent = 'Select the link to copy it'; }
-        setTimeout(() => { if (copy.isConnected) copy.textContent = 'Copy link'; }, 2400);
+        try { await navigator.clipboard.writeText(pageUrl()); copy.innerHTML = check + 'Link copied'; say('Link copied.'); setTimeout(() => { if (copy.isConnected) copy.innerHTML = copyHtml; }, 2400); }
+        // No clipboard (permission, older browser): the link is selected, ready for the phone's own Copy.
+        catch (e) { selectUrl(); say('Your link is selected. Copy it from here.'); }
       });
       const on = (sel, fn) => { const b = dlg.querySelector(sel); if (b) b.addEventListener('click', fn); };
-      fitPreview();
+      // The phone's own share sheet. Closing it without sharing says nothing (it isn't an error).
+      // The title comes from the published page, like everything shared (Astra #01: it used the draft's name).
+      on('.pub-share', async () => {
+        const name = A.fullName ? A.fullName(shared().data) : '';
+        try { await navigator.share({ title: `${name || 'My page'} · Athlesite`, url: pageUrl() }); say(''); }
+        catch (e) { if (e && e.name !== 'AbortError') { selectUrl(); say('Sharing didn’t open. Your link is selected: copy it instead.'); } }
+      });
+      wireFormats();
       wireName();
       on('.pub-qr-dl', downloadQr);
       on('.pub-story', openStory);
@@ -203,11 +233,12 @@
       on('.pub-later', () => dlg.close());
       on('.pub-done', () => dlg.close());
       on('.pub-unpub', showUnpublish);
-      if (title) focusTitle(); else (dlg.querySelector('.pub-go:not(:disabled)') || dlg.querySelector('.pub-done') || dlg.querySelector('.pub-copy')).focus({ preventScroll: true });
+      if (title) focusTitle(); else (dlg.querySelector('.pub-go:not(:disabled)') || dlg.querySelector('.pub-copy')).focus({ preventScroll: true });
     }
 
     // Unpublishing is its own step, away from Done, saying exactly what stops working (Astra T08).
     function showUnpublish() {
+      swapped();
       dlg.innerHTML = `<div class="pub-card">
         <div class="pub-head"><h2 id="pub-title">Unpublish athlesite.com/${esc(live)}?</h2>${closeBtn}</div>
         <p class="pub-sub">Your link and its QR code will stop opening your page. Images and PDFs you’ve already shared stay as they are. Your page stays saved here, and you can publish it again any time.</p>
@@ -230,32 +261,46 @@
       return S.photos ? S.photos.resolve(pub) : pub;
     };
     const pageUrl = () => `https://athlesite.com/${live}`;
-    function shareKit() {
+    function shareBlock() {
       if (!A.shareImage || !A.qrSvg) return '';
       const p = shared();
       const fonts = A.cardFonts(p);
       if (fonts && !document.querySelector(`link[data-card-fonts="${CSS.escape(fonts)}"]`)) {
         const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = fonts; l.dataset.cardFonts = fonts; document.head.append(l);
       }
-      return `<figure class="pub-og"><div class="pub-og-img">${A.shareImage(p, 'link')}</div>
-          <figcaption>How your link looks when you text it, DM it or post it.</figcaption></figure>
-        <div class="pub-kit">
-          <div class="pub-qr">${A.qrSvg(pageUrl(), { label: `QR code for athlesite.com/${live}` })}</div>
-          <div class="pub-kit-list">
-            <button type="button" class="pub-kit-btn pub-qr-dl"><b>Download QR code</b><span>For camps, showcases and printouts</span></button>
-            <button type="button" class="pub-kit-btn pub-story"><b>Story image</b><span>For Instagram and TikTok stories</span></button>
-            <button type="button" class="pub-kit-btn pub-print"><b>One-page sheet</b><span>Print it, or save a PDF to email coaches</span></button>
+      return `<div class="pub-show">
+          <div class="pub-stage">
+            <figure class="pub-pane pub-og" data-pane="link"><div class="pub-og-img">${A.shareImage(p, 'link')}</div><figcaption>How your link looks when you text it, DM it or post it.</figcaption></figure>
+            <figure class="pub-pane pub-st" data-pane="story" hidden><div class="pub-st-img">${A.shareImage(p, 'story')}</div><figcaption>For Instagram and TikTok stories. <button type="button" class="link-btn pub-story">Save the story image</button></figcaption></figure>
+            <figure class="pub-pane pub-qrp" data-pane="qr" hidden><div class="pub-qr">${A.qrSvg(pageUrl(), { label: `QR code for athlesite.com/${live}` })}</div><figcaption>For camps, showcases and printouts. <button type="button" class="link-btn pub-qr-dl">Download the QR code</button></figcaption></figure>
           </div>
-        </div>
-        <p class="pub-proto">Prototype: the story image opens to save. The product downloads it as a picture.</p>`;
+          <div class="pub-fmt"></div>
+        </div>`;
     }
-    // The preview is the real 1200×630 design, scaled to the dialog's width.
+    // Link / Story / QR code: one choice row; each preview is the real design, scaled to fit.
+    function wireFormats() {
+      const box = dlg.querySelector('.pub-fmt'); if (!box || !S.ui) { fitPreview(); return; }
+      const show = (v) => { dlg.querySelectorAll('.pub-pane').forEach((x) => { x.hidden = x.dataset.pane !== v; }); fitPreview(); };
+      const seg = S.ui.Seg({ label: 'Share as', onPick: show });
+      seg.items([{ id: 'link', label: 'Link' }, { id: 'story', label: 'Story' }, { id: 'qr', label: 'QR code' }]);
+      box.append(seg.el); seg.set('link', true);
+      fitPreview();
+      // Rotating or resizing with the sheet open refits the preview (Astra #09).
+      if (dlg._fitRO) dlg._fitRO.disconnect();
+      let lastW = 0;
+      dlg._fitRO = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== lastW) { lastW = w; fitPreview(); } });
+      dlg._fitRO.observe(dlg.querySelector('.pub-show'));
+    }
+    // The previews are the real 1200×630 and 1080×1920 designs, scaled to the dialog.
     function fitPreview() {
-      const box = dlg.querySelector('.pub-og-img'), img = box && box.firstElementChild;
-      if (!img) return;
-      const fit = () => { const k = box.clientWidth / 1200; img.style.transform = `scale(${k})`; box.style.height = `${630 * k}px`; };
+      const fitOne = (box, w, h, byHeight) => {
+        const img = box && box.firstElementChild; if (!img || !box.offsetParent) return;
+        const k = byHeight ? Math.min(byHeight / h, box.parentElement.clientWidth / w) : box.clientWidth / w;
+        img.style.transform = `scale(${k})`; box.style.height = `${h * k}px`; if (byHeight) box.style.width = `${w * k}px`;
+      };
+      const fit = () => { fitOne(dlg.querySelector('.pub-og-img'), 1200, 630); fitOne(dlg.querySelector('.pub-st-img'), 1080, 1920, Math.min(360, innerHeight * 0.42)); };
       fit();
-      document.fonts.ready.then(() => { fit(); A.fitCards && A.fitCards(box); A.fitShare && A.fitShare(box); });
+      document.fonts.ready.then(() => { fit(); A.fitCards && A.fitCards(dlg); A.fitShare && A.fitShare(dlg); });
     }
     function downloadQr() {
       const svg = A.qrSvg(pageUrl());
