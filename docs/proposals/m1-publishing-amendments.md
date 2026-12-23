@@ -179,6 +179,9 @@ It confirmed the expiry contract, the M1b wording, `published_at`, hidden Film a
 | FR-1 `04` refused a hosted project because `supabase_storage_admin` belongs to `authenticator` | That one role is allowed, by its exact name, for that one membership. Named as before: any other way it could act as an athlete, the right to pass the membership on, a grant of its own, becoming the owner, and every other role in the same place. New: it is named if it skips row-level security | **Hosted.** The membership is known from the founder's report and Supabase's public source. [`m1-hosted-role-check.sql`](m1-hosted-role-check.sql) is written and was not run. `cli_login_postgres` is refused, and could stop the release itself: `db/m1/README.md` |
 | FR-2 `closed_at` could be written by hand with the Auth user still there, and a cutover then started | Every write that closes a deletion is refused, and `06` does not install where one was already closed | `close_account_deletion` and gate H4. **Until that function is installed, an open deletion stops every later migration, also its own** |
 
+Codex then reviewed these corrections and the answers to the sixth review, at `8fe03f6`: **REVISE**. Its seven findings are **open**:
+[`m1-publishing-review-8fe03f6.md`](m1-publishing-review-8fe03f6.md).
+
 ## 6. Expiry: when must an attempt still be valid?
 
 **Approved by both founders on 2026-12-22:**

@@ -102,6 +102,7 @@ Copying files loses it, so the pull request must state it.
 - `docs/proposals/m1-hosted-role-check.sql` (**new**. Read-only, and not run on any project)
 - `docs/proposals/m1-publishing-amendments.md`
 - `docs/proposals/m1-publishing-review-6877826.md`
+- `docs/proposals/m1-publishing-review-8fe03f6.md` (**new**)
 - `docs/proposals/m1-publishing-review-9baf93a.md`
 - `docs/proposals/m1-publishing-review-bdbce67.md`
 - `docs/proposals/m1-publishing-review-f691de3.md`
