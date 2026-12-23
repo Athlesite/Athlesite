@@ -23,7 +23,8 @@ import {
   PRIVILEGED_KEYS,
 } from "../db/m1/draft-fields.cases.mjs";
 
-const SQL = readFileSync("db/m1/01_draft_field_validation.sql", "utf8");
+// 01 is frozen; 03 is its forward-only correction (it reserves "studio-lab"), applied right after it, as in a real run.
+const SQL = ["01_draft_field_validation", "03_reserve_studio_lab_slug"].map((name) => readFileSync(`db/m1/${name}.sql`, "utf8")).join("\n");
 const CONTEXT = { ownerUserId: OWNER };
 
 /**

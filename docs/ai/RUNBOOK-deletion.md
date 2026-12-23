@@ -5,6 +5,10 @@ Operational procedure for permanently deleting one athlete's data during the pil
 **This is founder-assisted.** There is no self-service Delete Account, and no automated
 Auth-user deletion. Read the whole runbook before starting; several steps are irreversible.
 
+> **BLOCKED SINCE 2026-12-22, on every project.** The tool refuses `execute` and cannot report a deletion
+> complete until both founders approve a way to keep a cutover from starting meanwhile: **§6b**. Do not
+> delete an Auth user by hand instead. An urgent request can still be met with Unpublish (§2).
+
 ---
 
 ## 1. Purpose and scope
@@ -46,6 +50,16 @@ an authenticated **owner** may already do, and the Auth step is done by hand.
 - A local checkout with `.env.local` pointing at the Athlete project.
 - The athlete reachable in real time, to receive a sign-in code and to agree the quiet window.
 - An explicit deletion request (or a recorded takedown decision).
+- **Know which kind of project this is.** In its SQL editor, run
+  `select max(version) from supabase_migrations.schema_migrations;`
+
+| Latest migration | The project is | What to do |
+|---|---|---|
+| `20261012000001` | from before private drafts (**legacy**) | Follow this runbook, once §6b is settled. The tool needs `--legacy-project` (§10) |
+| Any other | one with private drafts (**M1**), or unknown | **§6a only.** An account cannot be completely deleted there yet |
+
+The tool checks this itself and refuses when it does not hold. What the project's API shows is not
+enough for it: an out-of-date API can look like an older project.
 
 ## 4. Identity binding — the rule that prevents collateral damage
 
@@ -144,6 +158,154 @@ before the deletion may remain API-valid until it expires, and the Storage owner
 `auth.uid()` — a claim such a token still carries. So "the Auth user is deleted" does **not** by
 itself establish that no credential can reach the athlete's objects. Whether one still can is
 exactly what §17 cases 36–37 measure, and until they are recorded the operation is not complete.
+
+## 6a. A project with private drafts (M1): open the deletion, then stop
+
+**No project has M1 today.** This section applies from the day one does.
+
+There an account also has a private draft, an invitation, records of publishing, and photos in two more
+buckets. Nothing removes and verifies those yet. So the tool refuses to change anything, and
+**the Auth user must not be deleted**: that would remove the last sign-in that can reach the photos,
+and leave them behind.
+
+### 1. Open the deletion, before anything else is removed
+
+It must come first. It stops every save and publication for this athlete, takes the public page down, and
+ends their invitation. It can only find an unclaimed invitation while the Auth user still exists.
+
+1. Confirm the athlete's identity, and copy their **full UID** from Authentication → Users. Never look it up
+   by username.
+2. In the SQL editor of that project, run it for that UID:
+
+```sql
+select private.open_account_deletion('<full uid>');
+```
+
+It answers with two results. Record both.
+
+| `deletion` | Meaning |
+|---|---|
+| `opened` | It is open from now on |
+| `already_open` | It was open before. Nothing was lost by running it again |
+
+| `unclaimed_invitation` | Meaning | Do |
+|---|---|---|
+| `revoked`, `already_revoked` | An invitation to the address they have verified now can no longer be used | Nothing |
+| `none` | There was none left to end: nobody had one, or it was the one this athlete had claimed, which is ended too. Nobody can be invited to the address now | Nothing |
+| `claimed_by_another` | **Another account has claimed the invitation for this address, and keeps its access.** Nobody new can be invited to it | It may be the same person, back already. Ask the other founder |
+| `already_settled` | They have no verified address now, or the account is gone, and the last one was dealt with while this deletion was open | Nothing |
+| `address_unknown` | They have no verified address now, or the account is gone, and **nothing shows that the last one was dealt with**. An older address that was ended is no answer. **Unfinished** | Settle it, below |
+
+**If it is refused with `55000`** and `project-state:cutover`, a release is under way, or the first installation was never ended:
+nothing was changed. Ask the other founder, and wait. With `project-state:missing`, stop everything. Both are in
+[`RUNBOOK-m1-first-install.md`](RUNBOOK-m1-first-install.md).
+
+**Never write to `account_deletions` or `private.deletion_addresses` by hand.** A record written by hand ends no invitation and takes no page
+down, and looks the same afterwards. The database refuses with `deletion:protected`. After a data restore, or any work with
+triggers switched off, follow "Maintenance" in `db/m1/README.md` before relying on what a deletion says.
+
+While the deletion is open, those addresses cannot be invited again, and their ended invitations cannot be
+deleted, changed or given back. If the athlete changes their address, or their account is made again, the new address is shut
+out in the same moment; nothing has to be run again. When several deletions share an address, all of them must be closed first.
+The database refuses with `55000` and `deletion:open`, or `23505` for a second invitation. Do not work around either.
+
+**To settle `address_unknown`**, find the last address the account had **verified**, from the request, the Auth logs
+or your own correspondence, and write down where it came from. Look at who holds an invitation to it first:
+
+```sql
+select owner_user_id, revoked_at from public.pilot_invites where email = '<address, lower case>';
+select private.settle_deletion_address('<full uid>', '<address>');
+```
+
+| Answer | Meaning |
+|---|---|
+| `revoked`, `already_revoked`, `none` | The address is tied to this deletion and shut out. Running step 1 again now says `already_settled` |
+| `invite:claimed` | Another account has claimed that invitation. Nothing was changed. It may be the same person, back already: ask the other founder |
+| `address:known` | The account has a verified address. Nothing was changed. Run step 1 again instead |
+| `no open deletion for this account` | Run step 1 first |
+
+- **Never use `private.revoke_pilot_invite` for this.** It ends the invitation without tying it to the deletion, so it
+  could be given back.
+- A wrong address shuts out somebody else, and cannot be undone until the deletion is closed. If you are not sure, leave it
+  unsettled.
+- If no address was ever verified, or nobody can say, leave it. It keeps saying `address_unknown`, which is true.
+
+### 2. Verify it
+
+```sql
+select opened_at, closed_at, address_settled_at from public.account_deletions where owner_user_id = '<full uid>';
+select owner_user_id, revoked_at from public.pilot_invites where owner_user_id = '<full uid>'
+  or email in (select email from private.deletion_addresses where owner_user_id = '<full uid>');
+select is_published from public.athlete_profiles where owner_user_id = '<full uid>';
+```
+
+- One deletion row, and `closed_at` is empty. `address_settled_at` is filled, unless `address_unknown` is still open.
+- Every invitation row has a `revoked_at`, except one that another account claimed (`claimed_by_another`).
+- `is_published` is `false`, or there is no row.
+- Anonymously, the public page returns zero rows for the username (§15, step 5).
+
+### 3. Stop, and tell the athlete the truth
+
+Their page is down and nothing new can be stored in a draft or published. **Their data is not deleted.** Do
+not describe the request as complete, and do not delete the Auth user. The athlete can still sign in, read,
+and delete their own draft and page.
+
+Finishing needs a reviewed tool that removes and verifies the draft, all three photo folders, the published
+copies and the live row, and only then hands off the Auth user. It also needs a proven limit on late uploads
+(gate H4), because an earlier sign-in can still upload.
+
+### 4. If something goes wrong
+
+| What happened | What to do |
+|---|---|
+| `no such account` | No account, claimed invitation or deletion has this UID. Either it is wrong, or the account was removed before a deletion was ever opened and never claimed an invitation. Nothing was changed. Check the UID; do not try others |
+| Any other error, or the connection was lost | It either happened completely or not at all. Run the checks in step 2, then run it again. That is safe |
+| Opened for the wrong athlete | **It cannot be undone here.** Their page is down and their invitation is ended, but no data is lost. Do not edit the tables by hand. Tell the other founder; restoring them needs a reviewed change |
+| The athlete changed their address since | Nothing: the new one was shut out when they changed it. Running it again is safe and shows it |
+| The athlete changes their mind | Same as the wrong athlete |
+| The Auth user was already deleted, **after** the deletion was opened | Do not report the account as deleted: photos may remain. Run step 1 again for the recorded UID; it is safe, whether or not they ever claimed an invitation. Expect `already_open`. Then keep the UID and the request open until the photo folders can be checked |
+| The Auth user was already deleted, and **no** deletion was opened | The same, but expect `opened` with `address_unknown`, or `no such account` if they never claimed an invitation. Settle the address as in step 1: for such an account `settle_deletion_address` also records the deletion. Check the UID twice, because nothing can confirm it any more. Then tell the other founder |
+
+## 6b. What is missing before any account can be deleted
+
+**Status: blocked. A decision for both founders. Nothing below is approved.**
+
+**The gap.** On a project from before private drafts, the tool removes the media and the profile, and then a
+founder deletes the Auth user by hand, minutes or days later. If somebody starts the cutover to M1 in between, the
+account can get a draft and an invitation, with no deletion open, and the instruction to delete it still stands. The
+tool asks about a cutover several times. **Asking cannot close this**: it says nothing about what happens after the
+last answer. So the tool now refuses with `CUTOVER_NOT_EXCLUDED`.
+
+**What the founders agreed in principle on 2026-12-22**, in two parts:
+
+- **After M1:** one row in the project's database, `private.project_state`. No deletion opens during a cutover, and no cutover starts
+  while a deletion is open. Written and tested locally in `db/m1/06_project_state.sql`. Its first review asked for changes. **Not approved or installed.**
+- **The first installation of M1**, which that row cannot protect because it does not exist yet: a freeze that both founders keep by
+  hand, [`RUNBOOK-m1-first-install.md`](RUNBOOK-m1-first-install.md). **Not approved in detail, and never carried out.**
+
+**Neither unblocks this tool.** It works only on projects from before M1, which have no such row, and it does not know about the
+freeze. The freeze only says that nothing is deleted meanwhile. What follows is what a way to delete on such a project would need.
+
+**What is needed** is one thing that both the deletion and the M1 release must hold, for one project at a time:
+
+1. taken before the deletion changes anything, and kept through the manual Auth deletion until `verify-public`
+   says complete;
+2. the M1 release cannot start while it is held, and no deletion can start once the release has begun;
+3. the tool can read it itself. A typed answer is not enough;
+4. if it cannot be read, nothing goes on;
+5. a crash or a closed laptop does not release it. Only completion does, or both founders, on purpose.
+
+**Why it is not built here.** The M1 release script, which would have to respect it, does not exist (specification,
+section 14). A lock inside the project's database would need a new migration there, and M1 refuses to apply unless the
+history is exactly the 11 known ones. A lock on one founder's computer does not bind the other's.
+
+| Way | What it takes | Weakness |
+|---|---|---|
+| **A. A shared lock outside the database**, read by the tool and by the release script | Choosing where it lives and who may release it; the release script; a review | None found, if both really read it |
+| **B. A founder procedure**: both founders record that no cutover of that project may begin until they both record that the deletion is complete, and the release checklist requires reading it | Both founders' written approval, including that people and not software enforce it, and what counts as the record | The tool cannot check it, so someone would have to approve weakening rule 3 |
+
+Until one is approved, `plan` works and `verify-owner` reports without ever being clean. Tell an athlete who
+asks for deletion the truth: their page can be taken down now, and their data is not deleted yet.
 
 ## 7. Recursive owner-root enumeration
 
@@ -318,18 +480,39 @@ The cost is a manual cleanup, not two workers.
 ## 10. Running the tool
 
 ```
-# Dry run first — always.
+# Dry run first — always. It prints the project's fingerprint.
 ATHLESITE_ACCOUNT_DELETION=1 node scripts/delete-athlete-account.mjs --slug <slug>
 
 # Execute, after reviewing the plan.
-ATHLESITE_ACCOUNT_DELETION=1 node scripts/delete-athlete-account.mjs --slug <slug> --mode execute
+ATHLESITE_ACCOUNT_DELETION=1 node scripts/delete-athlete-account.mjs --slug <slug> --mode execute --legacy-project <fingerprint>
 
 # Resume, or verify WHILE the athlete's account still exists (needs a sign-in code).
-ATHLESITE_ACCOUNT_DELETION=1 node scripts/delete-athlete-account.mjs --operation <id> --mode verify-owner
+ATHLESITE_ACCOUNT_DELETION=1 node scripts/delete-athlete-account.mjs --operation <id> --mode verify-owner --legacy-project <fingerprint>
 
 # Verify AFTER the Auth user is deleted. No sign-in code; there is no account to sign into.
-ATHLESITE_ACCOUNT_DELETION=1 node scripts/delete-athlete-account.mjs --operation <id> --mode verify-public
+ATHLESITE_ACCOUNT_DELETION=1 node scripts/delete-athlete-account.mjs --operation <id> --mode verify-public --legacy-project <fingerprint>
 ```
+
+`--legacy-project` is **a founder's statement that this exact project is from before private drafts**. It is
+needed on every run except the dry run. Each run also asks for the latest migration, read in that
+project's SQL editor (§3), and whether a cutover to private drafts is under way or could begin.
+**It asks both again just before it hands off the Auth user or completes. Look again; do not repeat the first
+answer.** Never delete an account during a cutover, and never start a cutover with a deletion unfinished.
+All of these must agree, or the run stops there:
+
+| Refusal | Meaning |
+|---|---|
+| `LEGACY_NOT_AUTHORIZED` | The statement is missing, names another project, or the latest migration is not `20261012000001` |
+| `CUTOVER_NOT_RULED_OUT` | A cutover is under way or may begin, or nobody could say. Wait until it is settled, then check §3 again |
+| `CUTOVER_NOT_EXCLUDED` | Nothing keeps a cutover from starting before the Auth user is removed. **Every run that would change or complete something stops here today**: §6b. Do not work around it |
+| `REMOVED_ACCOUNT_SIGNED_IN` | `execute` was run on an operation whose Auth user is recorded as deleted, and yet it signed in. Look in the dashboard whether exactly that user is gone. Then use `verify-public` |
+| `DELETION_NOT_OPENED` | The project has private drafts, and the deletion is not open. Go to §6a |
+| `M1_CLEANUP_NOT_IMPLEMENTED` | The project has private drafts, and the deletion is open. Complete removal is not built. **Do not delete the Auth user** (§6a) |
+| `DELETION_FENCE_UNKNOWN` | The project's answer was unclear. Do not work around it; find out why |
+
+**The account is deleted only when the tool says `Operation is verified complete`**, with exit code 0. Only a final
+`verify-public` can say it, and it looks at the public page once more after its last question. Every other run except a dry run ends with `NOT COMPLETE`, the reason, and exit
+code 1. That includes the handoff and a clean `verify-owner`: they went well, and steps are left.
 
 | Mode | Session needed | Mutates | Use |
 |---|---|---|---|
@@ -356,13 +539,14 @@ The operational rule is the real control — only the publishable key belongs in
 
 ## 11. Manual Auth deletion (step 17)
 
-Only after step 15 reports a clean scan.
+Only after step 15 reports a clean scan **and the tool prints the handoff**, which it does nowhere today (§6b). On a project with private
+drafts it never does, and the Auth user stays (§6a).
 
 1. Open the Supabase dashboard for the **Athlete** project. Never Ops.
 2. Authentication → Users.
 3. Delete **exactly** the UID the tool printed. Compare it character by character.
 4. Confirm no other user was affected.
-5. Re-run the tool with `--operation <id> --mode verify-public`.
+5. Re-run the tool with `--operation <id> --mode verify-public --legacy-project <fingerprint>`.
 
 ## 12. Final verification (step 18) — without the athlete's OTP
 
@@ -392,7 +576,7 @@ user if you want a second pair of eyes on the same facts the tool proved, or aft
 credentials, if you want an independent check. This is a human cross-check, not something the
 tool performs — it holds no admin credential.
 
-Then mark the operation `verified-complete` and discard the inventory.
+Discard the inventory only after the tool itself says `Operation is verified complete`.
 
 ## 13. What does NOT count as evidence of absence
 

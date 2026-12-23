@@ -1,0 +1,200 @@
+{
+  "note": "SQL recorded by content: files naming the draft bucket, and deployable SQL touching Storage. A matching hash means unchanged, never approved. Nothing in this file can approve SQL, because whoever changes the SQL can change it too: 'listed' means recorded as it stood, 'pending' means it needs a review or was asked to change. Files added only because the guard widened were not reviewed line by line.",
+  "files": [
+    {
+      "file": "docs/proposals/h1-d/bucket.sql",
+      "sha256": "cf04baa6f467a64dc2544ffb2838e97107423a669bd95f5eaa4e0ae7141b7482",
+      "deployable": false,
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "docs/proposals/h1-d/m1b-r.sql",
+      "sha256": "5b9aedbf803f7c45982a0a46d5ca98697eba2559e8f31035a045fac66699abf8",
+      "deployable": false,
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "docs/proposals/h1-d/m1b.sql",
+      "sha256": "f7c537267affcfe576f701e1a14139c7ab19f12f2cdd53f863888b7b90280544",
+      "deployable": false,
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "docs/proposals/h1-d/preflight-bucket.sql",
+      "sha256": "00e7e15bacea59314d341600a1e1e96042f85940381ef4449c48e75c0443e9db",
+      "deployable": false,
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "docs/proposals/h1-d/preflight-m1b.sql",
+      "sha256": "b16be4669fed78db94106222ba89c6ae7b84870e92dfeda27bbd43d4cd90cc2d",
+      "deployable": false,
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "docs/proposals/h1-d/verify-closed.sql",
+      "sha256": "eb111a6bc8bb3e781911e1abbf0806e88ba80a049bff27efd60ab8d8c046b365",
+      "deployable": false,
+      "review": {
+        "state": "listed"
+      }
+    }
+  ],
+  "storageFiles": [
+    {
+      "file": "db/m1/01_draft_field_validation.sql",
+      "sha256": "106fa21a93d20155b928c52c983c2dc36b2b6534d127913202063c2b6117298e",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "db/m1/02_private_drafts.sql",
+      "sha256": "eb1865fb47edcda7580be04773c42fdfa00638d26fcb18e433c55e41a7d371df",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "db/m1/03_reserve_studio_lab_slug.sql",
+      "sha256": "9061ef25cb8790fbf64874ee2ba86b558f466e43737bd764f0c2f7f81a233d92",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "db/m1/04_publishing.sql",
+      "sha256": "233c3760b233173c0cfb3d743d3d2acb446e7806f00d1a0bc63e23428bd31663",
+      "review": {
+        "state": "pending",
+        "last": {
+          "by": "Codex, independent and read-only",
+          "date": "2026-12-22",
+          "verdict": "REVISE",
+          "sha256": "233c3760b233173c0cfb3d743d3d2acb446e7806f00d1a0bc63e23428bd31663"
+        },
+        "note": "Unchanged since that verdict, which asked for changes to 05 and 06. Not accepted. Reads storage.objects and storage.buckets; changes no Storage object, policy or bucket"
+      }
+    },
+    {
+      "file": "db/m1/05_end_unclaimed_invitation.sql",
+      "sha256": "590aa267c8fe54659487a2cd076d76e3f2dcea1b7156dd602278502b91f40158",
+      "review": {
+        "state": "pending",
+        "last": {
+          "by": "Codex, independent and read-only",
+          "date": "2026-12-22",
+          "verdict": "REVISE",
+          "sha256": "359f583b0eb6d70928aac6fc219140255e11e35a6b016318e8be4ead048368b1"
+        },
+        "note": "Changed since, to answer that verdict. Not reviewed again. Touches no Storage"
+      }
+    },
+    {
+      "file": "db/m1/06_project_state.sql",
+      "sha256": "db2ffcc1b9cd6078a8a09ca53b17a6a4a4f41097c37ddb0431a9ad3b88e3ce8a",
+      "review": {
+        "state": "pending",
+        "last": {
+          "by": "Codex, independent and read-only",
+          "date": "2026-12-22",
+          "verdict": "REVISE",
+          "sha256": "fb29b7a7e18ff8ce5935d4fea3ce2523a7b37c9800c8cb95e6e6c5b5dcc424c5"
+        },
+        "note": "Changed since, to answer that verdict. Not reviewed again. Touches no Storage"
+      }
+    },
+    {
+      "file": "supabase/acceptance/30-concurrency-verify.sql",
+      "sha256": "cae4ed86e1283da8ac0426c1d9d5fd8dcfb0120c99174524847ee8050a7e3fdb",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/acceptance/41-rollback-verify-disarmed.sql",
+      "sha256": "31386c068a04d963d4f82f72e4aacd2a5bc0d2d63b3cbf5c2745b72d5d9ebafd",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/acceptance/42-rollback-verify-restored.sql",
+      "sha256": "757c9e5b073f45e51d2c7d9dd8240dad62aad1cddc9bae6951383759a3136d91",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/migrations/20260825000002_create_athlete_media_storage.sql",
+      "sha256": "3ac4d6bf44be287bdfb568361cd86c319d40c8d347d2b9ad74d6cadcc8761917",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/migrations/20260928000002_scope_media_reads_to_referenced_hero.sql",
+      "sha256": "fe622ce390e4d0d5378fadd998c19bf6b0e8b42f4ad3b9e389f93e70589910f5",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/migrations/20261008000003_create_participation_functions.sql",
+      "sha256": "6e21d87264af6ff943bd1c182ae6c9a4b9fd036b0c29562a3f2f32a8088dea34",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/migrations/20261012000001_phase1b_participation_enforcement.sql",
+      "sha256": "74dd681bb3003c95669028943d142c8bc97d51754f8583cb683affca74ca8f7a",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/migrations/20261013000001_guardian_bearer_peek_redeem.sql",
+      "sha256": "4119fee5a154acbdd1ac6240a2b65140b314dd4ea443e0bd16433e9406157c0a",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/migrations/20261014000001_guardian_rate_limit_infrastructure.sql",
+      "sha256": "6c5d7e081e7a82f413dcb46ed56bbe3ee52e0ab78d079ca2baa37612b64cb964",
+      "review": {
+        "state": "listed"
+      }
+    },
+    {
+      "file": "supabase/migrations/20261014000003_arm_guardian_rate_limit_pre_request.sql",
+      "sha256": "bdde52bddb223cc686ab1d09783691e5e6b01c1bd4a2b9975130766104a5a04f",
+      "review": {
+        "state": "listed"
+      }
+    }
+  ],
+  "assembledMigration": {
+    "note": "Does not exist, and nothing here approves it. The version is provisional (db/m1/README.md).",
+    "version": "20261012000002",
+    "inputs": [
+      "db/m1/01_draft_field_validation.sql",
+      "db/m1/02_private_drafts.sql",
+      "db/m1/03_reserve_studio_lab_slug.sql",
+      "db/m1/04_publishing.sql",
+      "db/m1/05_end_unclaimed_invitation.sql",
+      "db/m1/06_project_state.sql"
+    ]
+  }
+}
