@@ -114,7 +114,9 @@ from pg_index i where i.indrelid = 'auth.users'::regclass and i.indisunique;
 | 13, 15, 16 or 17 | Someone was given a right that M1 does not take away, or something is not the owner's. In 15 it can be a second function with a name M1 uses. `found` names them. Stop, and find out who gave it and why. Taking it away is a founders' decision |
 | 14 | Row-level security is off on a table that has it in every migration. Stop: somebody changed the database by hand. `04` refuses this only for `athlete_profiles`; the check is stricter |
 
-`04` asks the same when it is applied. Only `supabase_storage_admin` was added to what it allows, by its exact name. That a
+`04` asks for itself when it is applied, and the two differ in places. The check is stricter about row-level security, about the schema `private`, and
+about a second function with a name M1 uses, which it refuses even if only athletes may run it. **It does not see an object that already has exactly
+the name and arguments of one M1 creates**: `04` then stops with `42723` and changes nothing (open: [`m1-publishing-review-5f0304c.md`](../../docs/proposals/m1-publishing-review-5f0304c.md)). Only `supabase_storage_admin` was added to what it allows, by its exact name. That a
 hosted project has that membership comes from a founder's report and Supabase's public source, not from this check.
 
 #### A login of the Supabase CLI

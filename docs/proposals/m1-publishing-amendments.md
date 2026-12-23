@@ -93,7 +93,7 @@ Each needs its own approval:
    founders' own freeze: `RUNBOOK-m1-first-install.md`, which is not approved yet.
 9. Hosted concurrency (H5) and migration tests (H6), then a founder turning the switch on.
 
-## 5. The six reviews of 2026-12-22, each REVISE, the founder review, and the seventh and eighth reviews
+## 5. The six reviews of 2026-12-22, each REVISE, the founder review, and the seventh to ninth reviews
 
 ### The first and second: commits `dd0ef73` and `55d6f2a`
 
@@ -206,6 +206,11 @@ all reproduced: [`m1-publishing-review-75353c4.md`](m1-publishing-review-75353c4
 | D-SLUG-001 an owner's own insert above `READ COMMITTED` could miss a username published meanwhile | Medium | Refused there for a new live row, and for a change of its username or owner. Unpublishing is not | The same |
 | FR1-PREFLIGHT-002 the hosted check did not look at what is already in `private`, or at other functions with a name M1 uses | Low | It does, by exact signature. In `private` every right counts, also to read | It was not run on a hosted project |
 | NEW-NAME-001 a first name of only U+200E or U+200F could be published | Low | Nothing that Unicode draws as nothing counts, tested against every character | The app does not say so beforehand |
+
+### The ninth review: REVISE on commit `5f0304c`
+
+It covered only those four corrections. INV-005, D-SLUG-001 and NEW-NAME-001 are closed. Of FR1-PREFLIGHT-002 two low points are **open**, both about
+the read-only check and neither about access: [`m1-publishing-review-5f0304c.md`](m1-publishing-review-5f0304c.md).
 
 ## 6. Expiry: when must an attempt still be valid?
 
