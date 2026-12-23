@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.11`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `5ad35ef`. |
+| Latest approved frontend | tag **`design-v1.12`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `bc45340`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -325,3 +325,14 @@ design allow-list to v1.10. Worth checking in the connected Studio (§4 there):
 - The username isn't an undo step, so the saved and live links always agree.
 - Opening another page never costs the athlete their own draft.
 `tools/studio-sweep.js` reproduces each of these.
+
+## 19. `design-v1.12`: the new login, and two rules from the publishing review (2026-12-23)
+
+Every change is in `design-reference/CHANGES-v1.12.md`. No new saved fields or settings: match the design allow-list to
+v1.10.
+- The returning athlete's login (`login.js`, `login.css`). Put it on your existing email-code sign-in. `DEMO` in
+  `login.js` is a sample code for trying the screens: it must never reach the product.
+- The link can't change after the first publish, also while unpublished (your `slug:locked`).
+- Hiding Details also hides height and weight: blank them at commit when `hidden` contains `details`.
+- Only `hidden` hides a section. Save `order` as `null` or complete.
+`tools/studio-login.js` and `tools/studio-account.js` check these.

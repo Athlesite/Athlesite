@@ -1,0 +1,236 @@
+/*
+ * Athlesite Studio: the returning athlete's login (V6 "Reflection", approved 2026-12-22).
+ * Loaded only inside login.js's shadow root, so nothing here reaches the Studio and nothing there reaches this.
+ * The order matters: later rules refine earlier ones, as in the approved reference.
+ * .tall/.short/.mid/.low/.compact/.tiny come from login.js: they follow the space above the on-screen keyboard.
+ */
+*{box-sizing:border-box}
+:host{display:block}
+.login{--ink:#0b0b0f;--muted:#555960;--paper:#fbfaf7;--fog:#f3f1ec;--blue:#2563eb;--err:#b42318;--ease:cubic-bezier(.2,.8,.2,1);--shadow:inset 0 1px 0 #ffffff30,0 1px 2px #0b0b0f33,0 6px 14px -6px #0b0b0f66;--lit:inset 0 1px 0 #ffffff45,0 1px 2px #1d4ed84d,0 6px 16px -6px #2563eb99;--ring:#2563eb;--focus:#2563eb;--vh:100dvh}
+.login{height:100%;overflow:auto;overscroll-behavior:contain;background:var(--paper);color:var(--ink);font:400 16px/1.45 'Athlesite Login Sans',Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+a,button,input{font:inherit;color:inherit;touch-action:manipulation}a{text-decoration:none}button{background:none;border:none;padding:0;cursor:pointer}button:disabled{cursor:default}input{min-width:0}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--ring);outline-offset:4px;border-radius:6px}h1:focus{outline:0}
+a:hover,button:not(.primary):not(:disabled):hover{text-decoration:underline;text-underline-offset:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.icon{display:inline-block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex:none}
+.scene{min-height:var(--vh);position:relative;isolation:isolate;overflow:clip}
+.top{position:absolute;top:0;left:0;display:flex;align-items:center;justify-content:space-between;padding:32px 4vw;width:100%;z-index:2}
+.brand,.home,.new a,.labelrow button,.retry button{display:inline-flex;align-items:center;justify-content:center;gap:10px;font-size:14px;font-weight:550;min-height:44px}
+.brand{gap:9px}.word{width:135px;height:auto}
+.home .icon{transform:rotate(180deg);width:17px}
+.main{position:relative;display:flex;align-items:center;justify-content:center;min-height:var(--vh);padding:112px 44px 90px}
+h1,p{margin:0}h1{font-size:clamp(40px,4vw,56px);line-height:1.07;letter-spacing:-.056em;font-weight:630;text-wrap:balance}.dot{color:var(--blue)}
+.desc{color:var(--muted);line-height:1.5;margin-top:14px;text-wrap:pretty;overflow-wrap:anywhere}
+.desc b{font-weight:550;color:var(--ink)}form,.done{margin-top:34px}form{margin-bottom:0}
+.labelrow{display:flex;align-items:center;justify-content:space-between;height:24px;margin-bottom:9px}label{font-size:14px;font-weight:570}
+.labelrow button,.retry button{font-size:14px;color:var(--focus);font-weight:600}
+.inputbox{position:relative;display:flex;align-items:center}
+input{width:100%;height:56px;letter-spacing:-.01em;padding:0 42px 0 48px;border:1px solid #c9c7c1;background:white;border-radius:14px;box-shadow:inset 0 1px 2px #16151208;font-size:16px;outline:none!important}
+input:focus{border-color:var(--focus);box-shadow:0 0 0 3px #2563eb28}input[aria-invalid=true]{border-color:var(--err);box-shadow:0 0 0 3px #ba241512}
+input::placeholder{color:#71747b;opacity:1}.letter,.warn{position:absolute;pointer-events:none}.letter{left:17px;color:var(--muted)}.warn{right:15px;color:var(--err)}input[readonly]{opacity:.78}
+.code input{letter-spacing:.34em;font:500 22px 'Athlesite Login Mono',monospace;text-align:center;padding:0 26px 0 34px;font-variant-numeric:tabular-nums}.code .letter{display:none}.code input::placeholder{font-size:19px}
+#error{font-size:14px;font-weight:480;line-height:1.42;color:var(--err)}#error:not(:empty){margin-top:9px}
+.primary{border:0;width:100%;min-height:54px;padding:12px 24px;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:999px;background:var(--blue);color:#fff;font-weight:560;font-size:16px;letter-spacing:-.014em;box-shadow:var(--lit);transition:transform .16s var(--ease),background .16s}
+.send{margin-top:20px}.primary:hover:not(:disabled){background:#1d52cb;text-decoration:none}.primary:active:not(:disabled){transform:scale(.986)}.primary:disabled{cursor:progress}.primary:disabled svg{display:none}
+.primary:disabled:before{content:"";width:15px;height:15px;border-radius:50%;border:2px solid #fff6;border-top-color:#fff;animation:spin .85s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.new{margin-top:25px;display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 6px;font-size:14px;color:var(--muted)}
+.new a{color:var(--ink);font-weight:600;gap:4px}.new .icon{transform:rotate(-45deg);width:16px}
+.retry{margin-top:8px;display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap;font-size:14px}.retry button:disabled,#wait{color:var(--muted);font-weight:450}
+#wait{font-variant-numeric:tabular-nums}.retry button:not(:disabled){text-decoration:underline;text-underline-offset:4px}
+.code .new{margin-top:10px}.success .new{display:none}
+h1 em{font-style:normal}
+.code .inputbox{container-type:inline-size}
+#digits{display:none}
+.code #digits{display:grid;position:absolute;inset:0;grid-template-columns:repeat(4,1fr) .18fr repeat(4,1fr);gap:clamp(3px,1.6cqw,7px);pointer-events:none}
+#digits i{display:grid;place-items:center;min-width:0;background:#fff;color:var(--ink);font:500 clamp(18px,6cqw,25px)/1 'Athlesite Login Mono',monospace;border:1px solid #91959b;border-radius:clamp(8px,2.9cqw,13px);transition:border .14s,box-shadow .14s}
+#digits i:nth-child(5){grid-column:6}
+#digits i:empty:after{content:'';width:6px;height:6px;background:#a3a6ac;border-radius:100%}
+#digits i.caret{box-shadow:0 0 0 3px #2563eb29;border-color:var(--focus)}
+#digits i.caret:empty:after{background:var(--focus);width:2px;height:22px;border-radius:0}
+#digits i.selected{box-shadow:inset 0 0 0 30px #2563eb25;border-color:var(--focus)}
+.code .inputbox input{position:relative;opacity:0;z-index:1;height:59px;min-height:0;cursor:text;padding:0;text-align:left;font-size:6cqw;letter-spacing:8.9cqw;text-indent:3.5cqw}
+.code .warn{display:none}
+.code input[aria-invalid=true]~#digits i{border-color:var(--err)}
+.expired #digits{opacity:.55}
+#wait:not(:empty){display:flex;align-items:center;gap:6px}
+#wait:not(:empty):after{content:'';height:15px;width:15px;border-radius:100%;background:conic-gradient(var(--focus) var(--time),#9ca0b14d 0);mask:radial-gradient(transparent 48%,#000 52%)}
+.expired .primary svg{display:none}
+.expired input{cursor:default}
+.successIcon{display:none}
+.success .successIcon{display:grid;place-items:center;width:59px;height:59px;border-radius:50%;background:var(--blue);box-shadow:var(--lit);margin-bottom:22px;color:#fff}
+.success .successIcon svg{width:30px;height:30px;stroke-width:2.5;stroke-dasharray:25;animation:draw .32s ease-out}
+@keyframes draw{from{stroke-dashoffset:25}}
+.new a,.labelrow button,.retry button{transition:color .16s}
+.new a:hover{color:var(--focus)}
+.new .icon,.primary svg{transition:transform .18s ease-out}
+@media(hover:hover){.primary:hover svg{transform:translateX(3px)}}
+.top{padding:30px 4.2vw}
+.brand{gap:7px;align-items:center}
+.word{width:123px}
+.home{gap:7px}.home .icon{width:16px}
+.main{padding:96px 6vw}
+.auth{position:relative;width:min(100%,394px)}
+.fields{min-width:0}
+h1{line-height:1.08;font-size:50px;font-weight:600;letter-spacing:-.048em}
+.desc{margin-top:12px;letter-spacing:-.013em}
+form,.done{margin-top:28px}
+.labelrow{margin-bottom:8px}
+label{font-weight:550}.labelrow button{z-index:1}
+input{border-color:#92979e;border-radius:13px;height:54px}
+input::placeholder{color:#696e77}
+input:focus,input.sample-focus{border-color:var(--focus);box-shadow:0 0 0 3px #2563eb28}
+.send{margin-top:16px}.primary{min-height:53px}
+.new{margin-top:20px}.new a{font-weight:560;gap:3px}.new .icon{width:15px}
+.code .inputbox input{height:54px}.code .retry{margin-top:10px}.code .new{margin-top:2px}
+.success .successIcon{margin:0 auto 21px;width:47px;height:47px}.success .successIcon svg{width:25px;height:25px}
+.code .inputbox:focus-within #digits{outline:2px solid transparent;outline-offset:3px}
+.code input[aria-invalid=true]~#digits i.caret{box-shadow:0 0 0 3px #d2453533}
+#error{text-align:left}
+.login{--paper:#fdfdfc}
+.login .top{justify-content:flex-start}
+.login .brand{position:absolute;left:50%;transform:translateX(-50%)}
+.login .scene:before,.login .scene:after{content:"";position:absolute;inset:auto 0 0;pointer-events:none;z-index:-1;height:min(calc(var(--vh)*.41),33%)}
+.login .scene:before{
+background:radial-gradient(ellipse 70% 85% at -9% 108%,#386cf4 0%,#6e9bff 22%,#b0d1ff99 56%,transparent 100%),
+radial-gradient(ellipse 67% 100% at 108% 117%,#2853f5 12%,#538cff 36%,#a4caff85 69%,transparent),
+linear-gradient(0deg,#95bdff 0%,#ddedff 23%,#f3f8ff 52%,transparent 95%)}
+.login .scene:after{background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 145 145' width='145' height='145' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23n)' d='M0 0h145v145H0z'/%3E%3C/svg%3E");opacity:.23;mask-image:linear-gradient(transparent,#000)}
+.login .auth{text-align:center;transform:translateY(-1.5vh)}
+.login .primary{box-shadow:inset 0 1px 1px #ffffff46,0 1px 2px #10339932,0 5px 13px -5px #1a52e657}
+.login h1 em{font-weight:inherit}
+.login .code h1,.login .success h1{font-size:45px}
+@media(max-width:840px){
+ .top{padding:22px 6vw}
+}
+@media(max-width:620px){
+ .top{padding:16px 6vw}
+ .brand{gap:5px}.word{width:102px}
+ .home{font-size:13px;gap:5px}
+ .main{padding:92px 6.25vw 78px}
+ .desc{font-size:15px;margin-top:10px}
+ h1,.login .code h1,.login .success h1{font-size:clamp(32px,10.25vw,45px)}
+ .login .scene:before,.login .scene:after{height:23%}
+ .new,.new a{font-size:14px}
+}
+@media(max-width:375px){
+ .new,.new a,.labelrow button,.retry,.retry button{font-size:13px}
+ .new .icon{display:none}
+ .login .brand{left:auto;right:6vw;transform:none}
+}
+.compact .top{padding:3px 6vw}
+.compact .word{width:88px}
+.compact .main{padding:58px 6vw 12px;align-items:flex-start}
+.compact .auth{transform:none!important;width:min(100%,430px);display:block}
+.compact .scene:before,.compact .scene:after{display:none}
+.compact .scene h1{font-size:30px;line-height:1.08;letter-spacing:-.052em}
+.compact .scene h1 em{display:inline;font:inherit;color:inherit}
+.compact .scene h1 .dot{font:inherit;color:inherit}
+.compact .scene .desc{margin-top:6px;font-size:14px}
+.compact .scene form,.compact .scene .done{margin-top:13px}
+.compact .scene .labelrow{margin-bottom:5px}
+.compact .scene .primary{min-height:46px}
+.compact .scene input{height:48px}
+.compact .scene .new,.compact .scene .retry{margin-top:2px}
+.compact .scene #error:not(:empty){margin-top:6px;font-size:13px}
+.compact .scene .successIcon{display:none}
+.compact .scene .send{margin-top:11px}
+.tiny .scene .main{padding-top:49px}
+.tiny .scene h1{font-size:23px}
+.tiny .scene form{margin-top:6px}
+.tiny .scene .desc{font-size:13px;margin-top:3px}
+.tiny .scene .primary{min-height:42px}
+.tiny .scene .new{margin-top:8px}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){
+ .scene:before,.scene:after,#digits{display:none!important}
+ .scene.code .inputbox input{opacity:1;letter-spacing:.2em;text-indent:0;text-align:center;border:1px solid}
+ .scene input,.scene .primary{border:1px solid ButtonText}
+ .scene input:focus,.scene :focus-visible{outline:2px solid Highlight!important}
+}
+/* Air × Editorial */
+.login .auth{width:min(100%,630px);transform:none}
+.fields{width:min(100%,408px);margin:0 auto}
+.login .scene h1{font:550 clamp(36px,12.55vw,72px)/1.18 'Athlesite Login Sans',Arial,sans-serif;letter-spacing:-.059em;min-height:1.2em}
+.login .scene h1 em{display:inline-block;position:relative;color:#2458df;font:italic 400 1.23em/.95 'Athlesite Login Serif',serif;letter-spacing:-.036em;white-space:nowrap;margin-left:.02em}
+.login .scene.code h1,.login .scene.success h1{font-size:clamp(31px,10.65vw,61px);min-height:1.417em;line-height:1.39}
+.login .scene h1 .dot{color:inherit;display:inline-block;margin-left:.008em}
+.desc{margin-top:13px}form{margin-top:32px}
+.fields .primary{min-height:55px}
+.field input{transition:box-shadow 150ms ease-out,border-color 150ms ease-out}
+.login .scene:not(.code) input[aria-invalid=true]{border-color:var(--err)}
+.login .successIcon{animation:none}
+.login .successIcon svg{animation:none}
+#digits i{transition:border-color .13s,box-shadow .13s}
+.code .inputbox input{caret-color:transparent}
+:where(.tall) .scene:not(.success) .fields{min-height:318px}
+:where(.tall) .scene:not(.success) .main{padding-top:114px;padding-bottom:86px}
+@media(max-width:620px){
+ .login .scene:not(.success) .fields{width:min(100%,394px)}
+ .desc{margin-top:10px}
+ form{margin-top:27px}
+}
+:where(.short) .main{padding:80px 6vw 55px}
+.login:where(.short) .scene:before,.login:where(.short) .scene:after{height:18%}
+.login.compact .scene h1,.login.compact .scene.code h1,.login.compact .scene.success h1{font-size:clamp(27px,8.9vw,35px);min-height:0;line-height:1.14}
+.login.compact .scene h1 em{font-size:1.18em}
+.login.compact .scene .primary{min-height:46px}
+.login.tiny .scene h1,.login.tiny .scene.code h1,.login.tiny .scene.success h1{font-size:24px}
+@keyframes inkLine{from{background-position:100% 50%}to{background-position:0% 50%}}
+@keyframes dropPoint{from{opacity:.45;transform:translateY(3px)}}
+@keyframes settle{from{opacity:.6;transform:translateY(2px)}}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ @supports (background-clip:text) {
+  .login .playing h1 em .ink{padding-inline:.15em;margin-inline:-.15em;background:linear-gradient(106deg,#2458df 38%,#4279fa 47%,#7497ef 55%,#607dcf 63%) 0% 50%/260% 100% no-repeat;background-clip:text;color:transparent;animation:inkLine .7s cubic-bezier(.26,.04,.23,1) both}
+ }
+ .login .playing h1 .dot{animation:dropPoint .27s .34s ease-out both}
+ .login .playing.success .successIcon svg{animation:draw .3s ease-out}
+ .login .changed .inputbox{animation:settle .19s ease-out}
+}
+@media(prefers-reduced-motion:reduce){
+ .scene .primary:active,.scene .primary:hover svg{transform:none!important}
+}
+@media(forced-colors:active){.scene h1 em:after{display:none}}
+/* The wordmark links home. The silver emblem is decorative. */
+.login .top{justify-content:space-between}
+.login .brand{position:static;transform:none}
+.login .brand .word{width:145px}
+.crest{position:absolute;left:50%;transform:translateX(-50%);width:clamp(84px,calc(var(--vh)*.42 - 216px),154px);bottom:calc(100% + clamp(14px,calc(var(--vh)*.026),24px));pointer-events:none}
+.crest svg{display:block;width:100%;height:auto;filter:drop-shadow(0 1px 1px rgba(18,35,75,.14)) drop-shadow(0 6px 9px rgba(45,86,180,.10))}
+.success .crest{display:none}
+@media(max-width:620px){
+ .login .brand .word{width:113px}
+ .crest{width:clamp(82px,calc(var(--vh)*.32 - 130px),129px)}
+}
+:where(.mid) .crest{width:min(20vw,87px);bottom:calc(100% + 9px)}
+.login:where(.mid) .scene:not(.success) .main{padding-top:137px;padding-bottom:67px}
+:where(.low) .auth{position:static}
+.login:where(.low) .auth{transform:none!important}
+:where(.low) .crest{width:66px;top:20px;bottom:auto}
+.compact .crest{width:48px;top:6px}
+.login.compact .brand .word{width:96px}
+@media(max-width:350px){
+ .login.compact .brand .word{width:88px}
+}
+@media(max-width:300px){.compact .crest{width:33px;top:10px}}
+.reflection{pointer-events:none;x:-36px;transform:skewX(-17deg)}
+@keyframes catchLight{from{x:-36px}to{x:154px}}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){.login .playing:not(.changed):not(.code):not(.success) .reflection{animation:catchLight .70s cubic-bezier(.31,.16,.36,.96) 1}}
+
+/* ---- Fitting into the Studio ---- */
+.login{outline:0}
+/* Notched phones (the Studio draws edge to edge): the header and the form keep clear of the safe areas. */
+.scene{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.top{top:env(safe-area-inset-top);left:env(safe-area-inset-left);width:calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right))}
+:where(.low) .scene{padding-top:env(safe-area-inset-top)}
+:where(.low) .main{min-height:calc(var(--vh) - env(safe-area-inset-top))}
+/* Signed in on a device with no page saved. Not in the reference: the same parts, a longer heading. */
+.login .scene.none h1{font-size:clamp(31px,10.65vw,61px);line-height:1.12;min-height:0}
+.none .new{display:none}
+.none .empty{margin-top:28px}
+.quiet{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:12px;font-size:14px;font-weight:560}
+.proto{margin-top:8px;font-size:13px;line-height:1.45;color:var(--muted)}
+.login.compact .scene.none h1{font-size:clamp(25px,7.4vw,32px)}
+.compact .none .empty{margin-top:13px}
+.compact .quiet{margin-top:2px}

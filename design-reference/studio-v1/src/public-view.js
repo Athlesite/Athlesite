@@ -22,6 +22,9 @@
   function publicView(profile, mode = 'adult') {
     const src = A.normalizeProfile(profile), out = A.createEmptyProfile();
     for (const k of PUBLIC_FIELDS) out.data[k] = structuredClone(src.data[k]);
+    // Hiding Details hides height and weight too, in the data itself: the public read returns them whatever the
+    // page shows, so the server blanks them when it publishes, like a hidden Film or Story.
+    if (A.detailsOff(src.design)) { out.data.heightIn = null; out.data.weightLb = null; }
     // Highlight links are public as label + link only; video posters need their own Storage review.
     // Only rows with a link the product accepts (highlight-url.js): a title with no link, or a link that won't
     // save, would show a coach a play button that goes nowhere (Astra B02). The athlete keeps them in the Studio.

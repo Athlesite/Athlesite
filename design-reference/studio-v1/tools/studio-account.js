@@ -104,6 +104,33 @@ module.exports = async (t) => {
   await t.clickSel('.pub-unpub'); await t.sleep(300);
   await t.clickSel('.pub-unpub-yes'); await t.sleep(500);
   expect('unpublish takes it back', (await t.ev(`return document.querySelector('#publish-btn').textContent`)) === 'Publish' && !(await t.ev(`return document.querySelector('dialog.pub').open`)), 'still live');
+  // Their link stays theirs (both founders, 2026-12-22): publishing again offers no other one.
+  await t.clickSel('#publish-btn'); await t.sleep(600);
+  const again = await t.ev(`const d = document.querySelector('dialog.pub'); return { field: !!d.querySelector('#pub-slug'), text: d.innerText, go: !d.querySelector('.pub-go').disabled, on: document.activeElement.className }`);
+  expect('published before: the same link, not a field, and Publish is ready', !again.field && again.go && /pub-go/.test(again.on) && /athlesite\.com\/aaliyah-grant-11/.test(again.text) && /same link as before/.test(again.text), again);
+  await t.shot('again-' + W);
+  await t.clickSel('.pub-go'); await t.sleep(600);
+  expect('…and it goes live there again', (await t.ev(`return document.querySelector('.pub-url').textContent`)) === 'athlesite.com/aaliyah-grant-11' && (await bar()) === 'Published', await bar());
+  await t.clickSel('.pub-done'); await t.sleep(300);
+  // Hiding Details takes height and weight off everything public, and says so.
+  await t.ev(`Athlesite.studio.store.commit((p) => { p.data.heightIn = 73; p.data.weightLb = 187; p.design.hidden = []; }, { kind: 'content' }); return 1`); await t.sleep(300);
+  await t.clickSel('#publish-btn'); await t.sleep(500); await t.clickSel('.pub-go'); await t.sleep(500); await t.clickSel('.pub-done'); await t.sleep(300);
+  await t.ev(`Athlesite.studio.store.commit((p) => { p.design.hidden = ['details']; }, { kind: 'design' }); return 1`); await t.sleep(300);
+  expect('hiding Details is a change to publish', (await bar()) === 'Publish changes', await bar());
+  const off = await t.ev(`const A = Athlesite, p = A.studio.store.get(), out = []; const text = (h) => new DOMParser().parseFromString(h, 'text/html').body.textContent;
+    for (const look of Object.keys(A.LOOKS)) { const q = structuredClone(p); q.data.stats = []; q.design.look = look; q.design.palette = ''; q.design.type = ''; q.design.layout.cover = ''; q.design.hidden = ['details'];
+      const pub = A.publicView(q); if (pub.data.heightIn || pub.data.weightLb) out.push(look + ' data');
+      for (const [n, h] of [['full', A.renderSite(q, { intro: 'never' })], ['public', A.renderSite(pub, { intro: 'never' })], ['card', A.renderCard(q)]]) if (/6.1″|6'1|6’1|187/.test(text(h).replace(/\\{[^}]*\\}/g, ''))) out.push([look, n].join(' ')); }
+    const on = structuredClone(p); on.design.hidden = []; on.data.stats = []; on.design.look = 'cinematic'; on.design.palette = ''; on.design.type = '';
+    return { out, seenWhenShown: /187/.test(text(A.renderSite(A.publicView(on), { intro: 'never' }))) && A.publicView(on).data.heightIn === 73, kept: p.data.heightIn === 73 }`);
+  expect('…and height and weight leave every look, cover, card and the public data; the draft keeps them', !off.out.length && off.seenWhenShown && off.kept, off);
+  await t.clickSel('#publish-btn'); await t.sleep(500); await t.clickSel('.pub-go'); await t.sleep(500); await t.clickSel('.pub-done'); await t.sleep(200);
+  // Another athlete's page chooses its own link.
+  await t.ev(`Athlesite.studio.store.load(Athlesite.normalizeProfile(Athlesite.EXAMPLES['maya-rodriguez'])); return 1`); await t.sleep(700);
+  await t.clickSel('#publish-btn'); await t.sleep(500);
+  expect('a different page picks its own link, and is told it can’t change later', await t.ev(`const d = document.querySelector('dialog.pub'); return !!d.querySelector('#pub-slug') && /can’t change your link after you publish/.test(d.innerText)`), await t.ev(`return document.querySelector('dialog.pub').innerText.slice(0, 300)`));
+  await t.shot('first-' + W);
+  await t.clickSel('.pub-cancel'); await t.sleep(200);
   expect('no sideways scroll', !(await t.ev('return document.documentElement.scrollWidth > innerWidth')), 'scrolls');
   t.log('PROBLEMS ' + (P.length ? P.join('; ') : 'none'));
 };

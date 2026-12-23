@@ -7,6 +7,7 @@
 module.exports = async (t) => {
   const problems = [];
   const expect = (label, ok, got) => { t.log((ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) problems.push(label); };
+  for (let i = 0; i < 40 && !(await t.ev(`return document.readyState==='complete' && !!document.querySelector('.how-cards')`)); i++) await t.sleep(250); // a busy computer can still be loading
   await t.sleep(1200);
   // v1.9 phones (≤640px): the walkthrough is four cards you swipe; nothing is scroll-driven.
   if ((await t.ev(`return innerWidth`)) <= 640) {

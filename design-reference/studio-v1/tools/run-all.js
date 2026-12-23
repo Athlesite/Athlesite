@@ -40,6 +40,7 @@ const TESTS = [
   ['studio-moments', drive('studio-moments.js', 'studio.html'), [DESK, PHONE]], // a page going live; Undo/Redo show what came back
   ['studio-sweep', drive('studio-sweep.js', 'studio.html'), [DESK, PHONE]], // Codex's 2026-12-22 bug sweep, every finding replayed
   ['studio-styles', drive('studio-styles.js', 'studio.html'), [DESK, PHONE]],
+  ['studio-login', drive('studio-login.js', 'studio.html?login=1'), [DESK, PHONE, [320, 568]]], // a returning athlete, by keyboard and by paste
   ['studio-account', drive('studio-account.js', 'studio.html'), [DESK, PHONE]], // phones only: the on-screen keyboard
   ['new-athlete', drive('new-athlete.js', 'studio.html', { env: { PHOTOS, OUT } }), [DESK, PHONE]],
   ['homepage-s2', drive('homepage-s2.js', '../homepage-v2/index.html'), [DESK, PHONE]],

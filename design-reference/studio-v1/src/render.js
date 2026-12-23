@@ -195,8 +195,8 @@
 
   // — context passed to every renderer —
   /** A copy of the data with every URL passed through the allow-lists, so no template can forget. */
-  function cleanData(raw) {
-    return Object.assign({}, raw, {
+  function cleanData(raw, design) {
+    return Object.assign({}, raw, A.detailsOff(design) ? { heightIn: null, weightLb: null } : {}, {
       // A number kept from another sport never shows in one that has none (a swimmer's page said "No. 48", with no
       // field left to change it; Codex sweep #6). It stays saved, for if they switch back.
       jerseyNumber: A.sportOf(raw).number === false ? '' : raw.jerseyNumber,
@@ -209,7 +209,7 @@
   }
 
   function buildContext(profile, opts) {
-    const d = cleanData(profile.data), design = profile.design;
+    const design = profile.design, d = cleanData(profile.data, design);
     const look = LOOKS[design.look] || LOOKS.cinematic;
     const palette = look.palettes.find((p) => p.id === design.palette) || look.palettes[0];
     const type = (look.types || []).find((t) => t.id === design.type) || (look.types || [])[0] || {};

@@ -65,7 +65,7 @@
       films && `${films} film ${films === 1 ? 'link' : 'links'}`,
     ].filter(Boolean);
     const src = p.data;
-    const byYou = [['story', 'Your bio', filled(src.bio)], ['film', 'Film', filled(src.highlightLinks)], ['details', 'Details', true]]
+    const byYou = [['story', 'Your bio', filled(src.bio)], ['film', 'Film', filled(src.highlightLinks)], ['details', src.heightIn || src.weightLb ? 'Details (with your height and weight)' : 'Details', true]]
       .filter(([k, , has]) => has && p.design.hidden.includes(k)).map((x) => x[1]);
     const broken = src.highlightLinks.filter((x) => (x.label || x.url) && !d.highlightLinks.some((y) => y.url === x.url && y.label === x.label)).length;
     const hidden = [
@@ -91,6 +91,9 @@
     // The link name; what visitors see on it, as a page and as a comparable key; when it was published; and a
     // link name typed but not published yet (kept across "See it as a visitor", Astra B05). In memory only.
     let live = '', publishedView = null, publishedKey = '', publishedAt = 0, draftSlug = '';
+    // The link this page was first published at. It's theirs from then on, also while unpublished: links and QR codes
+    // already out there keep working, and nobody else gets the name (both founders, 2026-12-22).
+    let claimed = '';
     const pending = () => !!live && A.publicKey(get()) !== publishedKey;
     // What the open sheet is asking the athlete to confirm: the page as a visitor would get it, and how to ask again.
     // If the page changes underneath (another tab), what's on the sheet is never what gets published.
@@ -149,7 +152,7 @@
       // Published or not, everything typed or reviewed here was about the last page: its link and the open sheet go
       // too, or the next Publish would put a different athlete at the link confirmed for this one (Codex sweep #1).
       if (otherPage) {
-        live = ''; publishedView = null; publishedKey = ''; publishedAt = 0; draftSlug = ''; review = null;
+        live = ''; publishedView = null; publishedKey = ''; publishedAt = 0; draftSlug = ''; claimed = ''; review = null;
         if (dlg.open) { dlg.close(); if (S.toast) S.toast('A different page is open here now. Choose Publish again to check it.'); }
         syncButton(); return;
       }
@@ -178,11 +181,14 @@
       const suggestion = draftSlug || d.slug || (check(joined).ok ? joined : check(hyphened).ok ? hyphened : joined || hyphened);
       dlg.innerHTML = `<div class="pub-card">
         <div class="pub-head"><h2 id="pub-title">Publish your page</h2>${closeBtn}</div>
-        <p class="pub-sub">Choose your link, check what visitors will see, then publish. You can unpublish any time.</p>
+        <p class="pub-sub">${claimed ? 'Check what visitors will see, then publish. You can unpublish any time.' : 'Choose your link, check what visitors will see, then publish. You can unpublish any time.'}</p>
         ${changed === true ? CHANGED : ''}
-        <label class="pub-label" for="pub-slug">Your link</label>
+        ${claimed ? `<p class="pub-label">Your link</p>
+        <p class="pub-mine">athlesite.com/${esc(claimed)}</p>
+        <p class="pub-note">It’s the same link as before, so anything you’ve already shared works again.</p>` : `<label class="pub-label" for="pub-slug">Your link</label>
         <div class="pub-link"><span aria-hidden="true">athlesite.com/</span><input id="pub-slug" value="${esc(suggestion)}" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="pub-check"></div>
         <p class="pub-check" id="pub-check" aria-live="polite"></p>
+        <p class="pub-note">You can’t change your link after you publish.</p>`}
         ${reviewHtml(p)}
         <button type="button" class="link-btn pub-visit">See it as a visitor</button>
         ${hasName() ? '' : needName}
@@ -191,6 +197,7 @@
       </div>`;
       const input = dlg.querySelector('#pub-slug'), out = dlg.querySelector('.pub-check'), go = dlg.querySelector('.pub-go');
       const sync = () => {
+        if (claimed) { go.disabled = !hasName(); return { ok: true }; }
         const v = typed(input.value);
         if (v !== input.value) input.value = v;
         draftSlug = v;
@@ -201,7 +208,7 @@
         go.disabled = !r.ok || !hasName();
         return r;
       };
-      input.addEventListener('input', sync);
+      if (input) input.addEventListener('input', sync);
       sync();
       wireName();
       dlg.querySelector('.pub-visit').addEventListener('click', () => goVisit(S.phoneDock && S.phoneDock.on() ? 'This is your page as a visitor sees it. My page takes you back to editing; your link name is kept.' : 'This is your page as a visitor sees it. Choose Publish again to come back: your link name is kept.'));
@@ -210,8 +217,9 @@
         if (!sync().ok || !hasName()) return;
         if (stale()) { showSetup(true); return; }
         review = null;
-        setSlug(input.value);
-        live = input.value;
+        claimed = claimed || input.value;
+        setSlug(claimed);
+        live = claimed;
         publishNow();
         showLive('Your page is live');
       });
@@ -288,7 +296,7 @@
       review = null;
       dlg.innerHTML = `<div class="pub-card">
         <div class="pub-head"><h2 id="pub-title">Unpublish athlesite.com/${esc(live)}?</h2>${closeBtn}</div>
-        <p class="pub-sub">Your link and its QR code will stop opening your page. Images and PDFs you’ve already shared stay as they are. Your page stays saved here, and you can publish it again any time.</p>
+        <p class="pub-sub">Your link and its QR code will stop opening your page. Images and PDFs you’ve already shared stay as they are. Your page stays saved here, and you can publish it again at this link any time.</p>
         <div class="pub-actions"><button type="button" class="btn btn-go pub-keep">Keep it live</button><button type="button" class="fr-skip pub-unpub-yes">Unpublish</button></div>
       </div>`;
       dlg.querySelector('.pub-keep').addEventListener('click', () => showLive());
@@ -394,7 +402,9 @@
     button.addEventListener('click', () => {
       if (live) showLive(); else showSetup();
       dlg.showModal();
-      if (!live) { const i = dlg.querySelector('#pub-slug'); i.focus(); i.select(); }
+      if (live) return;
+      const i = dlg.querySelector('#pub-slug'), go = dlg.querySelector('.pub-go');
+      if (i) { i.focus(); i.select(); } else if (go.disabled) focusTitle(); else go.focus({ preventScroll: true }); // the link is fixed: straight to Publish
     });
   }
 

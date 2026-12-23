@@ -612,6 +612,7 @@
         T({ label: 'How coaches reach you', path: 'data.recruitingContact', field: 'contact', max: 120, spell: false, placeholder: 'Email, or a link like your recruiting form', note: (p, v) => (!v.trim() ? (isPrivate('recruitingContact') ? '' : 'Empty: your page has no Contact button.') : A.links.isEmail(v) ? (isPrivate('recruitingContact') ? 'Saved. Only you can see it for now.' : 'Coaches get an email with your name in the subject.') : linkNote(v, 'site')) }),
       ], isPrivate('recruitingContact')),
       group('About you', '', [
+        when((p) => A.detailsOff(p.design), note('Details is hidden, so your height and weight are off your whole page, cover included.')),
         row([T({ label: 'Hometown', path: 'data.city', max: 40, placeholder: 'Columbus' }), T({ label: 'State', path: 'data.state', max: 20, short: true, placeholder: 'OH' })]),
         row([
           Sel({ label: 'Height: feet', path: 'data.heightIn', short: true, options: ft, read: feet, write: (p, v) => setHeight(p, v, inches(p)) }),
@@ -620,7 +621,7 @@
         ]),
         row([T({ label: 'GPA', path: 'data.gpa', short: true, max: 5, inputmode: 'decimal', spell: false, placeholder: '3.8' }), T({ label: 'Intended major', path: 'data.intendedMajor', max: 40, placeholder: 'Kinesiology' })]),
         sportBox,
-        when(() => isPrivate('gpa'), note('Hometown, height and weight show on your published page. GPA, major and the rest here are private for now.')),
+        when((p) => isPrivate('gpa') && !A.detailsOff(p.design), note('Hometown, height and weight show on your published page. GPA, major and the rest here are private for now.')),
       ]),
       group('Find me on', 'Your recruiting and results profiles. The name shown always comes from the link itself, so it can’t be faked.', [quick, profileList], isPrivate('profileLinks')),
       group('Social', 'Just your handle, without the @.', [

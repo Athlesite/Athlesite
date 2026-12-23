@@ -404,13 +404,13 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 /* — First run (firstrun.js): one question per screen, then into the editor on their page — */
 body.has-fr{overflow:hidden}
 .fr{position:fixed;inset:0;z-index:80;display:grid;grid-template-rows:var(--bar-h) minmax(0,1fr);background:var(--bg);opacity:0;transition:opacity .35s var(--ease)}
+.fr-login{display:block;background:#FDFDFC;box-shadow:0 0 0 100vmax #FDFDFC;transition:none} /* the login draws itself (login.js, login.css); the shadow is the same white behind a sliding phone keyboard */
 .fr.is-in{opacity:1}
 .fr.is-out{opacity:0;pointer-events:none;transform:scale(1.01);transition:opacity .4s var(--ease),transform .4s var(--ease)}
 .fr-top{display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:#fff}
 .fr-progress{flex:1;max-width:320px;height:3px;margin:0 auto;border-radius:99px;background:var(--line);overflow:hidden}
 .fr-progress i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .55s var(--spring)}
 .fr-top-end{display:flex;align-items:center;gap:14px}
-.fr-top-gap{flex:1} /* the log-in screens have no progress bar: this holds its place so the link stays on the right */
 a.btn{text-decoration:none}
 /* Desktop: the progress bar keeps the middle of the bar on every screen. Sharing the space left over, it
    slid sideways when "Open a page file" appeared after the account screens. */
@@ -626,6 +626,8 @@ a.btn{text-decoration:none}
 .pub-link:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.14)}
 .pub-link span{padding-left:14px;color:var(--muted);font:500 15px Geist,system-ui,sans-serif;white-space:nowrap}
 .pub-link input{flex:1;min-width:0;padding:12px 14px 12px 1px;border:0;background:none;font:500 16px Geist,system-ui,sans-serif;color:var(--ink);outline:0}
+p.pub-label{margin-bottom:0}
+.pub-mine{margin:0;font:600 16px/1.35 Geist,system-ui,sans-serif;overflow-wrap:anywhere} /* the link once it's fixed: text, not a field */
 .pub-check{margin:0;min-height:1.45em;font-size:13.5px;line-height:1.45;color:var(--danger);overflow-wrap:anywhere} /* a 30-letter link name wraps instead of running off the sheet */
 .pub-check.is-ok{color:#1F6B37}
 .pub-h{margin:10px 0 0;font-size:13px;font-weight:600}

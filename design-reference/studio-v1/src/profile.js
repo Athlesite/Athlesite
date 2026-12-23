@@ -248,6 +248,10 @@
     return order;
   }
 
+  /** The athlete hid Details. Height and weight go with it everywhere, covers, cards and the public data included
+   *  (both founders, 2026-12-22). Only `hidden` hides: a section missing from a saved order is put back (above). */
+  const detailsOff = (design) => design.hidden.includes('details');
+
   /** Sections a visitor will see, in order. lookOrder is used until the athlete rearranges. */
   function visibleSections(profile, lookOrder = DEFAULT_ORDER) {
     return fullOrder(profile, lookOrder).filter((k) => !profile.design.hidden.includes(k) && sectionHasContent(k, profile.data));
@@ -257,6 +261,6 @@
     SPORTS, SECTIONS, DEFAULT_ORDER,
     createEmptyProfile, normalizeProfile,
     sportOf, fullName, initials, location, heightLabel,
-    sectionHasContent, visibleSections, fullOrder, resultsSetup, RESULT_KEYS,
+    sectionHasContent, visibleSections, fullOrder, detailsOff, resultsSetup, RESULT_KEYS,
   });
 })();
