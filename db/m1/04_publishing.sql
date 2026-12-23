@@ -81,8 +81,7 @@ $$;
 -- inserts only the owner and username.
 alter table public.athlete_profiles
   add column revision integer not null default 1 check (revision >= 1),
-  -- When the page last went live through commit_publication. Unpublishing leaves it, so it
-  -- also means "this username has been public".
+  -- When the page last went live through commit_publication. Unpublishing leaves it.
   add column published_at timestamptz,
   add column design_settings jsonb check (octet_length(design_settings::text) < 4096),
   add column design_settings_version integer check (design_settings_version >= 1),
@@ -144,6 +143,93 @@ $$;
 create trigger count_profile_revision
   before insert or update on public.athlete_profiles
   for each row execute function private.count_profile_revision();
+
+-- ── A username that has been public ───────────────────────────────────────────
+
+-- The username each account was first published with. The live row cannot remember it: an athlete
+-- may delete that row and make it again, and would then have a free choice of username, while
+-- somebody else could take the old one and receive its visitors.
+--
+-- POLICY PROPOSED, NOT YET APPROVED BY BOTH FOUNDERS: the first publication locks the username for as
+-- long as the account exists. Until they decide, nothing lets one go. There is no function that
+-- corrects one, and none that frees it when an account is deleted: each is a reviewed change of its
+-- own. No foreign key, so removing an account leaves the row.
+create table private.published_usernames (
+  owner_user_id uuid primary key,
+  slug text not null unique check (char_length(slug) <= 30),
+  first_published_at timestamptz not null default clock_timestamp()
+);
+alter table private.published_usernames enable row level security;
+revoke all on table private.published_usernames from public, anon, authenticated, service_role;
+
+create function private.guard_username_reservation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'a username that has been public stays with its account'
+    using errcode = '55000', detail = 'slug:locked';
+end;
+$$;
+
+create trigger guard_username_reservation
+  before update or delete on private.published_usernames
+  for each row execute function private.guard_username_reservation();
+create trigger guard_username_reservation_truncate
+  before truncate on private.published_usernames
+  for each statement execute function private.guard_username_reservation();
+
+-- Refuses a username that belongs to another account, or that is not this account's own locked one.
+create function private.require_free_username(p_owner uuid, p_slug text)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from private.published_usernames u
+    where u.owner_user_id = p_owner and u.slug is distinct from p_slug
+  ) then
+    raise exception 'invalid draft field' using errcode = '23514', detail = 'slug:locked';
+  end if;
+  if exists (
+    select 1 from private.published_usernames u
+    where u.slug = p_slug and u.owner_user_id is distinct from p_owner
+  ) then
+    raise exception 'that username is taken' using errcode = '23505';
+  end if;
+end;
+$$;
+
+-- For every live row, whoever writes it: locks its username when it becomes public, and refuses one
+-- that is not free. AFTER the row is written, on purpose. By then the unique index on the live
+-- rows has made this wait for anybody publishing the same username, so their lock is seen here even
+-- if they have deleted their page again. Unpublishing changes none of this and does not come here.
+create function private.guard_published_username()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.is_published or new.published_at is not null then
+    insert into private.published_usernames (owner_user_id, slug)
+    values (new.owner_user_id, new.slug)
+    on conflict (owner_user_id) do nothing;
+  end if;
+  perform private.require_free_username(new.owner_user_id, new.slug);
+  return null;
+end;
+$$;
+
+create trigger guard_published_username
+  after insert or update of slug, owner_user_id, published_at, is_published on public.athlete_profiles
+  for each row execute function private.guard_published_username();
+
+-- Also when session_replication_role is 'replica', which skips ordinary triggers.
+alter table private.published_usernames enable always trigger guard_username_reservation;
+alter table private.published_usernames enable always trigger guard_username_reservation_truncate;
+alter table public.athlete_profiles enable always trigger guard_published_username;
 
 -- ── Direct writes ─────────────────────────────────────────────────────────────
 
@@ -278,6 +364,9 @@ from public, anon, authenticated, service_role;
 -- their own rows. So whatever would undo that is named as well:
 --   role:attribute:bypassrls        anon, authenticated or one of those two skips it. It is a role's
 --     own and never inherited, so authenticator being a member of service_role is no reason;
+--   cli_login_...:role:present      a login the Supabase CLI has made for itself, normally
+--     cli_login_postgres. Never allowed, whatever it belongs to or may do at this moment: its
+--     purpose is to become the owner;
 --   PUBLIC:row-security-off:table   it is off on a table athletes delete from;
 --   role:member:other               anon or authenticated can act as any other role at all, and
 --     then every athlete or visitor can.
@@ -361,6 +450,10 @@ as $$
     from pg_catalog.pg_roles r
     where r.rolbypassrls
       and r.rolname in ('anon', 'authenticated', 'authenticator', 'supabase_storage_admin')
+    union
+    select r.rolname::text || ':role:present'
+    from pg_catalog.pg_roles r
+    where r.rolname ~ '^cli_login_'
     union
     select 'PUBLIC:row-security-off:' || c.relname::text
     from pg_catalog.pg_class c
@@ -532,17 +625,20 @@ begin
     ],
     true
   );
-  if v_problem is null and (p_draft.first_name collate "C" ~ '[^[:space:]]') is not true then
+  -- At least one character that can be seen. In the list: what JavaScript's trim() removes, as the
+  -- app does; U+0085 and U+180E; and the zero-width space, joiners and U+2060. Written out, because
+  -- [:space:] in the collation "C" knows only the ASCII ones.
+  if v_problem is null and (
+    p_draft.first_name collate "C" ~
+      '[^\u0009-\u000d\u0020\u0085\u00a0\u1680\u180e\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]'
+  ) is not true then
     v_problem := 'first_name:required';
-  end if;
-  -- A link that has been public must not change or be freed for someone else.
-  if v_problem is null and p_live.published_at is not null
-     and p_draft.slug is distinct from p_live.slug then
-    v_problem := 'slug:locked';
   end if;
   if v_problem is not null then
     raise exception 'invalid draft field' using errcode = '23514', detail = v_problem;
   end if;
+  -- A link that has been public must not change or be freed for someone else.
+  perform private.require_free_username(p_draft.owner_user_id, p_draft.slug);
 
   -- The unique index decides. Asking first keeps two athletes who want each other's
   -- username from each waiting for the other.
@@ -868,6 +964,9 @@ $$;
 
 revoke all on function
   private.count_profile_revision(),
+  private.guard_username_reservation(),
+  private.require_free_username(uuid, text),
+  private.guard_published_username(),
   private.unexpected_writers(),
   private.unexpected_callers(),
   private.require_no_unexpected_access(),

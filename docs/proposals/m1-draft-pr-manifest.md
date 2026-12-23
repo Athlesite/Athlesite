@@ -1,7 +1,8 @@
 # Proposed scope of a focused draft pull request for M1 publishing
 
-> **A list, not a pull request.** Nothing was copied, pushed or opened. Whoever opens one must mark it as a draft and
-> **UNACCEPTED**: the last independent review said REVISE, and nothing after it has been reviewed.
+> **The draft pull request exists: #54, opened from this list at `6df1cdc`. It is a draft and UNACCEPTED.** This file was written before it, and
+> says what was planned. Whoever changes the pull request must keep it a draft and
+> **UNACCEPTED**.
 
 ## Source
 
@@ -26,10 +27,11 @@ Copying files loses it, so the pull request must state it.
 | `fcf8496`, `45ba253` | The specification, copied and then amended as both founders approved | |
 | `f691de3` | Answers the fourth | REVISE, `m1-publishing-review-f691de3.md` |
 | `9baf93a` | `06` added | REVISE, `m1-publishing-review-9baf93a.md` |
-| The source commit above | Answers the sixth | **Not reviewed** |
+| The source commit above, in the pull request as `6df1cdc` | Answers the sixth | With the next one |
+| `8fe03f6` | Answers the founder review of the pull request | REVISE, `m1-publishing-review-8fe03f6.md` |
 
-> **Added after the founder review of pull request #54 (at `6df1cdc`):** the corrections, two new files (marked **new**), a review
-> record, and `docs/ai/DECISIONS.md`. They are on a local branch on top of that commit. The pull request does not have them until both
+> **Added after the founder review of pull request #54 (at `6df1cdc`):** the corrections, two new files (marked **new**), the review
+> records, and `docs/ai/DECISIONS.md`. The seventh review said REVISE; the answers to it are there too. They are on a local branch on top of that commit. The pull request does not have them until both
 > founders allow it.
 
 ## Files: 54, of which 12 change a file that is on `main`

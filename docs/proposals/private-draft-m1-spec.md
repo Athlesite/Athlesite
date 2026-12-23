@@ -352,6 +352,10 @@ The order is always begin, then this trusted publisher, then commit. Publishing 
 **What a page needs** (founder decisions, 2026-12-22): a first name, which a draft may still lack. And the username it was
 first published with, for the pilot, also while it is unpublished.
 
+**Proposed, not yet approved by both founders:** that username belongs to the account for as long as the account exists. Deleting the
+page does not free it. Only a founder can correct it, and that is recorded. What a complete account deletion does with it is decided
+separately. **Until they decide, `04` keeps every published username, and nothing corrects or frees one.**
+
 Replaying a committed record changes nothing and says whether that snapshot is **still published**
 or has since been unpublished or replaced. A publish without a hero has no record destination and
 skips step 3.
@@ -418,7 +422,7 @@ Deletion, founder-run:
    in any of the three buckets. Only then does it remove the invite and media records.
    **It does not exist, because it needs H4. Until it does, the database refuses every write that closes a deletion,
    from anyone.** An open deletion stops every cutover (section 10), so this function must be installed before the first
-   deletion is opened.
+   deletion is opened: on the pilot project, before the first athlete is invited.
 
 Until it succeeds the fence and the records stay. With no established bound for step 2 the record
 stays open.
@@ -593,8 +597,9 @@ its own, and a review against M1 first (section 5).
 | Subject | Decision | Where | Built |
 | --- | --- | --- | --- |
 | Username | Locked once published, also while unpublished. For the pilot | 7 | In `04`. The editor must follow: a later application change |
+| Username, how long | **PENDING.** Proposed: for as long as the account exists, also after the page is deleted, except for a founder's recorded correction | 7 | `04` keeps it, which can be loosened later. There is no correction |
 | Details | Hiding it also hides height and weight, and publishing leaves them out | 7 | In `04`. Showing that in the Studio is later work. M3 must do the same for any other Details field it makes public |
-| First name | Required to publish | 7 | In `04`. Saying so in the editor is later work |
+| First name | Required to publish: at least one character that can be seen | 7 | In `04`. Saying so in the editor is later work |
 | Expiry | 15 minutes, provisional until H3 is accepted | 7 | In `04` |
 
 Unchanged and confirmed: begin, then the trusted publisher, then commit; publishing off by default; a separate bucket for

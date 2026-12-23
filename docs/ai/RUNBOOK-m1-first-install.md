@@ -156,6 +156,22 @@ somebody's data.
 | `clear_cutover` is refused | Something changed since the checks. The refusals are below | Do not work around it. Repeat step 6 |
 | One founder cannot be reached | Nobody can confirm for them | Wait. The state lasts |
 
+## Before the first athlete
+
+**On the pilot project, `close_account_deletion` must be available before any athlete's deletion is opened.** While one is open no cutover
+starts, so no migration can be installed, not even the one that adds that function. It does not exist, and it needs gate H4. The order:
+
+1. M1, as above. No athlete is invited yet, so nobody can ask for a deletion.
+2. Gate H4, on the disposable project.
+3. `close_account_deletion`, reviewed and approved, in a migration and a cutover of its own.
+4. A complete deletion, from opening to closing, rehearsed on the disposable project with a test account.
+5. Only then the first invitation.
+
+If an athlete asks before that, unpublish their page (`RUNBOOK-deletion.md`, section 2), tell them the truth about what is left, and do not
+open a deletion. The founders decide together what happens next.
+
+**This is an order, not a release approval.** Nothing here allows installing M1, inviting anyone or deleting anything.
+
 ## Later migrations
 
 For every later release that relies on no deletion being open, such as M1b or M3:

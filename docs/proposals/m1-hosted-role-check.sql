@@ -1,18 +1,21 @@
 -- READ ONLY. CANDIDATE, FOR REVIEW ONLY. NOT RUN ON ANY HOSTED PROJECT.
 --
--- What the permission audit of db/m1/04 will say about the roles of a hosted project, before 04 is
--- tried there. It needs nothing of M1, creates nothing, and ends in ROLLBACK.
+-- What the permission audit of db/m1/04 will say about the roles of a hosted project, and about the
+-- tables and functions that are already there, before 04 is tried. It needs nothing of M1, creates
+-- nothing, and ends in ROLLBACK.
 --
 -- WHERE: only the disposable Supabase project, in its SQL editor, by a founder, after both founders
 -- have allowed it. Never production, Ops or Runtime Acceptance: check the project's name above the
--- editor first, and write its name and the time beside the answer. The answer holds role names and
--- no athlete's data. Do not put the project's reference in this repository.
+-- editor first, and write its name and the time beside the answer. The answer holds names of roles,
+-- tables and functions, and no athlete's data. Do not put the project's reference in this repository.
 --
 -- WHO: as the role that will apply M1, normally postgres. The first row says who asked.
 --
 -- STOP unless every row says ok. What to do about each: db/m1/README.md, "Check first on a hosted
--- project". An ok here does not accept anything. 04 asks for itself when it is applied, and also
--- looks at grants on its own tables and functions, which do not exist yet.
+-- project". An ok here does not accept anything, and 04 asks for itself when it is applied. 02 and 04
+-- first take the known rights of PUBLIC, anon, authenticated and service_role away, so those are not
+-- counted here. It cannot see what somebody grants later, or a grant that M1 fails to take away for a
+-- reason nobody thought of. 04 would.
 
 begin transaction read only;
 
@@ -37,6 +40,52 @@ with
       belongs_to || ' (admin ' || admin_option || ', inherit ' || inherit_option || ', set ' || set_option || ')',
       ', ' order by belongs_to, admin_option) as list
     from memberships group by member
+  ),
+  -- The three tables of today that 04 guards. Its audit counts these six rights, on a table or a column.
+  tables as (
+    select c.oid, c.relname::text as name, c.relowner, c.relacl, c.relrowsecurity
+    from pg_catalog.pg_class c
+    where c.oid in (to_regclass('public.athlete_profiles'), to_regclass('public.athlete_participation'),
+      to_regclass('public.participation_events'))
+  ),
+  granted as (
+    select t.name, t.relowner as owner, g.grantor, g.grantee, g.privilege_type
+    from tables t cross join lateral pg_catalog.aclexplode(t.relacl) g
+    union
+    select t.name || '.' || a.attname, t.relowner, g.grantor, g.grantee, g.privilege_type
+    from tables t
+    join pg_catalog.pg_attribute a on a.attrelid = t.oid and not a.attisdropped
+    cross join lateral pg_catalog.aclexplode(a.attacl) g
+  ),
+  -- The two functions of today that M1 replaces in place, which keeps the grants they have.
+  runnable as (
+    select p.oid::regprocedure::text as name, p.proowner as owner, g.grantor, g.grantee, g.privilege_type
+    from pg_catalog.pg_proc p
+    cross join lateral pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) g
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('initialize_adult_participation', 'record_acceptance_bundle')
+  ),
+  -- What the owner's new tables and functions are born with.
+  born as (
+    select case d.defaclobjtype when 'r' then 'new tables' else 'new functions' end as name,
+      d.defaclrole as owner, d.defaclrole as grantor, g.grantee, g.privilege_type
+    from pg_catalog.pg_default_acl d cross join lateral pg_catalog.aclexplode(d.defaclacl) g
+    where d.defaclrole = (select oid from me) and d.defaclobjtype in ('r', 'f')
+      and d.defaclnamespace in (0, 'public'::regnamespace, coalesce(to_regnamespace('private'), 0::oid))
+  ),
+  -- Of all those, what M1 does not take away: it does so for these four, and only what the owner granted.
+  left_over as (
+    select x.kind, coalesce(r.rolname::text, 'PUBLIC') || ':' || x.privilege_type || ':' || x.name as writer
+    from (
+      select 'table' as kind, * from granted union all
+      select 'function', * from runnable union all
+      select 'born', * from born
+    ) x
+    left join pg_catalog.pg_roles r on r.oid = x.grantee
+    where x.grantee <> x.owner
+      and x.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'EXECUTE')
+      and not (x.grantor = x.owner
+        and (x.grantee = 0 or r.rolname in ('anon', 'authenticated', 'service_role')))
   ),
   checks (place, name, ok, found) as (
     select 1, 'asked by the role that will own M1, which is not a superuser',
@@ -71,7 +120,7 @@ with
     union all
     select 8, 'the Supabase CLI has left no login of its own (cli_login_...)',
       count(*) = 0, string_agg(r.name || ' <- ' || coalesce(t.list, ''), ' | ' order by r.name)
-    from roles r left join told t on t.member = r.name where r.name like 'cli\_login\_%'
+    from roles r left join told t on t.member = r.name where r.name ~ '^cli_login_'
     union all
     select 9, 'nobody but the owner may write everything',
       count(*) = 0, string_agg(r.name, ', ' order by r.name)
@@ -87,6 +136,26 @@ with
     union all
     select 12, 'the owner may add a trigger to auth.users',
       has_table_privilege('auth.users', 'trigger'), null
+    union all
+    select 13, 'the three tables belong to the owner, and nobody unexpected may write them',
+      (select count(*) = 3 and bool_and(t.relowner = (select oid from me)) from tables t)
+        and (select count(*) = 0 from left_over l where l.kind = 'table'),
+      concat_ws(' | ',
+        (select string_agg(t.name || ' belongs to ' || pg_catalog.pg_get_userbyid(t.relowner), ', ' order by t.name)
+          from tables t where t.relowner <> (select oid from me)),
+        (select string_agg(l.writer, ', ' order by l.writer) from left_over l where l.kind = 'table'))
+    union all
+    select 14, 'row-level security is on for the three tables',
+      count(*) = 0, string_agg(t.name, ', ' order by t.name)
+    from tables t where not t.relrowsecurity
+    union all
+    select 15, 'nobody unexpected may run the functions that M1 replaces',
+      count(*) = 0, string_agg(l.writer, ', ' order by l.writer)
+    from left_over l where l.kind = 'function'
+    union all
+    select 16, 'what the owner creates is not granted to anybody unexpected',
+      count(*) = 0, string_agg(l.writer, ', ' order by l.writer)
+    from left_over l where l.kind = 'born'
   )
 select name as "check", ok, found from checks order by place;
 

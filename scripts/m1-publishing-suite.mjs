@@ -242,11 +242,20 @@ export function publishingSuite(open) {
 
     test("the whole draft is checked again, and needs a first name", async () => {
       const { uid } = await db.athleteWithDraft();
-      for (const first_name of ["", "   ", "\t"]) {
+      // D-NAME-002. Every character JavaScript's trim() takes away, as the app's own check does, and
+      // the ones that only look like nothing. A draft may still hold them.
+      const blanks = [0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
+        ...Array.from({ length: 11 }, (_, n) => 0x2000 + n)].map((code) => String.fromCodePoint(code));
+      for (const blank of blanks) assert.equal(blank.trim(), "");
+      const unseen = [0x85, 0x180e, 0x200b, 0x200c, 0x200d, 0x2060].map((code) => String.fromCodePoint(code));
+      for (const first_name of ["", "   ", ...blanks, ...unseen, [...blanks, ...unseen].join("")]) {
         await db.save(uid, { first_name });
         await refused(uid, () => db.begin(uid), "23514", "first_name:required");
       }
-      await db.save(uid, { first_name: "Test" });
+      for (const first_name of ["J", "\u00a0Zo\u00eb\u00a0", "\u674e", "\u0645\u06cc\u200c\u0646\u0627", "\u{1f3c0}", "Test"]) {
+        await db.save(uid, { first_name });
+        await db.begin(uid);
+      }
       // Values no save would accept now, as if a rule had been added since.
       const old = [
         ["slug = 'studio-lab'", "slug:reserved-slug"],
@@ -639,6 +648,109 @@ export function publishingSuite(open) {
       await refused(uid, () => db.begin(uid), "23514", "slug:locked");
       await db.save(uid, { slug });
       await db.publishDraft(uid);
+    });
+
+    // D-SLUG-001. Before, deleting the page and making it again let the username go.
+    test("deleting the page, the draft or both does not let a published username go", async () => {
+      const { uid, slug } = await db.athleteWithDraft();
+      await db.publishDraft(uid);
+      const wish = `n${slug.slice(1)}`;
+      const create = (fields) => db.callAs(uid, calls.create(fieldsFor(uid, fields.slug)));
+      const removeOwn = (table) => db.as(uid, () => db.run(`delete from public.${table}`));
+
+      await db.save(uid, { slug: wish });
+      await removeOwn("athlete_profiles");
+      await refused(uid, () => create({ slug: wish }), "23514", "slug:locked");
+      assert.equal(await db.liveOf(uid), undefined);
+      await removeOwn("athlete_profile_drafts");
+      await refused(uid, () => create({ slug: wish }), "23514", "slug:locked");
+      assert.equal(await db.draftOf(uid), undefined, "a refusal leaves nothing behind");
+
+      // Nobody else gets it meanwhile, by making a draft or by publishing one.
+      const other = await db.athleteWithDraft();
+      await db.save(other.uid, { slug });
+      await refused(other.uid, () => db.begin(other.uid), "23505");
+      const third = await db.athlete();
+      await assert.rejects(db.callAs(third.uid, calls.create(fieldsFor(third.uid, slug))), { code: "23505" });
+
+      // The athlete can always have it back, and it is still locked before it is published again.
+      await create({ slug });
+      assert.equal((await db.liveOf(uid)).published_at, null);
+      await db.save(uid, { slug: wish });
+      await refused(uid, () => db.begin(uid), "23514", "slug:locked");
+      await db.save(uid, { slug });
+      await db.publishDraft(uid);
+      assert.equal((await db.publicPage(slug)).length, 1);
+    });
+
+    test("a username that was never public is still free to change, also after the page is deleted", async () => {
+      const { uid, slug } = await db.athleteWithDraft();
+      const next = `n${slug.slice(1)}`;
+      await db.save(uid, { slug: next });
+      await db.as(uid, () => db.run("delete from public.athlete_profiles"));
+      await db.callAs(uid, calls.create(fieldsFor(uid, next)));
+      assert.equal((await db.liveOf(uid)).slug, next);
+      const other = await db.athleteWithDraft();
+      await db.save(other.uid, { slug });
+      await db.publishDraft(other.uid);
+      assert.equal((await db.publicPage(slug)).length, 1);
+    });
+
+    test("the lock outlives the account, until a founder decides how it ends", async () => {
+      const { uid, slug } = await db.athleteWithDraft();
+      await db.publishDraft(uid);
+      await db.openDeletion(uid);
+      await db.run(`delete from auth.users where id = '${uid}'`);
+      assert.equal(await db.liveOf(uid), undefined);
+      const other = await db.athlete();
+      await assert.rejects(db.callAs(other.uid, calls.create(fieldsFor(other.uid, slug))), { code: "23505" });
+    });
+
+    // A guard against mistakes of the tables' owner, and a wall for everyone else.
+    test("no direct write changes, moves or removes a published username", async () => {
+      const { uid, slug } = await db.athleteWithDraft();
+      await db.publishDraft(uid);
+      const other = await db.athleteWithDraft();
+      const held = () => db.rows("select owner_user_id, slug from private.published_usernames where owner_user_id = $1", [uid]);
+      assert.deepEqual(await held(), [{ owner_user_id: uid, slug }]);
+      const at = `where owner_user_id = '${uid}'`;
+      for (const mode of ["origin", "replica"]) {
+        for (const [sql, code, detail] of [
+          [`update private.published_usernames set slug = 'free-again' ${at}`, "55000", "slug:locked"],
+          [`update private.published_usernames set owner_user_id = '${other.uid}' ${at}`, "55000", "slug:locked"],
+          [`delete from private.published_usernames ${at}`, "55000", "slug:locked"],
+          ["truncate private.published_usernames", "55000", "slug:locked"],
+          [`update public.athlete_profiles set slug = 'free-again' ${at}`, "23514", "slug:locked"],
+          [`update public.athlete_profiles set slug = 'free-again', published_at = null, is_published = false ${at}`, "23514", "slug:locked"],
+        ]) {
+          await db.run("begin");
+          await db.run(`set local session_replication_role = '${mode}'`);
+          await assert.rejects(db.run(sql), { code, detail }, `${mode}: ${sql}`);
+          await db.run("rollback");
+        }
+      }
+      // Whoever makes a page public by hand locks its username too.
+      await db.run(`update public.athlete_profiles set is_published = true where owner_user_id = '${other.uid}'`);
+      await assert.rejects(
+        db.run(`update public.athlete_profiles set is_published = false, slug = 'free-again' where owner_user_id = '${other.uid}'`),
+        { code: "23514", detail: "slug:locked" }
+      );
+      for (const role of ["anon", "authenticated", "service_role"]) {
+        for (const sql of ["select * from private.published_usernames", `delete from private.published_usernames ${at}`]) {
+          await assert.rejects(db.as({ role, uid }, () => db.run(sql)), { code: "42501" }, `${role}: ${sql}`);
+        }
+      }
+      assert.deepEqual(await held(), [{ owner_user_id: uid, slug }]);
+    });
+
+    test("a commit that is undone locks nothing", async () => {
+      const { uid } = await db.athleteWithDraft();
+      const record = await db.begin(uid);
+      await db.upload(record);
+      await db.run("begin");
+      await db.commit(record, uid);
+      await db.run("rollback");
+      assert.deepEqual(await db.rows("select 1 from private.published_usernames where owner_user_id = $1", [uid]), []);
     });
   });
 
@@ -1086,14 +1198,20 @@ export function publishingSuite(open) {
             // Nobody else, whatever they are called and however they get there.
             { grant: "grant authenticator to test_group", undo: "revoke authenticator from test_group", found: ["test_group:member:authenticated"] },
             { grant: `grant ${storage} to test_group`, undo: `revoke ${storage} from test_group`, found: ["test_group:member:authenticated"] },
-            ...["supabase_storage_admin2", "Supabase_Storage_Admin", "supabase_admin2", "supabase_realtime_admin", "cli_login_postgres"].map((name) => ({
+            ...["supabase_storage_admin2", "Supabase_Storage_Admin", "supabase_admin2", "supabase_realtime_admin"].map((name) => ({
               grant: `create role "${name}" nologin noinherit; grant authenticator to "${name}"`,
               undo: `drop role "${name}"`, found: [`${name}:member:authenticated`],
             })),
-            // The login the Supabase CLI makes for itself: a member of the owner.
+            // FR1-CLI-001. The login the Supabase CLI has made for itself, whatever it belongs to.
+            { grant: "create role cli_login_postgres nologin", undo: "drop role cli_login_postgres", found: ["cli_login_postgres:role:present"] },
+            { grant: "create role cli_login_other login", undo: "drop role cli_login_other", found: ["cli_login_other:role:present"] },
             {
-              grant: `create role cli_login_postgres nologin noinherit; grant "${owner}" to cli_login_postgres`,
-              undo: "drop role cli_login_postgres", found: everyTable("cli_login_postgres", await owned()),
+              grant: `create role cli_login_postgres login noinherit; grant "${owner}" to cli_login_postgres`,
+              undo: "drop role cli_login_postgres", found: ["cli_login_postgres:role:present", ...everyTable("cli_login_postgres", await owned())],
+            },
+            {
+              grant: "create role cli_login_postgres login noinherit; grant authenticator to cli_login_postgres",
+              undo: "drop role cli_login_postgres", found: ["cli_login_postgres:member:authenticated", "cli_login_postgres:role:present"],
             },
           ]) {
             for (const part of grant.split("; ")) await db.run(part);

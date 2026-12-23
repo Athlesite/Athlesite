@@ -241,6 +241,74 @@ export function projectStateSuite(open) {
       assert.deepEqual([await deletions(present.uid), await deletions(gone.uid), await deletions(never.uid)], [true, true, undefined]);
     });
 
+    // INV-004 again. The wait for late uploads is counted from opened_at.
+    test("nobody can say that a deletion was opened at another time", async () => {
+      const [one, never] = [await db.user(), await db.user()];
+      await openDeletion(one.uid);
+      const openedAt = async (uid) => (await db.rows("select opened_at::text as at from public.account_deletions where owner_user_id = $1", [uid]))[0]?.at;
+      const was = await openedAt(one.uid);
+      const table = "public.account_deletions";
+      for (const claim of ["", "set local athlesite.account_deletion = 'change'", "set local session_replication_role = 'replica'"]) {
+        for (const sql of [
+          `update ${table} set opened_at = '2000-01-01' where owner_user_id = '${one.uid}'`,
+          `update ${table} set opened_at = '-infinity'`,
+          `update ${table} set opened_at = opened_at + interval '1 day' where owner_user_id = '${one.uid}'`,
+          `update ${table} set opened_at = now(), address_settled_at = now() where owner_user_id = '${one.uid}'`,
+        ]) {
+          await undone(async () => {
+            if (claim) await db.run(claim);
+            await assert.rejects(db.run(sql), refusal("deletion:protected"), `${claim}: ${sql}`);
+          });
+        }
+      }
+      // One opened as the functions do it starts now, whatever time it brings along.
+      await undone(async () => {
+        await db.run("set local athlesite.account_deletion = 'change'");
+        await db.run(`insert into ${table} (owner_user_id, opened_at) values ('${never.uid}', '2000-01-01')`);
+        assert.equal(await db.call(`(select opened_at > now() - interval '1 minute' from ${table} where owner_user_id = '${never.uid}')`), true);
+      });
+      assert.equal((await openDeletion(one.uid)).deletion, "already_open");
+      assert.equal(await openedAt(one.uid), was, "running it again does not start the wait again");
+      // Closed and opened again, the wait does start again.
+      await db.run(closeRecordOnly(`owner_user_id = '${one.uid}'`, "opened_at = '2000-01-01', closed_at = now()"));
+      await assert.rejects(db.run(`update ${table} set opened_at = '1999-01-01' where owner_user_id = '${one.uid}'`), refusal("deletion:protected"));
+      assert.equal((await openDeletion(one.uid)).deletion, "opened");
+      assert.equal(await db.call(`(select opened_at > now() - interval '1 minute' from ${table} where owner_user_id = '${one.uid}')`), true);
+    });
+
+    // INV-005 again. An invitation that an account has claimed, while that account is being deleted.
+    test("replica mode moves, revives or invents no claimed invitation", async () => {
+      const [gone, other] = [await db.athlete(), await db.user()];
+      await openDeletion(gone.uid);
+      const invite = async () => (await db.rows("select owner_user_id, revoked_at is not null as revoked from public.pilot_invites where email = $1", [gone.email]))[0];
+      assert.deepEqual(await invite(), { owner_user_id: gone.uid, revoked: true });
+      const at = `where email = '${gone.email}'`;
+      const attempts = [
+        `update public.pilot_invites set owner_user_id = '${other.uid}', revoked_at = null ${at}`,
+        `update public.pilot_invites set owner_user_id = '${other.uid}' ${at}`,
+        `update public.pilot_invites set owner_user_id = null ${at}`,
+        `update public.pilot_invites set revoked_at = null ${at}`,
+        `update public.pilot_invites set email = 'else-${gone.email}' ${at}`,
+        `delete from public.pilot_invites ${at}`,
+        `insert into public.pilot_invites (email, owner_user_id) values ('new-${gone.email}', '${other.uid}')`,
+      ];
+      for (const mode of ["origin", "replica"]) {
+        // Also with the two words the functions of 02 say.
+        for (const word of ["", "claim", "revoke"]) {
+          for (const sql of attempts) {
+            await undone(async () => {
+              await db.run(`set local session_replication_role = '${mode}'`);
+              await db.run(`set local athlesite.invite_change = '${word}'`);
+              await assert.rejects(db.run(sql), { code: "42501" }, `${mode} ${word}: ${sql}`);
+            });
+          }
+        }
+      }
+      assert.deepEqual(await invite(), { owner_user_id: gone.uid, revoked: true });
+      assert.equal(await db.call(`private.owner_eligible('${other.uid}')`), false);
+      assert.equal(await db.call("(select tgenabled::text from pg_trigger where tgname = 'guard_pilot_invite')"), "A");
+    });
+
     // Only this suite's helper leaves a closed record. Its time is still nobody's to change.
     test("the time a deletion was closed cannot be changed either", async () => {
       const { uid } = await db.user();
@@ -322,7 +390,7 @@ export function projectStateSuite(open) {
       await closeForTest(db, uid);
       const guards = await db.rows(`select t.tgrelid::regclass::text as on_table, t.tgname::text as name, t.tgenabled::text as enabled from pg_trigger t
         where not t.tgisinternal and t.tgname ~ '^(guard_|shut_out_)' order by 1, 2`);
-      assert.equal(guards.length, 10);
+      assert.equal(guards.length, 13);
       assert.deepEqual(await db.call("private.guards_off()"), []);
       for (const { on_table, name, enabled } of guards) {
         const relation = on_table.includes(".") ? on_table : `public.${on_table}`;

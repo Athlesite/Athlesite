@@ -155,6 +155,12 @@ begin
       using errcode = '55000', detail = 'deletion:not-complete';
   end if;
   v_opens := new.closed_at is null and (tg_op = 'INSERT' or old.closed_at is not null);
+  -- The wait for late uploads is counted from here. No function changes it on its own, so nobody may,
+  -- and saying so for a function does not help.
+  if tg_op = 'UPDATE' and not v_opens and new.opened_at is distinct from old.opened_at then
+    raise exception 'the time a deletion was opened cannot be changed'
+      using errcode = '55000', detail = 'deletion:protected';
+  end if;
   if (v_opens or new.address_settled_at is not null
       and (tg_op = 'INSERT' or new.address_settled_at is distinct from old.address_settled_at))
      and coalesce(current_setting('athlesite.account_deletion', true), '') <> 'change' then
@@ -163,6 +169,8 @@ begin
   end if;
   if v_opens then
     perform private.require_deletions_allowed();
+    -- Whatever time the writer brought along. A later one only makes the wait longer.
+    new.opened_at := clock_timestamp();
   end if;
   return new;
 end;
@@ -183,7 +191,7 @@ alter table public.account_deletions enable always trigger guard_account_deletio
 
 -- ── Whether the guards are there ──────────────────────────────────────────────
 
--- Every trigger of 02, 05 and 06 that this relies on and that is missing or switched off, as
+-- Every guard of 02, 04, 05 and 06 that is missing or switched off, as
 -- 'schema.table.trigger'. Empty is right. The owner can always switch one off; this is so that it
 -- does not go unnoticed. It cannot say what was written meanwhile, or in a session that skipped
 -- ordinary triggers: see "Maintenance" in db/m1/README.md.
@@ -202,7 +210,10 @@ as $$
     ('private.deletion_addresses', 'guard_deletion_address', 'A'),
     ('private.deletion_addresses', 'guard_deletion_address_truncate', 'A'),
     ('public.pilot_invites', 'guard_ended_invitation', 'A'),
-    ('public.pilot_invites', 'guard_pilot_invite', 'O'),
+    ('public.pilot_invites', 'guard_pilot_invite', 'A'),
+    ('public.athlete_profiles', 'guard_published_username', 'A'),
+    ('private.published_usernames', 'guard_username_reservation', 'A'),
+    ('private.published_usernames', 'guard_username_reservation_truncate', 'A'),
     ('auth.users', 'shut_out_changed_address', 'O'),
     ('auth.users', 'shut_out_new_address', 'O')
   ) as g (on_table, name, enabled)

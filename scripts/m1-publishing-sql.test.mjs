@@ -91,9 +91,11 @@ describe("04_publishing.sql refuses anything a cutover plan would have to cover"
     ["another role that can act as an athlete", "test_writer:member:authenticated",
       "create role test_writer bypassrls; grant authenticated to test_writer", "drop role test_writer"],
     ["another role that can become the owner",
-      ["account_deletions", "athlete_participation", "athlete_profile_drafts", "athlete_profiles", "participation_events", "pilot_invites", "published_media", "publishing_switch"]
+      ["account_deletions", "athlete_participation", "athlete_profile_drafts", "athlete_profiles", "participation_events", "pilot_invites", "private.published_usernames", "published_media", "publishing_switch"]
         .map((name) => `test_writer:owner:${name}`).join(", "),
       "create role test_writer; grant postgres to test_writer", "drop role test_writer"],
+    ["a login the Supabase CLI made, which belongs to nothing", "cli_login_postgres:role:present",
+      "create role cli_login_postgres login", "drop role cli_login_postgres"],
   ]) {
     test(name, async () => {
       await db.exec(arrange);
@@ -144,6 +146,7 @@ describe("05_end_unclaimed_invitation.sql", () => {
       "create function private.guard_ended_invitation",
       "create trigger guard_ended_invitation before insert or update or delete on public.pilot_invites for each row execute function private.guard_ended_invitation",
       "alter table public.pilot_invites enable always trigger guard_ended_invitation",
+      "alter table public.pilot_invites enable always trigger guard_pilot_invite",
       "alter table private.deletion_addresses enable always trigger guard_deletion_address",
       "alter table private.deletion_addresses enable always trigger guard_deletion_address_truncate",
       "create function private.shut_out_address",
@@ -208,7 +211,10 @@ describe("04_publishing.sql changes nothing that was there", () => {
       "commit_publication(uuid,uuid)",
       "own_deletion_is_open()",
       "private.count_profile_revision()",
+      "private.guard_published_username()",
+      "private.guard_username_reservation()",
       "private.publication_lifetime()",
+      "private.require_free_username(uuid,text)",
       "private.require_no_unexpected_access()",
       "private.require_publishable(athlete_profile_drafts,athlete_profiles)",
       "private.require_unexpired_publication()",

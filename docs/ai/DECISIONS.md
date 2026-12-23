@@ -57,6 +57,10 @@ typo before anything is public, which the earlier rule did not have.
 **Rules out.** Offering a username change after the first publication. Still also relying on a
 slug being permanent — nothing may cache or hard-code one as a stable key. `owner_user_id`,
 not `slug`, is the durable identifier for a profile.
+**Pending both founders.** Whether that lasts for the lifetime of the account, also after the
+athlete deletes the page, with an audited founder correction as the only exception. M1 is
+written that way because it fails closed; there is no correction yet. What a complete account
+deletion does with the username is a separate decision.
 **Status.** M1 enforces it when publishing (`slug:locked` in `db/m1/04_publishing.sql`), and M1
 is not installed anywhere. The editor changes with it.
 **Revisit when.** The pilot ends, or an athlete needs a published username corrected. That needs

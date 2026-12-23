@@ -196,15 +196,16 @@ It answers with two results. Record both.
 | `already_settled` | They have no verified address now, or the account is gone, and the last one was dealt with while this deletion was open | Nothing |
 | `address_unknown` | They have no verified address now, or the account is gone, and **nothing shows that the last one was dealt with**. An older address that was ended is no answer. **Unfinished** | Settle it, below |
 
-**Before the first one, ask the other founder.** No deletion can be closed until `close_account_deletion` exists (gate H4). While one is
-open, no later migration can be installed, also not the one that adds that function. See "Left for later slices" in `db/m1/README.md`.
+**On the pilot project, open none before `close_account_deletion` is available** (gate H4). Without it no deletion can be closed. While one
+is open, no later migration can be installed, also not the one that adds that function. The order is in
+[`RUNBOOK-m1-first-install.md`](RUNBOOK-m1-first-install.md), "Before the first athlete".
 
 **If it is refused with `55000`** and `project-state:cutover`, a release is under way, or the first installation was never ended:
 nothing was changed. Ask the other founder, and wait. With `project-state:missing`, stop everything. Both are in
 [`RUNBOOK-m1-first-install.md`](RUNBOOK-m1-first-install.md).
 
 **Never write to `account_deletions` or `private.deletion_addresses` by hand.** A record written by hand ends no invitation and takes no page
-down, and looks the same afterwards. The database refuses with `deletion:protected`. **Never set `closed_at` either**, also when the
+down, and looks the same afterwards. The database refuses with `deletion:protected`. **Never change `opened_at`**: the wait for late uploads is counted from it, and the database refuses. **Never set `closed_at` either**, also when the
 account is gone: the database refuses with `deletion:not-complete`, because nothing can show yet that everything is deleted. After a data restore, or any work with
 triggers switched off, follow "Maintenance" in `db/m1/README.md` before relying on what a deletion says.
 

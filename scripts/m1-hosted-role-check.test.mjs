@@ -24,12 +24,27 @@ const DEVIATIONS = [
   ["grant authenticated to test_group with inherit false", "revoke authenticated from test_group", [5]],
   ["grant migration_owner to test_group", "revoke migration_owner from test_group", [7]],
   ["create role cli_login_postgres noinherit; grant migration_owner to cli_login_postgres", "drop role cli_login_postgres", [7, 8]],
+  ["create role cli_login_postgres login", "drop role cli_login_postgres", [8]],
   ["grant pg_write_all_data to test_group", "revoke pg_write_all_data from test_group", [9]],
   [`grant pg_write_all_data to ${storage}`, `revoke pg_write_all_data from ${storage}`, [9]],
   [`alter role ${storage} bypassrls`, `alter role ${storage} nobypassrls`, [10]],
   ["alter role authenticator bypassrls", "alter role authenticator nobypassrls", [10]],
   ["alter role anon bypassrls", "alter role anon nobypassrls", [10]],
   ["grant test_group to authenticated", "revoke test_group from authenticated", [11]],
+  // FR1-PREFLIGHT-002. What is already there: the tables, and two functions that M1 replaces in place.
+  ...["insert", "update", "delete", "truncate", "references", "trigger"].map((right) =>
+    [`grant ${right} on public.athlete_profiles to test_group`, `revoke ${right} on public.athlete_profiles from test_group`, [13]]),
+  ["grant update (slug) on public.athlete_profiles to test_group", "revoke update (slug) on public.athlete_profiles from test_group", [13]],
+  [`grant update on public.athlete_profiles to ${storage}`, `revoke update on public.athlete_profiles from ${storage}`, [13]],
+  ["grant update on public.athlete_participation to test_group", "revoke update on public.athlete_participation from test_group", [13]],
+  ["grant insert on public.participation_events to test_group", "revoke insert on public.participation_events from test_group", [13]],
+  ["alter table public.athlete_profiles disable row level security", "alter table public.athlete_profiles enable row level security", [14]],
+  ["grant execute on function public.initialize_adult_participation(text, text, text) to test_group", "revoke execute on function public.initialize_adult_participation(text, text, text) from test_group", [15]],
+];
+/** Rights that 04 takes away itself, so they are no reason to stop. Afterwards they are. */
+const REMOVED_BY_M1 = [
+  "grant update on public.athlete_profiles to service_role", "grant insert (slug) on public.athlete_profiles to anon",
+  "grant update on public.athlete_participation to service_role", "grant trigger on public.athlete_profiles to public",
 ];
 
 describe("the read-only role check for a hosted project", () => {
@@ -63,7 +78,7 @@ describe("the read-only role check for a hosted project", () => {
     await db.exec(`set role ${role}`);
     try {
       const answers = (await db.exec(CHECK_SQL)).flatMap(({ rows }) => rows);
-      assert.equal(answers.length, 12);
+      assert.equal(answers.length, 16);
       return answers.flatMap(({ ok }, at) => (ok === true ? [] : [at + 1]));
     } finally {
       await db.exec("reset role");
@@ -78,7 +93,8 @@ describe("the read-only role check for a hosted project", () => {
     assert.equal(statements.length, 3);
     assert.deepEqual([statements[0], statements[2]], ["begin transaction read only", "rollback"]);
     assert.match(statements[1], /^with\b/);
-    assert.doesNotMatch(code, /\b(insert|update|delete|merge|truncate|create|alter|drop|grant|revoke|call|do|copy|set_config)\b/i);
+    // Names of rights stand in quotes there, and are only compared with.
+    assert.doesNotMatch(code.replace(/'(?:[^']|'')*'/g, "text"), /\b(insert|update|delete|merge|truncate|create|alter|drop|grant|revoke|call|do|copy|set_config)\b/i);
     assert.doesNotMatch(CHECK_SQL, /supabase\.(co|com)|https?:/i);
   });
 
@@ -90,6 +106,24 @@ describe("the read-only role check for a hosted project", () => {
       await db.exec(undo);
       assert.deepEqual(await refusedRows(), [], undo);
     }
+    for (const table of ["athlete_participation", "participation_events"]) {
+      await db.exec(`alter table public.${table} disable row level security`);
+      assert.deepEqual(await refusedRows(), [14], table);
+      await db.exec(`alter table public.${table} enable row level security`);
+    }
+    // What the new tables and functions would be born with.
+    for (const what of ["insert on tables", "execute on functions"]) {
+      for (const where of ["", " in schema public"]) {
+        await db.exec(`alter default privileges for role migration_owner${where} grant ${what} to test_group`);
+        assert.deepEqual(await refusedRows(), [16], what + where);
+        await db.exec(`alter default privileges for role migration_owner${where} revoke ${what} from test_group`);
+      }
+    }
+    // The platform's own default grants, which M1 takes back table by table.
+    await db.exec(`alter default privileges for role migration_owner in schema public grant all on tables to anon, authenticated, service_role;
+      alter default privileges for role migration_owner in schema public grant all on functions to anon, authenticated, service_role`);
+    for (const grant of REMOVED_BY_M1) await db.exec(grant);
+    assert.deepEqual(await refusedRows(), []);
     // Asked by a superuser it is the wrong question, and says so.
     assert.ok((await refusedRows("postgres")).includes(1));
   });

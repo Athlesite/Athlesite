@@ -325,6 +325,10 @@ describe("publishing races", { skip }, () => {
     await db.run(`grant "${await db.call("current_user::text")}" to cli_login_postgres`);
     assert.throws(() => server.load(PUBLISHING_SQL), /cli_login_postgres:owner:athlete_profiles/);
     assert.deepEqual(await state(), untouched);
+    // Nor when that login belongs to nothing at all.
+    await db.run(`revoke "${await db.call("current_user::text")}" from cli_login_postgres`);
+    assert.throws(() => server.load(PUBLISHING_SQL), /cli_login_postgres:role:present/);
+    assert.deepEqual(await state(), untouched);
     await db.run("drop role cli_login_postgres");
     server.load(PUBLISHING_SQL);
     for (const sql of [INVITATION_SQL, PROJECT_STATE_SQL, END_INSTALL]) server.load(sql);
@@ -430,6 +434,49 @@ describe("publishing races", { skip }, () => {
         publication_id: who.record.publication_id, replayed: false, still_published: true,
       });
       assert.equal((await db.liveOf(who.uid)).revision, before.revision + 1);
+    });
+
+    // D-SLUG-001. The unique index alone lets the second one in: by then the page is gone again.
+    test("a username published and its page deleted while another athlete waits for it stays taken", async () => {
+      const wish = "both-want-this";
+      const publishAndDelete = (who) => async (s) => {
+        await s.commit(who.record, who.uid);
+        await s.run(`delete from public.athlete_profiles where owner_user_id = '${who.uid}'`);
+      };
+      const wanting = async () => {
+        const who = await db.athleteWithDraft();
+        await db.save(who.uid, { slug: wish });
+        const record = await db.begin(who.uid);
+        await db.upload(record);
+        return { ...who, record };
+      };
+      const creates = (who) => (s) => s.callAs(who.uid, calls.create(fieldsFor(who.uid, wish)));
+
+      // Undone, it takes nothing: the other gets it.
+      const [undone, lucky] = [await wanting(), await db.athlete()];
+      assert.equal((await overlap(publishAndDelete(undone), creates(lucky), { end: "rollback" })).code, undefined);
+      assert.equal((await db.liveOf(lucky.uid)).slug, wish);
+      await db.run(`delete from public.athlete_profiles where owner_user_id = '${lucky.uid}'`);
+
+      const [holder, late, rival] = [await wanting(), await db.athlete(), await wanting()];
+      assert.equal((await overlap(publishAndDelete(holder), creates(late))).code, "23505");
+      assert.equal(await db.liveOf(late.uid), undefined);
+      assert.equal((await settle(commit(rival)(second))).code, "23505", "nor by publishing");
+      assert.equal(await db.call(`(select owner_user_id::text from private.published_usernames where slug = '${wish}')`), holder.uid);
+    });
+
+    test("two athletes commit the same username at once: one has it, the other keeps nothing", async () => {
+      const both = [];
+      for (let n = 0; n < 2; n += 1) {
+        const who = await db.athleteWithDraft();
+        await db.save(who.uid, { slug: "same-moment" });
+        who.record = await db.begin(who.uid);
+        await db.upload(who.record);
+        both.push(who);
+      }
+      assert.equal((await overlap(commit(both[0]), commit(both[1]))).code, "23505");
+      assert.deepEqual(await db.rows("select owner_user_id from private.published_usernames where slug = 'same-moment'"), [{ owner_user_id: both[0].uid }]);
+      await neverPublished(both[1]);
     });
 
     test("one attempt committed twice at once is published once", async () => {

@@ -36,21 +36,31 @@ cleanup, and the switch is off. Decisions, open questions and what is still need
 | --- | --- |
 | `PT503` | Publishing is off |
 | `55000` on applying the file | Something needs a founder-approved cutover plan first. Nothing was changed. `details` is `athlete_profiles:not-empty`, `legacy-media:not-empty`, `media-buckets:already-exist` or `migration-history:unexpected`; see "The checks at cutover" below |
-| `55000` on applying `04` or `05`, or switching on | Someone unexpected can publish or write around it. `details` names them, such as `service_role:UPDATE:athlete_profiles`, `x:EXECUTE:public.commit_publication(uuid,uuid)`, `x:owner:athlete_profiles`, `x:member:authenticated`, `authenticator:attribute:bypassrls`, `cli_login_postgres:owner:athlete_profiles` or `PUBLIC:row-security-off:athlete_profiles` |
+| `55000` on applying `04` or `05`, or switching on | Someone unexpected can publish or write around it. `details` names them, such as `service_role:UPDATE:athlete_profiles`, `x:EXECUTE:public.commit_publication(uuid,uuid)`, `x:owner:athlete_profiles`, `x:member:authenticated`, `authenticator:attribute:bypassrls`, `cli_login_postgres:role:present` or `PUBLIC:row-security-off:athlete_profiles` |
 | `55000` on changing an invitation, `deletion:open` | An account deletion is open for that address |
 | `55000` on applying `06`, or starting, checking or ending a cutover, `deletion:open` | An account deletion is open, even if its account is gone |
 | `55000` with `project-state:…` | `cutover`, `normal`, `label`, `missing` or `protected`: see the end of the first-install runbook |
-| `55000`, `deletion:protected` | Someone wrote the record of a deletion by hand. Use `private.open_account_deletion` |
+| `55000`, `deletion:protected` | Someone wrote the record of a deletion by hand, or changed when it was opened. Use `private.open_account_deletion` |
 | `55000`, `deletion:not-complete` | Someone tried to close a deletion, or `06` found one that was closed. Nothing can show yet that one is complete. Leave it open |
 | `55000`, `guards-off:…` | These triggers are missing or switched off. See "Maintenance" below |
 | `PT409` | Something changed since it was reviewed. `details` is `draft`, `live`, `expired`, `abandoned`, `switched-off` or `photo-missing` |
 | `PT429` | More than 20 attempts in an hour |
 | `42501`, `23514`, `23505` | As for drafts. New: `first_name:required`, `slug:locked`, `hero_sha256:…` |
+| `55000`, `slug:locked` | Someone tried to change or remove the record of a published username by hand. Nothing does that yet |
 
 Things that may surprise:
 - Every change to the live row raises its `revision`, including an unpublish of a page already unpublished.
   An attempt begun before it is then stale.
 - `published_at` is the last successful publish. Unpublishing keeps it, and it is not in the public read.
+- **The username a page was first published with stays with the account.** `private.published_usernames` remembers it, also after the
+  athlete unpublishes, or deletes the page, the draft or both. Another username is refused with `slug:locked`, and nobody else gets the
+  old one (`23505`). A username that was never public is free to change. That it lasts as long as the account is a **proposed policy,
+  not yet approved by both founders**; until they decide, nothing lets one go:
+  - Nothing corrects a published username. A founder's correction, with a record of who, when and why, would be a reviewed function.
+  - Removing the account keeps the row, so the username is not free again. What a complete deletion does with it is decided with
+    `close_account_deletion`. The row holds a uid and a username.
+- A first name needs one character that can be seen. Spaces of any kind, and zero-width characters alone, are not one. A few other
+  characters that look like nothing, such as U+3164, are not looked for.
 - Committing the same attempt again is safe. It changes nothing and says whether it is still public.
 - **Nobody writes the live page, the publishing records, invitations or eligibility records directly**, except
   their owner (the SQL editor). An athlete may still delete their own draft and live page. `service_role` keeps
@@ -79,7 +89,7 @@ Things that may surprise:
 **Not run on any hosted project yet, and it needs both founders' permission.** Only in the SQL editor of the disposable
 project, before `04` to `06` are tried there:
 
-1. Run [`m1-hosted-role-check.sql`](../../docs/proposals/m1-hosted-role-check.sql). It only reads. Stop unless all 12 rows are ok, and
+1. Run [`m1-hosted-role-check.sql`](../../docs/proposals/m1-hosted-role-check.sql). It only reads. Stop unless all 16 rows are ok, and
    keep the answer.
 2. Run this too:
 
@@ -96,6 +106,8 @@ from pg_index i where i.indrelid = 'auth.users'::regclass and i.indisunique;
 | 8, `cli_login_postgres` or another `cli_login_…` | Follow "A login of the Supabase CLI", below. It is never allowed |
 | 10 or 11 | Stop. Every athlete's pages would be open to others |
 | 12 | `05` cannot be applied at all |
+| 13, 15 or 16 | Someone was given a right that M1 does not take away, or a table is not the owner's. `found` names them. Stop, and find out who gave it and why. Taking it away is a founders' decision |
+| 14 | Row-level security is off on a table that has it in every migration. Stop: somebody changed the database by hand. `04` refuses this only for `athlete_profiles`; the check is stricter |
 
 `04` asks the same when it is applied. Only `supabase_storage_admin` was added to what it allows, by its exact name. That a
 hosted project has that membership comes from a founder's report and Supabase's public source, not from this check.
@@ -104,7 +116,7 @@ hosted project has that membership comes from a founder's report and Supabase's 
 
 The CLI can have Supabase make it a login, `cli_login_postgres`, that belongs to `postgres`, the owner of everything M1 creates. While it
 exists, anyone holding its password can publish and write around every rule. So `04`, `05` and `06` do not apply, and publishing cannot
-be switched on. What follows was **not tried on a hosted project**.
+be switched on, **whatever the role belongs to at that moment**. The same goes for every other role whose name starts with `cli_login_`. What follows was **not tried on a hosted project**.
 
 1. **Look.** Only on the disposable project, read-only:
 
@@ -116,7 +128,7 @@ be switched on. What follows was **not tried on a hosted project**.
    from pg_roles r where r.rolname like 'cli\_login\_%';
    ```
 2. **Ask.** Both founders confirm that no CLI command is running, on any machine, and agree to remove it. An expired password is not
-   enough: the membership is what counts.
+   enough, and neither is taking its membership away: that it exists is what counts.
 3. **Remove it**, only if `connections` and `owns_or_holds` are both 0.
    - If `may_remove` is empty, which is likely because Supabase makes the role and not `postgres`, SQL cannot remove it: `drop role` and
      `revoke` answer `42501`. Supabase's Management API has a request that deletes the CLI's login roles (`DELETE …/cli/login-role`).
@@ -144,6 +156,14 @@ accounts, so it is refused until then.
 **Do not switch off or drop a trigger of M1, and do not write in a session with `session_replication_role = 'replica'`.** A data
 restore may do the second by itself. Our own guards still run then. The two on `auth.users` do not, nor do foreign-key actions, so
 an address can be missed. Nothing in the database can show that afterwards.
+
+What is supported, and what is not:
+
+| Work | Supported? |
+| --- | --- |
+| A later migration, during its own cutover | Yes. Adding or changing a column runs no guard. One that writes rows of `account_deletions`, `pilot_invites` or `published_usernames` is refused where a guard says so, and then needs its own reviewed way |
+| Going back to a backup of the whole database | It should: the rows and triggers come back together, so no guard runs. **Not tried on a hosted project.** Then do the steps below: what happened after the backup is lost, a deletion that was opened too |
+| Loading only the data of these tables, with or without replica mode | **No.** The guards refuse open deletions, claimed invitations and conflicting usernames. That is right: such data cannot be checked. Do not switch a guard off for it |
 
 If it was done anyway, or data was restored, both founders treat the project as in a freeze until this is finished:
 
@@ -222,7 +242,8 @@ Things that may surprise:
   themselves, so switching a trigger off does not let them past it. An owner can still get around all of it on purpose.
 - **Nobody can close a deletion**, by hand or otherwise: `deletion:not-complete`. **So the first deletion that is opened stops every later
   cutover and migration, also the one that would add `close_account_deletion`.** Finish that function, with gate H4, and install it before
-  the first deletion is opened. If one must be opened earlier, both founders must first agree how the function will get in.
+  the first deletion is opened. **On the pilot project no athlete's deletion may be opened before it is available.** The order is in
+  `RUNBOOK-m1-first-install.md`, "Before the first athlete". This is not a permission to install anything.
 - **Every later migration** must be one transaction that starts with `select private.require_cutover('<label>');`.
   `scripts/check-migration-cutover.mjs` fails in CI for one that is not. It approves nothing. No migration does this yet: the
   candidate M1b files and the four guardian migrations would be refused after M1.

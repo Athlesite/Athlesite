@@ -90,7 +90,7 @@ set search_path = ''
 as $$
 begin
   -- Ending one is always allowed. One that an account has claimed is that account's own, and
-  -- guard_pilot_invite looks after it.
+  -- guard_pilot_invite looks after it, in every mode.
   if tg_op <> 'INSERT' and old.owner_user_id is null and (
     tg_op = 'DELETE'
     or (new.email, new.owner_user_id) is distinct from (old.email, old.owner_user_id)
@@ -128,6 +128,9 @@ create trigger guard_ended_invitation
 -- to Supabase, only its owner may change it so, and restoring accounts in that mode is something
 -- Supabase does. See "Maintenance" in db/m1/README.md for what to do after such work.
 alter table public.pilot_invites enable always trigger guard_ended_invitation;
+-- The one of 02 as well, which stays as it is written there. Without it that mode could hand an
+-- invitation claimed by an account that is being deleted to another account, and revive it.
+alter table public.pilot_invites enable always trigger guard_pilot_invite;
 alter table private.deletion_addresses enable always trigger guard_deletion_address;
 alter table private.deletion_addresses enable always trigger guard_deletion_address_truncate;
 

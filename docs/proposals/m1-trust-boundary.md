@@ -13,7 +13,7 @@ The rule: **no account deletion opens during a cutover, and no cutover starts wh
 | `anon`, `authenticated`, `service_role` | Nothing with the four coordination tables (`account_deletions`, `private.deletion_addresses`, `private.project_state`, and unclaimed `pilot_invites`), and none of the functions below | **Permissions.** Real enforcement |
 | The future publisher | One function, once it is approved | Permissions |
 | `authenticator` and `supabase_storage_admin`, the platform's logins for the API and for Storage | Become any athlete, or `service_role`, for a request. So whoever holds one of those logins can act as any athlete. Storage's is allowed only through its membership of `authenticator` | What the platform does with them. The audit in `04` refuses if either skips row-level security, or if Storage's has any other way |
-| `cli_login_postgres`, if the Supabase CLI left it | Everything the owner can | **Never allowed.** `04` to `06` do not apply while it exists: `db/m1/README.md`, "A login of the Supabase CLI" |
+| `cli_login_postgres`, or another `cli_login_…`, if the Supabase CLI left it | Everything the owner can | **Never allowed.** `04` to `06` do not apply while it exists, whatever it belongs to: `db/m1/README.md`, "A login of the Supabase CLI" |
 | Supabase Auth's own role | Adds, changes and removes accounts. Two triggers on `auth.users` then shut an address out | Ordinary triggers, run as part of its own statement |
 | The database owner (a founder in the SQL editor, or a migration) | **Everything**, including switching off or dropping anything here | **Nothing in the database can.** Row-level security does not apply to an owner. The triggers catch mistakes; review and both founders' agreement do the rest |
 | A maintenance session with `session_replication_role = 'replica'`, as in a data restore | Writes while ordinary triggers and foreign-key actions are skipped. Needs the owner's or a similar right | Guards marked ALWAYS below still run. The others do not |
@@ -31,6 +31,7 @@ against mistakes, and no claim beyond that is made.
 | `private.open_account_deletion(uid)` | Owner | **Yes** | Asks in its first statement |
 | `private.settle_deletion_address(uid, email)`, which also records a deletion for an account that is gone | Owner | **Yes** | The same |
 | Direct `insert` or `update` of `account_deletions` | Owner | Refused | `deletion:protected`, ALWAYS |
+| Changing when a deletion was opened, by hand or by claiming to be a function | Owner | Refused | `deletion:protected`, ALWAYS. Opening one always writes the present time, whatever the writer says |
 | Removing or moving the record of an open deletion | Owner | Refused | `deletion:open`, ALWAYS |
 | Closing a deletion, by hand or by claiming to be a function | Owner | Refused | `deletion:not-complete`, ALWAYS. Nothing can show that one is complete before gate H4, so nothing closes one, and there is no setting that lets a write through |
 | **Invitations and addresses** | | | |
@@ -69,7 +70,8 @@ It skips ordinary triggers **and foreign-key actions**. Tested locally:
 | Guard | Runs? | Why |
 | --- | --- | --- |
 | On `project_state`, `account_deletions`, `deletion_addresses`, and `guard_ended_invitation` | Yes, ALWAYS | Our tables, and these guards only refuse |
-| `guard_pilot_invite` | No | From `02`, which is frozen. What matters during a deletion is also held by `guard_ended_invitation` |
+| `guard_pilot_invite` | Yes, ALWAYS | From `02`, which is frozen; `05` makes it run always. Before, that mode could hand an invitation claimed by an account being deleted to another account, and revive it |
+| `guard_published_username`, and the two on `private.published_usernames` | Yes, ALWAYS | A published username stays with its account |
 | The two on `auth.users` | **No** | Only the table's owner may make a trigger ALWAYS. On hosted Supabase that is Supabase, not us. It would also run during a restore of accounts, where the other tables may not be there yet |
 
 What can go wrong: an account being deleted gets a new verified address in that mode. Its unused invitation is not
@@ -78,6 +80,10 @@ ended. While the account exists nobody else can claim it. Once the account is re
 
 **The hosted gate for this stays blocked.** Not known: whether our role may add the triggers at all, how Supabase Auth behaves
 with them, and what a hosted restore runs as.
+
+**What is supported.** Work in that mode is not a supported way to change these tables. The guards above are there so that a restore or a
+mistake cannot quietly undo a deletion's protection. They do not resist an owner who means to: the owner can switch any of them off,
+replace its function, or drop it. What a restore may and may not do is in `db/m1/README.md`, "Maintenance".
 
 ## 5. What this does not cover
 

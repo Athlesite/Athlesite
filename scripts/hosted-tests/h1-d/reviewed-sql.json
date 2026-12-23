@@ -74,44 +74,44 @@
     },
     {
       "file": "db/m1/04_publishing.sql",
-      "sha256": "cdc1c2eb5db1751220f4c64e2f0e27e33334e3716e2380dfb433910e1d355918",
+      "sha256": "8ca40b9add74015fd71de952a7873d80df3dab10fbbac5b3906237355c47cd3e",
       "review": {
         "state": "pending",
         "last": {
           "by": "Codex, independent and read-only",
           "date": "2026-12-22",
           "verdict": "REVISE",
-          "sha256": "233c3760b233173c0cfb3d743d3d2acb446e7806f00d1a0bc63e23428bd31663"
+          "sha256": "cdc1c2eb5db1751220f4c64e2f0e27e33334e3716e2380dfb433910e1d355918"
         },
-        "note": "Changed since, after the founder review of pull request #54. Not accepted. Reads storage.objects and storage.buckets; changes no Storage object, policy or bucket"
+        "note": "Changed since, to answer that verdict. Not accepted. Reads storage.objects and storage.buckets; changes no Storage object, policy or bucket"
       }
     },
     {
       "file": "db/m1/05_end_unclaimed_invitation.sql",
-      "sha256": "590aa267c8fe54659487a2cd076d76e3f2dcea1b7156dd602278502b91f40158",
+      "sha256": "5c0feaa4dbd60551419f2de2acd946e988c5efee0f7865e57fa16c420e88ccfa",
       "review": {
         "state": "pending",
         "last": {
           "by": "Codex, independent and read-only",
           "date": "2026-12-22",
           "verdict": "REVISE",
-          "sha256": "359f583b0eb6d70928aac6fc219140255e11e35a6b016318e8be4ead048368b1"
+          "sha256": "590aa267c8fe54659487a2cd076d76e3f2dcea1b7156dd602278502b91f40158"
         },
-        "note": "Changed since, to answer that verdict. Not reviewed again. Touches no Storage"
+        "note": "Changed since, to answer that verdict. Not accepted. Touches no Storage"
       }
     },
     {
       "file": "db/m1/06_project_state.sql",
-      "sha256": "18d665c47e40bbd8ded19eb907db3854d17791eb890e4f815285399a82cf059a",
+      "sha256": "2c393e64340aa4778452ce14db924101c76b3156e9121f94e3c97cc812fb143a",
       "review": {
         "state": "pending",
         "last": {
           "by": "Codex, independent and read-only",
           "date": "2026-12-22",
           "verdict": "REVISE",
-          "sha256": "fb29b7a7e18ff8ce5935d4fea3ce2523a7b37c9800c8cb95e6e6c5b5dcc424c5"
+          "sha256": "18d665c47e40bbd8ded19eb907db3854d17791eb890e4f815285399a82cf059a"
         },
-        "note": "Changed since, to answer that verdict. Not reviewed again. Touches no Storage"
+        "note": "Changed since, to answer that verdict. Not accepted. Touches no Storage"
       }
     },
     {
