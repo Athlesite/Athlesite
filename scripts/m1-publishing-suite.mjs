@@ -247,12 +247,18 @@ export function publishingSuite(open) {
       const blanks = [0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
         ...Array.from({ length: 11 }, (_, n) => 0x2000 + n)].map((code) => String.fromCodePoint(code));
       for (const blank of blanks) assert.equal(blank.trim(), "");
-      const unseen = [0x85, 0x180e, 0x200b, 0x200c, 0x200d, 0x2060].map((code) => String.fromCodePoint(code));
+      // NEW-NAME-001. Marks of direction, joiners, fillers and the like, each by itself.
+      const unseen = [0x85, 0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202e, 0x2060,
+        0x2066, 0x2069, 0x2800, 0x3164, 0xfe0f, 0xffa0, 0xe0020].map((code) => String.fromCodePoint(code));
       for (const first_name of ["", "   ", ...blanks, ...unseen, [...blanks, ...unseen].join("")]) {
         await db.save(uid, { first_name });
         await refused(uid, () => db.begin(uid), "23514", "first_name:required");
       }
-      for (const first_name of ["J", "\u00a0Zo\u00eb\u00a0", "\u674e", "\u0645\u06cc\u200c\u0646\u0627", "\u{1f3c0}", "Test"]) {
+      // Real names stay possible, also with such a character in them: \u200e and \u200f around, a joiner inside.
+      for (const first_name of [
+        "J", "\u00a0Zo\u00eb\u00a0", "\u674e", "\u0645\u06cc\u200c\u0646\u0627", "\u{1f3c0}", "Nguy\u1ec5n", "\u200f\u0645\u062d\u0645\u062f\u200f",
+        "\u200e\u05e0\u05d5\u05e2\u05d4", "\uc9c0\ud6c8", "\u1112\u1161\u11ab", "\u0915\u094d\u200d\u0937", "O\u2019Neil", "Zoe\u0308", "\u{1f469}\u200d\u{1f3c0}", "7", "Test",
+      ]) {
         await db.save(uid, { first_name });
         await db.begin(uid);
       }
@@ -648,6 +654,27 @@ export function publishingSuite(open) {
       await refused(uid, () => db.begin(uid), "23514", "slug:locked");
       await db.save(uid, { slug });
       await db.publishDraft(uid);
+    });
+
+    // NEW-NAME-001. Every character there is, by what Unicode says about it.
+    test("what counts as seen follows Unicode, and refuses no letter, digit, mark or sign", async () => {
+      const refusedOnes = new Set((await db.rows(`
+        select n from generate_series(1, 1114111) as n
+        where n not between 55296 and 57343 and not private.has_visible_character(chr(n))`)).map(({ n }) => n));
+      const wrong = [];
+      for (let n = 1; n <= 0x10ffff; n += 1) {
+        if (n >= 0xd800 && n <= 0xdfff) continue;
+        const c = String.fromCodePoint(n);
+        // Signs that Unicode calls format characters, but that are drawn: Arabic, Syriac and Kaithi.
+        const drawn = /[\u0600-\u0605\u06dd\u070f\u0890\u0891\u08e2\u{110bd}\u{110cd}]/u.test(c);
+        // Drawn as nothing, whatever their category: the braille blank and the null notehead.
+        const blank = n === 0x2800 || n === 0x1d159;
+        const unseen = blank || !drawn && /[\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/u.test(c);
+        if (unseen !== refusedOnes.has(n)) wrong.push(n.toString(16));
+      }
+      assert.deepEqual(wrong, []);
+      assert.equal(await db.call("private.has_visible_character('')"), false);
+      assert.equal(await db.call("private.has_visible_character(null)"), false);
     });
 
     // D-SLUG-001. Before, deleting the page and making it again let the username go.

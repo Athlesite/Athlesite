@@ -74,42 +74,42 @@
     },
     {
       "file": "db/m1/04_publishing.sql",
-      "sha256": "8ca40b9add74015fd71de952a7873d80df3dab10fbbac5b3906237355c47cd3e",
+      "sha256": "4ae6a4c1ad09a6b81aa7c3a46bbd002b9027b9f2a9f649ba72e0e0e70bfe34ee",
       "review": {
         "state": "pending",
         "last": {
           "by": "Codex, independent and read-only",
           "date": "2026-12-22",
           "verdict": "REVISE",
-          "sha256": "cdc1c2eb5db1751220f4c64e2f0e27e33334e3716e2380dfb433910e1d355918"
+          "sha256": "8ca40b9add74015fd71de952a7873d80df3dab10fbbac5b3906237355c47cd3e"
         },
         "note": "Changed since, to answer that verdict. Not accepted. Reads storage.objects and storage.buckets; changes no Storage object, policy or bucket"
       }
     },
     {
       "file": "db/m1/05_end_unclaimed_invitation.sql",
-      "sha256": "5c0feaa4dbd60551419f2de2acd946e988c5efee0f7865e57fa16c420e88ccfa",
+      "sha256": "c2347e4df45e24d112eae00571264b996baf97ba2cac4323345ac6a2e397fc79",
       "review": {
         "state": "pending",
         "last": {
           "by": "Codex, independent and read-only",
           "date": "2026-12-22",
           "verdict": "REVISE",
-          "sha256": "590aa267c8fe54659487a2cd076d76e3f2dcea1b7156dd602278502b91f40158"
+          "sha256": "5c0feaa4dbd60551419f2de2acd946e988c5efee0f7865e57fa16c420e88ccfa"
         },
         "note": "Changed since, to answer that verdict. Not accepted. Touches no Storage"
       }
     },
     {
       "file": "db/m1/06_project_state.sql",
-      "sha256": "2c393e64340aa4778452ce14db924101c76b3156e9121f94e3c97cc812fb143a",
+      "sha256": "44327082d196a4085ec13daae82a4db3f1b8e73be332f1f10f6aabe7a865279b",
       "review": {
         "state": "pending",
         "last": {
           "by": "Codex, independent and read-only",
           "date": "2026-12-22",
           "verdict": "REVISE",
-          "sha256": "18d665c47e40bbd8ded19eb907db3854d17791eb890e4f815285399a82cf059a"
+          "sha256": "2c393e64340aa4778452ce14db924101c76b3156e9121f94e3c97cc812fb143a"
         },
         "note": "Changed since, to answer that verdict. Not accepted. Touches no Storage"
       }

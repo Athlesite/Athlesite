@@ -190,22 +190,22 @@ It covered those corrections and the answers to the sixth review. Its record is
 | INV-004 `opened_at` of an open deletion could be changed by hand, which falsifies the wait for late uploads | Refused, for everyone and in every mode. Opening always writes the present time | An owner who switches the guard off |
 | INV-005 replica mode could hand a claimed invitation of an account being deleted to another account | `05` makes `guard_pilot_invite` of `02` run always. What is supported is written down: `m1-trust-boundary.md`, section 4 | The two triggers on `auth.users`: hosted, as before |
 | FR1-CLI-001 a `cli_login_postgres` that belongs to nothing passed | Every role whose name starts with `cli_login_` is named because it exists | Hosted: how a release connects without one |
-| D-SLUG-001 deleting the page and making it again let a published username go | `private.published_usernames` keeps it, and every write of a live row is held to it | **Both founders: the policy.** No correction exists, and nothing frees one after a complete deletion |
+| D-SLUG-001 deleting the page and making it again let a published username go | `private.published_usernames` keeps it, and every write of a live row is held to it | **Both founders:** a correction, and what a complete deletion does. No correction exists, and nothing frees one after a complete deletion |
 | FR1-PREFLIGHT-002 the hosted check passed where `04` refuses, because of a grant or row-level security on a table that is there today | Four more rows: owner and rights on the three tables, row-level security, the two functions M1 replaces, and default grants | It was not run on a hosted project |
 | D-NAME-002 a first name of one non-breaking space could be published | At least one character that can be seen: Unicode spaces and zero-width characters do not count | The app does not say so beforehand |
 | RELEASE-002 documents said that no pull request exists | Corrected here and in the manifest | Nothing |
 
 ### The eighth review: REVISE on commit `75353c4`
 
-It covered only those seven corrections. INV-004, FR1-CLI-001 and RELEASE-002 are closed, and so is D-NAME-002 as it was found. Four findings are
-**open**, all reproduced: [`m1-publishing-review-75353c4.md`](m1-publishing-review-75353c4.md).
+It covered only those seven corrections. INV-004, FR1-CLI-001 and RELEASE-002 are closed, and so is D-NAME-002 as it was found. Four findings were left,
+all reproduced: [`m1-publishing-review-75353c4.md`](m1-publishing-review-75353c4.md).
 
-| Finding | Severity | What is open |
-| --- | --- | --- |
-| INV-005 | Medium | `TRUNCATE public.pilot_invites` runs no guard, and `guards_off()` does not notice |
-| D-SLUG-001 | Medium | An owner's own insert above `READ COMMITTED` can miss a username published meanwhile |
-| FR1-PREFLIGHT-002 | Low | The hosted check does not look at what is already in `private`, or at other functions with the name of one that M1 replaces |
-| NEW-NAME-001 | Low | A first name of only U+200E or U+200F can be published |
+| Finding | Severity | What was done | What is left |
+| --- | --- | --- | --- |
+| INV-005 `TRUNCATE public.pilot_invites` ran no guard | Medium | Always refused, in every mode, and `guards_off()` names the guard | An owner who switches it off or drops the table |
+| D-SLUG-001 an owner's own insert above `READ COMMITTED` could miss a username published meanwhile | Medium | Refused there for a new live row, and for a change of its username or owner. Unpublishing is not | The same |
+| FR1-PREFLIGHT-002 the hosted check did not look at what is already in `private`, or at other functions with a name M1 uses | Low | It does, by exact signature. In `private` every right counts, also to read | It was not run on a hosted project |
+| NEW-NAME-001 a first name of only U+200E or U+200F could be published | Low | Nothing that Unicode draws as nothing counts, tested against every character | The app does not say so beforehand |
 
 ## 6. Expiry: when must an attempt still be valid?
 

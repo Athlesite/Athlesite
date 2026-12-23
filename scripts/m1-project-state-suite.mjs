@@ -309,6 +309,40 @@ export function projectStateSuite(open) {
       assert.equal(await db.call("(select tgenabled::text from pg_trigger where tgname = 'guard_pilot_invite')"), "A");
     });
 
+    // INV-005, once more. TRUNCATE runs no row trigger. The deletion below shut out only the new address;
+    // the claimed invitation is all that remembers the old one, and an older copy of it is unclaimed.
+    test("the invitations cannot be emptied, so an older copy cannot let a deleted address back in", async () => {
+      const gone = await db.athlete();
+      await db.run(`update auth.users set email = 'moved-${gone.email}' where id = '${gone.uid}'`);
+      await openDeletion(gone.uid);
+      assert.deepEqual(await db.rows("select email from private.deletion_addresses where owner_user_id = $1", [gone.uid]), [{ email: `moved-${gone.email}` }]);
+      const everything = () => db.rows("select * from public.pilot_invites order by email");
+      const before = await everything();
+      await db.run("create table public.refers_to_invites (email text references public.pilot_invites)");
+      for (const mode of ["origin", "replica"]) {
+        for (const word of ["", "claim", "revoke"]) {
+          for (const sql of ["truncate public.pilot_invites cascade", "truncate public.refers_to_invites, public.pilot_invites"]) {
+            await undone(async () => {
+              await db.run(`set local session_replication_role = '${mode}'`);
+              await db.run(`set local athlesite.invite_change = '${word}'`);
+              await assert.rejects(db.run(sql), refusal("invitation:protected"), `${mode} ${word}: ${sql}`);
+            });
+          }
+        }
+      }
+      await db.run("drop table public.refers_to_invites");
+      assert.deepEqual(await everything(), before);
+      // What the older copy would do: it changes nothing, and nobody gets in.
+      await db.run(`insert into public.pilot_invites (email) values ('${gone.email}') on conflict do nothing`);
+      await assert.rejects(db.run(`insert into public.pilot_invites (email) values ('${gone.email}')`), { code: "23505" });
+      const next = await db.user(gone.email);
+      assert.equal(await db.callAs(next.uid, calls.attest()), "refused");
+      assert.equal(await db.call(`private.owner_eligible('${next.uid}')`), false);
+      // Taking back one that nobody claimed is still a founder's to do.
+      await db.invite("typo@example.com");
+      await db.run("delete from public.pilot_invites where email = 'typo@example.com'");
+    });
+
     // Only this suite's helper leaves a closed record. Its time is still nobody's to change.
     test("the time a deletion was closed cannot be changed either", async () => {
       const { uid } = await db.user();
@@ -390,7 +424,7 @@ export function projectStateSuite(open) {
       await closeForTest(db, uid);
       const guards = await db.rows(`select t.tgrelid::regclass::text as on_table, t.tgname::text as name, t.tgenabled::text as enabled from pg_trigger t
         where not t.tgisinternal and t.tgname ~ '^(guard_|shut_out_)' order by 1, 2`);
-      assert.equal(guards.length, 13);
+      assert.equal(guards.length, 14);
       assert.deepEqual(await db.call("private.guards_off()"), []);
       for (const { on_table, name, enabled } of guards) {
         const relation = on_table.includes(".") ? on_table : `public.${on_table}`;

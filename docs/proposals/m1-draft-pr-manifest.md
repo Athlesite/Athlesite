@@ -32,7 +32,7 @@ Copying files loses it, so the pull request must state it.
 | `75353c4` | Answers the seventh | REVISE, `m1-publishing-review-75353c4.md` |
 
 > **Added after the founder review of pull request #54 (at `6df1cdc`):** the corrections, two new files (marked **new**), the review
-> records, and `docs/ai/DECISIONS.md`. The seventh review said REVISE; the answers to it are there too. The eighth, of those answers, also said REVISE, and its four findings are open. They are on a local branch on top of that commit. The pull request does not have them until both
+> records, and `docs/ai/DECISIONS.md`. The seventh review said REVISE; the answers to it are there too. The eighth, of those answers, also said REVISE; its four findings are answered too. They are on a local branch on top of that commit. The pull request does not have them until both
 > founders allow it.
 
 ## Files: 55, of which 12 change a file that is on `main`

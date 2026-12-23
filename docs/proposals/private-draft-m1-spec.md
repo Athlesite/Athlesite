@@ -352,8 +352,8 @@ The order is always begin, then this trusted publisher, then commit. Publishing 
 **What a page needs** (founder decisions, 2026-12-22): a first name, which a draft may still lack. And the username it was
 first published with, for the pilot, also while it is unpublished.
 
-**Proposed, not yet approved by both founders:** that username belongs to the account for as long as the account exists. Deleting the
-page does not free it. Only a founder can correct it, and that is recorded. What a complete account deletion does with it is decided
+**Founder policy of 2026-12-23** (`DECISIONS.md`): that username belongs to the account for as long as the account exists. Deleting the
+page does not free it. **Not decided:** whether a founder can correct it, with a record; nothing does today. What a complete account deletion does with it is decided
 separately. **Until they decide, `04` keeps every published username, and nothing corrects or frees one.**
 
 Replaying a committed record changes nothing and says whether that snapshot is **still published**
@@ -597,7 +597,7 @@ its own, and a review against M1 first (section 5).
 | Subject | Decision | Where | Built |
 | --- | --- | --- | --- |
 | Username | Locked once published, also while unpublished. For the pilot | 7 | In `04`. The editor must follow: a later application change |
-| Username, how long | **PENDING.** Proposed: for as long as the account exists, also after the page is deleted, except for a founder's recorded correction | 7 | `04` keeps it, which can be loosened later. There is no correction |
+| Username, how long | For as long as the account exists, also after the page is deleted (founder policy of 2026-12-23, `DECISIONS.md`). **PENDING:** a founder's recorded correction, and what a complete deletion does with it | 7 | `04` keeps it. There is no correction |
 | Details | Hiding it also hides height and weight, and publishing leaves them out | 7 | In `04`. Showing that in the Studio is later work. M3 must do the same for any other Details field it makes public |
 | First name | Required to publish: at least one character that can be seen | 7 | In `04`. Saying so in the editor is later work |
 | Expiry | 15 minutes, provisional until H3 is accepted | 7 | In `04` |

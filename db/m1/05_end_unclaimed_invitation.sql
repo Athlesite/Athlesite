@@ -123,6 +123,25 @@ create trigger guard_ended_invitation
   before insert or update or delete on public.pilot_invites
   for each row execute function private.guard_ended_invitation();
 
+-- TRUNCATE runs no row trigger, so it would also take the claimed invitations. One of those can be all
+-- that remembers an address its account no longer uses, and an older copy of it, put back afterwards, is
+-- unclaimed: somebody else could then use it. Always refused, because a claimed invitation may never be
+-- deleted. An unclaimed one still can be, by itself.
+create function private.guard_invitations_truncate()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'the invitations cannot be emptied'
+    using errcode = '55000', detail = 'invitation:protected';
+end;
+$$;
+
+create trigger guard_invitations_truncate
+  before truncate on public.pilot_invites
+  for each statement execute function private.guard_invitations_truncate();
+
 -- These only refuse, on tables of ours, so they also run where session_replication_role is
 -- 'replica', which skips ordinary triggers. The two on auth.users below do not: that table belongs
 -- to Supabase, only its owner may change it so, and restoring accounts in that mode is something
@@ -131,6 +150,7 @@ alter table public.pilot_invites enable always trigger guard_ended_invitation;
 -- The one of 02 as well, which stays as it is written there. Without it that mode could hand an
 -- invitation claimed by an account that is being deleted to another account, and revive it.
 alter table public.pilot_invites enable always trigger guard_pilot_invite;
+alter table public.pilot_invites enable always trigger guard_invitations_truncate;
 alter table private.deletion_addresses enable always trigger guard_deletion_address;
 alter table private.deletion_addresses enable always trigger guard_deletion_address_truncate;
 
@@ -398,6 +418,7 @@ revoke all on function
   private.guard_deletion_address(),
   private.address_is_shut_out(text),
   private.guard_ended_invitation(),
+  private.guard_invitations_truncate(),
   private.shut_out_address(uuid, text),
   private.end_unclaimed_invitation(uuid),
   private.shut_out_changed_address(),

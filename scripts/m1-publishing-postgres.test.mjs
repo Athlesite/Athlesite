@@ -465,6 +465,39 @@ describe("publishing races", { skip }, () => {
       assert.equal(await db.call(`(select owner_user_id::text from private.published_usernames where slug = '${wish}')`), holder.uid);
     });
 
+    // D-SLUG-001. A transaction that sees the database as it was before the username was published
+    // cannot see the reservation either, and the page is gone. Only the tables' owner can do this.
+    test("an old snapshot cannot give a published username to somebody else", async () => {
+      for (const level of ["repeatable read", "serializable"]) {
+        const [holder, late, mover, open] = [await ready(), await db.athlete(), await db.athleteWithDraft(), await ready()];
+        const slug = holder.slug;
+        await commit(open)(db);
+        const writes = [
+          `insert into public.athlete_profiles (owner_user_id, slug) values ('${late.uid}', '${slug}')`,
+          `update public.athlete_profiles set slug = '${slug}' where owner_user_id = '${mover.uid}'`,
+          `update public.athlete_profiles set owner_user_id = '${late.uid}' where owner_user_id = '${mover.uid}'`,
+        ];
+        await second.run(`begin isolation level ${level}`);
+        await second.rows("select count(*) from public.athlete_profiles");
+        await commit(holder)(db);
+        await db.run(`delete from public.athlete_profiles where owner_user_id = '${holder.uid}'`);
+        assert.deepEqual(await second.rows("select 1 from private.published_usernames where slug = $1", [slug]), [], "it cannot see it");
+        for (const sql of writes) {
+          await second.run("savepoint s");
+          await assert.rejects(second.run(sql), { code: "25000" }, `${level}: ${sql}`);
+          await second.run("rollback to savepoint s");
+        }
+        // Taking a page down is never refused for this, nor is anything that leaves the username alone.
+        await second.run(`update public.athlete_profiles set is_published = false where owner_user_id = '${open.uid}'`);
+        await second.run("commit");
+        assert.equal(await published(open), false);
+        // As every connection normally works, it is seen, and its owner gets it back.
+        for (const sql of writes.slice(0, 2)) await assert.rejects(db.run(sql), { code: "23505" }, sql);
+        await db.callAs(holder.uid, calls.create(fieldsFor(holder.uid, slug)));
+        assert.equal((await db.liveOf(holder.uid)).slug, slug);
+      }
+    });
+
     test("two athletes commit the same username at once: one has it, the other keeps nothing", async () => {
       const both = [];
       for (let n = 0; n < 2; n += 1) {

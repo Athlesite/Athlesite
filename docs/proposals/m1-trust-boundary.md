@@ -71,7 +71,7 @@ It skips ordinary triggers **and foreign-key actions**. Tested locally:
 | --- | --- | --- |
 | On `project_state`, `account_deletions`, `deletion_addresses`, and `guard_ended_invitation` | Yes, ALWAYS | Our tables, and these guards only refuse |
 | `guard_pilot_invite` | Yes, ALWAYS | From `02`, which is frozen; `05` makes it run always. Before, that mode could hand an invitation claimed by an account being deleted to another account, and revive it |
-| `TRUNCATE public.pilot_invites` | **No guard, in any mode** | Open finding INV-005: `m1-publishing-review-75353c4.md` |
+| `guard_invitations_truncate` | Yes, ALWAYS | `TRUNCATE` runs no row trigger. Emptying the table and loading an older copy could let a deleted address back in |
 | `guard_published_username`, and the two on `private.published_usernames` | Yes, ALWAYS | A published username stays with its account |
 | The two on `auth.users` | **No** | Only the table's owner may make a trigger ALWAYS. On hosted Supabase that is Supabase, not us. It would also run during a restore of accounts, where the other tables may not be there yet |
 
@@ -83,8 +83,12 @@ ended. While the account exists nobody else can claim it. Once the account is re
 with them, and what a hosted restore runs as.
 
 **What is supported.** Work in that mode is not a supported way to change these tables. The guards above are there so that a restore or a
-mistake cannot quietly undo a deletion's protection, except by the `TRUNCATE` above. They do not resist an owner who means to: the owner can switch any of them off,
+mistake cannot quietly undo a deletion's protection. They do not resist an owner who means to: the owner can switch any of them off,
 replace its function, or drop it. What a restore may and may not do is in `db/m1/README.md`, "Maintenance".
+
+**A published username, written by hand.** Only the tables' owner can write a live row directly. At `READ COMMITTED` such a write sees every
+username that was ever published. Above it, it could miss one published a moment ago, so adding a live row, or changing its username or owner, is
+refused there (`25000`). Unpublishing is not.
 
 ## 5. What this does not cover
 

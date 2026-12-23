@@ -150,10 +150,10 @@ create trigger count_profile_revision
 -- may delete that row and make it again, and would then have a free choice of username, while
 -- somebody else could take the old one and receive its visitors.
 --
--- POLICY PROPOSED, NOT YET APPROVED BY BOTH FOUNDERS: the first publication locks the username for as
--- long as the account exists. Until they decide, nothing lets one go. There is no function that
--- corrects one, and none that frees it when an account is deleted: each is a reviewed change of its
--- own. No foreign key, so removing an account leaves the row.
+-- FOUNDER POLICY (docs/ai/DECISIONS.md): the first publication locks the username for as long as the
+-- account exists. Not decided yet: a founder's correction, and what deleting an account does with it.
+-- So nothing lets one go: no function corrects one, and none frees it. Each would be a reviewed
+-- change of its own. No foreign key, so removing an account leaves the row.
 create table private.published_usernames (
   owner_user_id uuid primary key,
   slug text not null unique check (char_length(slug) <= 30),
@@ -205,13 +205,22 @@ $$;
 -- For every live row, whoever writes it: locks its username when it becomes public, and refuses one
 -- that is not free. AFTER the row is written, on purpose. By then the unique index on the live
 -- rows has made this wait for anybody publishing the same username, so their lock is seen here even
--- if they have deleted their page again. Unpublishing changes none of this and does not come here.
+-- if they have deleted their page again.
+--
+-- That holds only at READ COMMITTED, as in private.lock_owner. A transaction that keeps an older view
+-- of the database could not see such a lock, and by then no live row is left to stop it. So it may
+-- not add a live row or change whose it is or its username. All else it may do, unpublishing too: a
+-- row it can still change has held its username all along.
 create function private.guard_published_username()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  if (tg_op = 'INSERT' or (new.owner_user_id, new.slug) is distinct from (old.owner_user_id, old.slug))
+     and current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'read committed isolation required' using errcode = '25000';
+  end if;
   if new.is_published or new.published_at is not null then
     insert into private.published_usernames (owner_user_id, slug)
     values (new.owner_user_id, new.slug)
@@ -604,6 +613,25 @@ immutable
 set search_path = ''
 as $$ select interval '15 minutes' $$;
 
+-- Whether a text has at least one character that can be seen. Listed is what does not count: control
+-- characters; spaces of every kind, so all that JavaScript's trim() removes, as the app does; and what
+-- Unicode says to draw as nothing (Default_Ignorable_Code_Point and format characters), such as joiners,
+-- marks of direction, fillers and tags; and U+2800 and U+1D159, which are blank. Such a character beside
+-- one that is seen is fine: many names need them. Written out, because the classes of the collation
+-- "C" know only ASCII. A character that a font does not have is not noticed.
+create function private.has_visible_character(p_text text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_text collate "C" ~ ('[^'
+    '\u0001-\u0020\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180f'
+    '\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb'
+    '\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d159\U0001d173-\U0001d17a\U000e0000-\U000e0fff'
+    ']'), false)
+$$;
+
 -- Refuses a draft that may not become this live page. Both rows are locked by the caller.
 create function private.require_publishable(
   p_draft public.athlete_profile_drafts,
@@ -625,13 +653,7 @@ begin
     ],
     true
   );
-  -- At least one character that can be seen. In the list: what JavaScript's trim() removes, as the
-  -- app does; U+0085 and U+180E; and the zero-width space, joiners and U+2060. Written out, because
-  -- [:space:] in the collation "C" knows only the ASCII ones.
-  if v_problem is null and (
-    p_draft.first_name collate "C" ~
-      '[^\u0009-\u000d\u0020\u0085\u00a0\u1680\u180e\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]'
-  ) is not true then
+  if v_problem is null and not private.has_visible_character(p_draft.first_name) then
     v_problem := 'first_name:required';
   end if;
   if v_problem is not null then
@@ -973,6 +995,7 @@ revoke all on function
   private.require_unexpired_publication(),
   private.set_publishing(boolean),
   private.publication_lifetime(),
+  private.has_visible_character(text),
   private.require_publishable(public.athlete_profile_drafts, public.athlete_profiles),
   private.section_is_hidden(jsonb, text)
 from public, anon, authenticated, service_role;

@@ -211,6 +211,7 @@ as $$
     ('private.deletion_addresses', 'guard_deletion_address_truncate', 'A'),
     ('public.pilot_invites', 'guard_ended_invitation', 'A'),
     ('public.pilot_invites', 'guard_pilot_invite', 'A'),
+    ('public.pilot_invites', 'guard_invitations_truncate', 'A'),
     ('public.athlete_profiles', 'guard_published_username', 'A'),
     ('private.published_usernames', 'guard_username_reservation', 'A'),
     ('private.published_usernames', 'guard_username_reservation_truncate', 'A'),
