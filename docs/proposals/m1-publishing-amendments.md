@@ -93,7 +93,7 @@ Each needs its own approval:
    founders' own freeze: `RUNBOOK-m1-first-install.md`, which is not approved yet.
 9. Hosted concurrency (H5) and migration tests (H6), then a founder turning the switch on.
 
-## 5. The six reviews of 2026-12-22, each REVISE, the founder review, and the seventh review
+## 5. The six reviews of 2026-12-22, each REVISE, the founder review, and the seventh and eighth reviews
 
 ### The first and second: commits `dd0ef73` and `55d6f2a`
 
@@ -194,6 +194,18 @@ It covered those corrections and the answers to the sixth review. Its record is
 | FR1-PREFLIGHT-002 the hosted check passed where `04` refuses, because of a grant or row-level security on a table that is there today | Four more rows: owner and rights on the three tables, row-level security, the two functions M1 replaces, and default grants | It was not run on a hosted project |
 | D-NAME-002 a first name of one non-breaking space could be published | At least one character that can be seen: Unicode spaces and zero-width characters do not count | The app does not say so beforehand |
 | RELEASE-002 documents said that no pull request exists | Corrected here and in the manifest | Nothing |
+
+### The eighth review: REVISE on commit `75353c4`
+
+It covered only those seven corrections. INV-004, FR1-CLI-001 and RELEASE-002 are closed, and so is D-NAME-002 as it was found. Four findings are
+**open**, all reproduced: [`m1-publishing-review-75353c4.md`](m1-publishing-review-75353c4.md).
+
+| Finding | Severity | What is open |
+| --- | --- | --- |
+| INV-005 | Medium | `TRUNCATE public.pilot_invites` runs no guard, and `guards_off()` does not notice |
+| D-SLUG-001 | Medium | An owner's own insert above `READ COMMITTED` can miss a username published meanwhile |
+| FR1-PREFLIGHT-002 | Low | The hosted check does not look at what is already in `private`, or at other functions with the name of one that M1 replaces |
+| NEW-NAME-001 | Low | A first name of only U+200E or U+200F can be published |
 
 ## 6. Expiry: when must an attempt still be valid?
 

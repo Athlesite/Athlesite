@@ -29,12 +29,13 @@ Copying files loses it, so the pull request must state it.
 | `9baf93a` | `06` added | REVISE, `m1-publishing-review-9baf93a.md` |
 | The source commit above, in the pull request as `6df1cdc` | Answers the sixth | With the next one |
 | `8fe03f6` | Answers the founder review of the pull request | REVISE, `m1-publishing-review-8fe03f6.md` |
+| `75353c4` | Answers the seventh | REVISE, `m1-publishing-review-75353c4.md` |
 
 > **Added after the founder review of pull request #54 (at `6df1cdc`):** the corrections, two new files (marked **new**), the review
-> records, and `docs/ai/DECISIONS.md`. The seventh review said REVISE; the answers to it are there too. They are on a local branch on top of that commit. The pull request does not have them until both
+> records, and `docs/ai/DECISIONS.md`. The seventh review said REVISE; the answers to it are there too. The eighth, of those answers, also said REVISE, and its four findings are open. They are on a local branch on top of that commit. The pull request does not have them until both
 > founders allow it.
 
-## Files: 54, of which 12 change a file that is on `main`
+## Files: 55, of which 12 change a file that is on `main`
 
 ### Working SQL. Not a migration (4)
 
@@ -94,7 +95,7 @@ Copying files loses it, so the pull request must state it.
 
 - `src/lib/athlete-profile.ts` (changes a file on `main`)
 
-### Documents and review records (14)
+### Documents and review records (15)
 
 - `db/m1/README.md` (changes a file on `main`)
 - `docs/ai/DECISIONS.md` (changes a file on `main`; **new here**)
@@ -104,6 +105,7 @@ Copying files loses it, so the pull request must state it.
 - `docs/proposals/m1-hosted-role-check.sql` (**new**. Read-only, and not run on any project)
 - `docs/proposals/m1-publishing-amendments.md`
 - `docs/proposals/m1-publishing-review-6877826.md`
+- `docs/proposals/m1-publishing-review-75353c4.md` (**new**)
 - `docs/proposals/m1-publishing-review-8fe03f6.md` (**new**)
 - `docs/proposals/m1-publishing-review-9baf93a.md`
 - `docs/proposals/m1-publishing-review-bdbce67.md`

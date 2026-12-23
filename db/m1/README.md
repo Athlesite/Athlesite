@@ -60,7 +60,7 @@ Things that may surprise:
   - Removing the account keeps the row, so the username is not free again. What a complete deletion does with it is decided with
     `close_account_deletion`. The row holds a uid and a username.
 - A first name needs one character that can be seen. Spaces of any kind, and zero-width characters alone, are not one. A few other
-  characters that look like nothing, such as U+3164, are not looked for.
+  characters that look like nothing, such as U+3164, are not looked for. Nor are U+200E and U+200F, which is an open finding.
 - Committing the same attempt again is safe. It changes nothing and says whether it is still public.
 - **Nobody writes the live page, the publishing records, invitations or eligibility records directly**, except
   their owner (the SQL editor). An athlete may still delete their own draft and live page. `service_role` keeps
@@ -89,7 +89,7 @@ Things that may surprise:
 **Not run on any hosted project yet, and it needs both founders' permission.** Only in the SQL editor of the disposable
 project, before `04` to `06` are tried there:
 
-1. Run [`m1-hosted-role-check.sql`](../../docs/proposals/m1-hosted-role-check.sql). It only reads. Stop unless all 16 rows are ok, and
+1. Run [`m1-hosted-role-check.sql`](../../docs/proposals/m1-hosted-role-check.sql). It only reads, and it does not see everything `04` refuses (open finding FR1-PREFLIGHT-002). Stop unless all 16 rows are ok, and
    keep the answer.
 2. Run this too:
 
@@ -152,6 +152,9 @@ After `06`, the project is in the cutover `m1-install` until a founder ends it. 
 accounts, so it is refused until then.
 
 ### Maintenance
+
+**Open findings** ([`m1-publishing-review-75353c4.md`](../../docs/proposals/m1-publishing-review-75353c4.md)): never `TRUNCATE public.pilot_invites`,
+because no guard sees it, and never insert into `athlete_profiles` by hand above `READ COMMITTED`.
 
 **Do not switch off or drop a trigger of M1, and do not write in a session with `session_replication_role = 'replica'`.** A data
 restore may do the second by itself. Our own guards still run then. The two on `auth.users` do not, nor do foreign-key actions, so
