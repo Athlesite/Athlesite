@@ -197,6 +197,9 @@
   /** A copy of the data with every URL passed through the allow-lists, so no template can forget. */
   function cleanData(raw) {
     return Object.assign({}, raw, {
+      // A number kept from another sport never shows in one that has none (a swimmer's page said "No. 48", with no
+      // field left to change it; Codex sweep #6). It stays saved, for if they switch back.
+      jerseyNumber: A.sportOf(raw).number === false ? '' : raw.jerseyNumber,
       heroPhotoUrl: safeImage(raw.heroPhotoUrl),
       // Film links follow the product's rule (highlight-url.js); accepted YouTube links typed without https get it.
       highlightLinks: raw.highlightLinks.map((h) => Object.assign({}, h, { url: A.highlightHref ? A.highlightHref(h.url) : safeLink(h.url), poster: safeImage(h.poster) })),

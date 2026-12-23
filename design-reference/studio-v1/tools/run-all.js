@@ -35,20 +35,35 @@ const TESTS = [
   ['studio-picks', drive('studio-picks.js', 'studio.html'), [DESK, PHONE]],
   ['studio-keys', drive('studio-keys.js', 'studio.html'), [PHONE]],
   ['studio-dock', drive('studio-dock.js', 'studio.html'), [PHONE]], // v1.9 dock: Preview exit, uploaded cover, rotation, focus (Astra v1.9)
+  ['studio-bar', drive('studio-bar.js', 'studio.html'), [DESK, [1024, 768], PHONE, [320, 568]]], // the white top bar: overlaps, steady middle, save status
   ['studio-safety', drive('studio-safety.js', 'studio.html'), [DESK, PHONE]], // v1.10: Astra's six must-fix findings + the Publish double click
+  ['studio-moments', drive('studio-moments.js', 'studio.html'), [DESK, PHONE]], // a page going live; Undo/Redo show what came back
+  ['studio-sweep', drive('studio-sweep.js', 'studio.html'), [DESK, PHONE]], // Codex's 2026-12-22 bug sweep, every finding replayed
   ['studio-styles', drive('studio-styles.js', 'studio.html'), [DESK, PHONE]],
   ['studio-account', drive('studio-account.js', 'studio.html'), [DESK, PHONE]], // phones only: the on-screen keyboard
   ['new-athlete', drive('new-athlete.js', 'studio.html', { env: { PHOTOS, OUT } }), [DESK, PHONE]],
   ['homepage-s2', drive('homepage-s2.js', '../homepage-v2/index.html'), [DESK, PHONE]],
   ['homepage-s3', drive('homepage-s3.js', '../homepage-v2/index.html'), [DESK, PHONE]],
   ['homepage-cta', drive('homepage-cta.js', '../homepage-v2/index.html'), [DESK, PHONE]],
+  ['homepage-looks', drive('homepage-looks.js', '../homepage-v2/index.html'), [DESK, PHONE, [1280, 640], [768, 1024], [320, 568]]],
+  ['homepage-abuse', drive('homepage-abuse.js', '../homepage-v2/index.html'), [[1366, 768], [768, 1024], PHONE]], // fast random use never breaks an open example
+  ['homepage-fly', drive('homepage-fly.js', '../homepage-v2/index.html'), [PHONE, [320, 568]]], // the tapped example card grows into its page
   ['nav-overlap', drive('nav-overlap.js', 'site.html', { ok: /see-through nav: 0/ }), [DESK, PHONE]],
   ['giant-clearance', drive('giant-clearance.js', 'site.html', { ok: /\): 0\b/ }), [PHONE]],
   ['a11y-studio', drive('a11y-audit.js', 'studio.html?ex=jordan-bell', { env: { MODE: 'page' } }), [DESK, PHONE]],
   ['a11y-site', drive('a11y-audit.js', 'site.html', { env: { MODE: 'site' } }), [DESK, PHONE], true, 30],
   // Spacing: the one known real-text note (Spotlight's 14px gap, HANDOFF §16) is allowed.
-  ['spacing', drive('spacing-run.js', 'tools/spacing.html', { env: { DEVICES: 'desktop,phone,small' }, ok: /\((0|1) on real text\)/ }), [[1500, 1000]], true, 25],
+  // By name, not by count: any other line about real text fails.
+  ['spacing', drive('spacing-run.js', 'tools/spacing.html', { env: { DEVICES: 'desktop,phone,small' }, ok: { test: (out) => {
+    const real = out.split('\n').filter((l) => /^\s*\d+  /.test(l) && !/\(decorative\)/.test(l));
+    const m = out.match(/\((\d+) on real text\)/);
+    return !!m && real.every((l) => /^\s*\d+  too close \| stats dddd \/ stats dtdt \| .*\/spotlight /.test(l)) && +m[1] === real.reduce((n, l) => n + parseInt(l, 10), 0);
+  } } }), [[1500, 1000]], true, 25],
 ];
+
+// A name that isn't a test, or nothing to run, is a mistake, never a pass.
+const unknown = only.filter((n) => !TESTS.some(([name]) => name === n));
+if (unknown.length) { console.error(`Not a test: ${unknown.join(', ')}\nTests: ${TESTS.map(([n]) => n).join(', ')}`); process.exit(2); }
 
 /** Runs a command; kills its whole process tree (Chrome included) if it outlives the timeout. */
 function run(cmd, cmdArgs, env, minutes, logFile) {
@@ -67,7 +82,7 @@ function run(cmd, cmdArgs, env, minutes, logFile) {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  let port = 9600;
+  let port = +((args.find((a) => a.startsWith('--port=')) || '').split('=')[1] || 9600); // side by side runs: a port range and a TEMP folder each
   // Test photos for the upload tests (made once by Chrome itself).
   if (!fs.existsSync(path.join(PHOTOS, 'big.jpg'))) {
     await run('node', [path.join(TOOLS, 'drive.js'), path.join(TOOLS, 'make-test-photos.js'), 'about:blank', WORK, '800', '600', String(port++)], { OUT_DIR: PHOTOS }, 3, path.join(WORK, 'make-test-photos.log'));
@@ -81,15 +96,15 @@ function run(cmd, cmdArgs, env, minutes, logFile) {
       const label = size ? `${size[0]}×${size[1]}` : '';
       const log = path.join(WORK, `${name}${size ? '-' + size[0] : ''}.log`);
       const t = Date.now();
-      const { out } = spec.kind === 'node'
+      const { out, code } = spec.kind === 'node'
         ? await run('node', spec.args, {}, minutes, log)
         : await run('node', [path.join(TOOLS, 'drive.js'), path.join(TOOLS, spec.steps), url(spec.page), path.join(WORK, 'shots'), String(size[0]), String(size[1]), String(port++)],
           { ...spec.env, ...(name === 'nav-overlap' && size === DESK ? { SCROLLBARS: '1' } : {}), ...(name === 'spacing' ? { OUT: path.join(WORK, 'spacing.json') } : {}) }, minutes, log);
       const console_ = /--- console\/exceptions: none/.test(out) || spec.kind === 'node';
-      const ok = spec.ok.test(out) && console_ && !/STEP ERROR|TIMEOUT/.test(out);
+      const ok = code === 0 && spec.ok.test(out) && console_ && !/STEP ERROR|TIMEOUT/.test(out);
       const checks = (out.match(/^(ok|FAIL) /gm) || []).length;
       const why = ok ? (checks ? `${checks} checks` : (out.match(/problems[^\n]*|see-through nav: \d+|on real text\)/i) || [''])[0].slice(0, 60))
-        : ((out.match(/^FAIL [^\n]*/m) || out.match(/PROBLEMS [^\n]*|STEP ERROR[^\n]*|TIMEOUT[^\n]*|EXCEPTION[^\n]*|ERROR [^\n]*/) || ['no pass line; see ' + log])[0]).slice(0, 140);
+        : ((out.match(/^FAIL [^\n]*/m) || out.match(/PROBLEMS [^\n]*|STEP ERROR[^\n]*|TIMEOUT[^\n]*|EXCEPTION[^\n]*|ERROR [^\n]*/) || [code !== 0 ? `ended with code ${code}; see ${log}` : 'no pass line; see ' + log])[0]).slice(0, 140);
       const line = [ok ? 'PASS' : 'FAIL', name, label, `${Math.round((Date.now() - t) / 1000)}s`, why];
       rows.push(line);
       console.log(`${line[0]}  ${name}${label ? ' [' + label + ']' : ''}  ${line[3]}  ${why}`);

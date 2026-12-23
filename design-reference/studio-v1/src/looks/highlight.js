@@ -59,7 +59,7 @@
 
     hero(c) {
       const { esc } = c.h;
-      const cover = c.design.layout.cover || 'sideline';
+      const cover = (c.look.covers.find((v) => v.id === c.design.layout.cover) || c.look.covers[0]).id; // another look's cover falls back to Sideline
       if (cover === 'sideline') return sideline(c);
       const big = c.d.jerseyNumber || c.initials;
       const tiles = c.featured.slice(0, 3);

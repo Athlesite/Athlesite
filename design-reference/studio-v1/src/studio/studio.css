@@ -32,13 +32,25 @@ svg.solid{fill:currentColor;stroke:none}
 .skip:focus{top:10px}
 
 /* — Top bar — */
-.bar{display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--paper);border-bottom:1px solid var(--line);min-width:0}
-.brand{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.01em}
-.brand img{width:auto;height:24px}
-.bar-mid{flex:1;display:flex;justify-content:center;align-items:center;gap:10px;min-width:0}
-.bar-end{display:flex;align-items:center;gap:6px}
-.save-state{margin:0 6px;font:500 11px/1 "Geist Mono",monospace;letter-spacing:.04em;color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
-.save-state::before{content:"";width:6px;height:6px;border-radius:50%;background:#3A9A5B;transition:background .3s}
+/* Top bar: white, three columns with equal sides, so the middle never moves whatever the save status says.
+   Left: whose page it is and whether it's saved. Middle: how you're looking at it. Right: what you do with it. */
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line);min-width:0}
+.brand{display:flex;align-items:center;gap:11px;min-width:0;font-weight:600;letter-spacing:-.01em}
+.brand-tile{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:var(--ink);box-shadow:var(--lit-ink)}
+.brand-tile img{width:27px;height:auto}
+.brand-id{display:grid;gap:4px;min-width:0}
+.brand-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:17px}
+.bar-mid{position:relative;display:flex;align-items:center;gap:8px}
+.bar-end{display:flex;justify-content:flex-end;align-items:center;gap:4px}
+.bar-end #publish-btn{margin-left:10px}
+#mode-slot [role=radio]{min-width:78px}
+.seg-icons [role=radio]{display:grid;place-items:center;width:40px;height:34px;padding:0}
+/* Play opening belongs to Preview. It hangs beside the switches, so they stay put when it appears. */
+#play{position:absolute;left:calc(100% + 8px);opacity:0;visibility:hidden;transform:translateX(-6px);transition:opacity .2s var(--ease),transform .28s var(--spring),visibility 0s .2s}
+.is-visitor #play{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.is-visitor #play:active{transform:scale(.97)}
+.save-state{margin:0;font:500 12px/14px Geist,system-ui,sans-serif;letter-spacing:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.save-state::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:#3A9A5B;transition:background .3s}
 .save-state[data-state=saving]::before{background:#C9A227}
 .save-state[data-state=error]{color:var(--danger)}
 .save-state[data-state=error]::before{background:var(--danger)}
@@ -224,25 +236,23 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 /* — Medium screens: tighter bar — */
 @media (max-width:1180px){
   .test-pick span{display:none}
-  .save-state{font-size:0;gap:0}
-  .save-state[data-state=error]{gap:6px}
-  .save-state[data-state=error]::after{content:attr(data-short);font-size:11px}
+  #play{width:38px;height:38px;padding:0}
   #play span{display:none}
 }
+@media (max-width:900px){.file-btn-menu span{display:none}}
 
-/* A label's short form ("Visitor", "Publish" + dot) shows on phones only. This must stay above the phone
+/* A label's short form ("Publish" + dot) shows on phones only. This must stay above the phone
    rules: placed after them it hid the short form there too, leaving an empty button. */
 .seg-short{display:none}
 
 /* — Phones: the page fills the screen, the tools are a bottom sheet — */
 @media (max-width:799px){
   :root{--bar-h:52px}
-  .bar{gap:8px;padding:0 10px}
-  .brand span,#device-slot,.test-pick{display:none}
-  .bar-mid{justify-content:flex-start}
-  .bar-mid .seg [role=radio]{padding:6px 9px;font-size:13px}
-  /* Room for Publish: the short label, and the opening plays from Visitor / on load instead of the bar. */
-  .seg-long,#play{display:none}
+  /* The dock holds Edit, Design and Preview, so the bar's middle goes, and the name is on My page. */
+  .bar{grid-template-columns:minmax(0,1fr) auto}
+  .bar-mid,.brand-name,.test-pick{display:none}
+  /* Room for Publish: the short label. */
+  .seg-long{display:none}
   .seg-short{display:inline}
   .work{display:block;position:relative}
   .canvas{position:absolute;inset:0}
@@ -396,7 +406,7 @@ body.has-fr{overflow:hidden}
 .fr{position:fixed;inset:0;z-index:80;display:grid;grid-template-rows:var(--bar-h) minmax(0,1fr);background:var(--bg);opacity:0;transition:opacity .35s var(--ease)}
 .fr.is-in{opacity:1}
 .fr.is-out{opacity:0;pointer-events:none;transform:scale(1.01);transition:opacity .4s var(--ease),transform .4s var(--ease)}
-.fr-top{display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--paper)}
+.fr-top{display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:#fff}
 .fr-progress{flex:1;max-width:320px;height:3px;margin:0 auto;border-radius:99px;background:var(--line);overflow:hidden}
 .fr-progress i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(var(--p,0));transition:transform .55s var(--spring)}
 .fr-top-end{display:flex;align-items:center;gap:14px}
@@ -467,7 +477,7 @@ a.btn{text-decoration:none}
 .fr-replace{margin:18px 0 0;font-size:13px;color:var(--muted)}
 @media (max-width:799px){
   .fr-top{gap:12px}
-  .fr-top .brand span{display:none}
+  .fr-top .brand-word{display:none}
   .fr-progress{max-width:none}
   .fr-stage{padding-top:28px}
   .fr-choice{padding:18px 16px}
@@ -500,9 +510,9 @@ a.btn{text-decoration:none}
 .menu-wrap{position:relative}
 .file-btn-menu svg{width:16px;height:16px}
 .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:232px;padding:6px;border-radius:16px;background:var(--paper);box-shadow:0 0 0 1px #0b0b0f12,0 2px 4px #0b0b0f0f,0 18px 40px -18px rgba(0,0,0,.35);transform-origin:top right;animation:menu-in .18s var(--ease)}
-/* Phones: the File menu hangs from the left edge of the screen. Hung from the button's right edge it ran off
-   the left of a 360px phone. (Kept after the rule above, which would otherwise win.) */
-@media (max-width:799px){.menu{position:fixed;top:calc(var(--bar-h) + 4px);left:10px;right:auto;transform-origin:top left}}
+/* Phones: the File menu hangs from the right edge of the screen, under its button. Hung from the button itself
+   it ran off the left of a 360px phone. (Kept after the rule above, which would otherwise win.) */
+@media (max-width:799px){.menu{position:fixed;top:calc(var(--bar-h) + 4px);right:12px;transform-origin:top right}}
 @keyframes menu-in{from{opacity:0;transform:translateY(-4px) scale(.97)}}
 .menu [role=menuitem]{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:9px 10px;border-radius:10px;text-align:left;font-weight:500}
 .menu [role=menuitem]:hover,.menu [role=menuitem]:focus-visible{outline:0;background:var(--fill)}
@@ -513,16 +523,14 @@ a.btn{text-decoration:none}
 @keyframes toast-in{from{opacity:0;transform:translate(-50%,10px)}}
 @media (max-width:799px){
   /* The File button made the phone bar ~25px too wide: tighter gaps and buttons so nothing overlaps. */
-  .bar{gap:6px}
   .bar-end{gap:0}
   .bar .icon-btn{width:30px}
   /* 44px-tall tap areas without changing the look (Astra T16). The bar is too narrow for 44px widths:
      Undo and Redo keep 30px each (above WCAG's 24px minimum), without overlapping each other. */
-  .bar .icon-btn,.bar-mid .seg [role=radio]{position:relative}
-  .bar .icon-btn::after,.bar-mid .seg [role=radio]::after{content:"";position:absolute;inset:-6px 0}
-  .save-state{margin:0 2px}
+  .bar .icon-btn{position:relative}
+  .bar .icon-btn::after{content:"";position:absolute;inset:-6px 0}
   .file-btn-menu span{display:none}
-  .file-btn-menu,#play{padding:7px 8px}
+  .file-btn-menu{padding:7px 8px}
   .toast{bottom:calc(140px + env(safe-area-inset-bottom))}
 }
 
@@ -660,6 +668,17 @@ a.btn{text-decoration:none}
   .btn-publish{padding:0 14px}
 }
 @keyframes pub-up{from{transform:translateY(100%)}}
+/* Just published: the cover rises into place, then the link and the buttons (publish.js arrive). */
+.pub-card.is-arriving>*{animation:pub-follow .36s var(--spring) backwards}
+.pub-card.is-arriving>:is(.pub-head,.pub-show){animation:none} /* the title and the close button never blink */
+.pub-card.is-arriving .pub-og-img{animation:pub-rise .56s var(--spring) .06s backwards}
+.pub-card.is-arriving :is(.pub-og figcaption,.pub-fmt){animation:pub-follow .36s var(--spring) .24s backwards}
+.pub-card.is-arriving>.pub-url{animation-delay:.3s}
+.pub-card.is-arriving>.pub-send{animation-delay:.36s}
+.pub-card.is-arriving>:is(.pub-status,.pub-more,.pub-end){animation-delay:.42s}
+@keyframes pub-rise{from{opacity:0;transform:translateY(56px) scale(.9)}}
+@keyframes pub-follow{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.pub-card.is-arriving,.pub-card.is-arriving *{animation:none!important}}
 @media (prefers-reduced-motion:reduce){.pub[open]{animation:none}}
 /* Sections a published page can't show yet (public-view.js PRIVATE_SECTIONS). */
 .private-note{margin:0 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#fff;font-size:12.5px;line-height:1.45;color:var(--muted)}
@@ -693,10 +712,10 @@ html.fr-boot body>:not(.fr){visibility:hidden}
 /* Astra A4 */
 .sheet-tools,.tool-jump{display:none}
 @media(max-width:799px){
- .bar{padding:0 12px;gap:6px}.bar .brand{display:none}.bar-mid,.bar-end{gap:0}
- .bar :is(#file-btn,#undo,#redo,#publish-btn),.bar-mid .seg [role=radio],.pv-size .seg [role=radio]{min-width:44px;min-height:44px}
- .bar .btn::after,.bar .icon-btn::after,.bar-mid .seg [role=radio]::after,.sheet-handle::after{display:none}
- .bar #file-btn{border:0;background:none;box-shadow:none}.bar #publish-btn{font-size:13px;padding:0 10px}
+ .bar{padding:0 12px;gap:8px}.bar .brand{gap:9px}.brand-tile{width:34px;height:34px;border-radius:10px}.brand-tile img{width:25px}
+ .bar :is(#file-btn,#undo,#redo,#publish-btn),.pv-size .seg [role=radio]{min-width:44px;min-height:44px}
+ .bar .btn::after,.bar .icon-btn::after,.sheet-handle::after{display:none}
+ .bar #file-btn{border:0;background:none;box-shadow:none}.bar #publish-btn{margin-left:4px;font-size:13px;padding:0 10px}
  .sheet-tools{display:flex;align-items:center;height:46px;gap:3px;padding:0 12px;border-bottom:1px solid var(--line-soft)}
  .sheet-tools button{height:44px;min-width:48px;padding:0 7px;font-size:13px;font-weight:500;color:#494d56}
  .sheet-tools [aria-pressed=true]{color:#163eaa;box-shadow:inset 0 -3px var(--blue)}
@@ -709,9 +728,16 @@ html.fr-boot body>:not(.fr){visibility:hidden}
  .panel-head .back:after,.sec-row .eye:after,.sec-row .grip:after{display:none}
  .panel-head{padding-block:2px}.panel[data-sheet=peek] .screen{opacity:0}
  .panel[data-sheet=peek] .panel-head{min-height:72px}
- .bar .save-state[data-state=error]{position:absolute;top:100%;right:6px;min-height:25px;padding:4px 10px;background:var(--paper);border:1px solid var(--danger);border-radius:6px;z-index:15}
+ /* The save status in short words beside the logo (it was a lone green dot against Publish). The full sentence
+    stays in the element for screen readers. */
+ .bar .save-state{font-size:0}
+ .bar .save-state::after{content:"Saved";font-size:12px;line-height:14px}
+ .bar .save-state[data-state=saving]::after{content:"Saving…"}
+ .bar .save-state[data-state=error]::after{content:attr(data-short)}
 }
-@media(max-width:375px){.bar{gap:4px;padding:0 8px}.bar .seg [role=radio]{padding-inline:5px}.bar #publish-btn{padding-inline:7px}.bar-end .save-state:not([data-state=error]){display:none}}
+@media(max-width:375px){.bar{gap:4px;padding:0 8px}.bar .brand{gap:7px}.bar #publish-btn{padding-inline:7px}}
+/* The smallest phones: a failed save must still read in full, so its red words stand without the dot. */
+@media(max-width:350px){.bar .save-state[data-state=error]::before{content:none}.bar .save-state[data-state=error]::after{font-size:11.5px}}
 
 @media(prefers-reduced-motion:reduce){.panel[data-sheet]{transition:none!important}}
 
@@ -846,7 +872,7 @@ html.fr-boot body>:not(.fr){visibility:hidden}
 @media (hover:hover) and (pointer:fine){.btn-go.pub-go.pub-go-changes:hover{background:#25252b}}
 .pub-status{margin:0;min-height:0;font-size:13px;color:var(--muted);text-align:center}
 .pub-status:empty{display:none}
-.still-studio .pub[open]{animation:none} /* #17: Motion Off/Calm: the sheet just appears */
+.still-studio .pub[open],.still-studio .pub-card.is-arriving,.still-studio .pub-card.is-arriving *{animation:none!important} /* #17: Motion Off/Calm: the sheet just appears */
 .pv-frame.is-veiled{visibility:hidden!important} /* #02: the editing page vanishes the moment Visitor is chosen */
 /* #11: forced colors (Windows high contrast): the selected look, font, color and choice stay visible */
 @media (forced-colors:active){
@@ -867,3 +893,5 @@ html.fr-boot body>:not(.fr){visibility:hidden}
    name, even if the draft says otherwise). */
 .pub-livenow{display:flex;align-items:center;gap:8px;margin:-2px 0 0;font-size:13.5px;font-weight:560;color:var(--ink)}
 .pub-livenow i{width:8px;height:8px;border-radius:50%;background:#2E9E5B;box-shadow:0 0 0 3px #2E9E5B26}
+@media (forced-colors:active){.brand-tile{border:1px solid CanvasText}}
+@media (prefers-reduced-motion:reduce){#play{transition:none}}

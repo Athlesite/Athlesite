@@ -920,7 +920,7 @@ Bar for any effect: looks good with an average phone photo; key facts readable w
 | `src/studio/editors.js` | Step 2: one content editor per section (`S.editors`), photo controls (cover, gallery, posters), `S.fieldFor` page → field map (§15.7) |
 | `src/studio/files.js` | Step 3: page files. `S.files.save(profile)` downloads `<name>.athlesite.json` (stored photos inlined as data URLs); `S.files.open(file)` checks it, re-stores photos through the canvas, returns `{ profile, dropped }`; friendly errors (§15.8) |
 | `src/studio/firstrun.js` | Step 3: the first run, `S.firstRun.open({ replacing, design, onDone, onOpenFile, onCancel })` (§15.8) |
-| `src/studio/app.js` | Top bar (Desktop/Phone, Edit/View as visitor, Play opening, **File menu**, Undo/Redo, save state, internal Test athlete + Homepage examples menu), keyboard (incl. Ctrl+S / Ctrl+O; paused while the first run is open), phone bottom sheet (peek/half/full, drag), `S.announce`, `S.toast`, drop a page file anywhere, photo loading → redraw, start-up photo cleanup, first-run start, field focus on page clicks |
+| `src/studio/app.js` | Top bar (white since 2026-12-21: name + save state, Edit/Preview, Desktop/Phone icons, Play opening in Preview, **File menu**, Undo/Redo, Publish; internal Test athlete + Homepage examples menu), keyboard (incl. Ctrl+S / Ctrl+O; paused while the first run is open), phone bottom sheet (peek/half/full, drag), `S.announce`, `S.toast`, drop a page file anywhere, photo loading → redraw, start-up photo cleanup, first-run start, field focus on page clicks |
 | `src/studio/studio.css` | Editor chrome (neutral; the athlete page is the loudest thing on screen) |
 | `index.html` | Internal review page (every athlete × look × choice). Not client-facing. Keys ← → athlete, 1–5 look, R remix, P phone |
 | `cards.html` | Internal review page for the **cover cards** at homepage sizes: the homepage examples (if any), the test athletes, one look × three athletes, all 15 covers, mirrored, hard cases (no photo, very long name, no stats), opened 473×640 and phone 250×350 |
@@ -1476,7 +1476,7 @@ can still give that review after Step 2 lands. After Step 2: "this looks good".
   palette, fonts and cover (they belong to a look).
 
 ### 15.4 App (`app.js`)
-Top bar segs (Desktop/Phone, Edit/View as visitor), Play opening, Undo/Redo (buttons + Ctrl+Z /
+Top bar segs (Edit/Preview, Desktop/Phone), Play opening (Preview only), Undo/Redo (buttons + Ctrl+Z /
 Ctrl+Shift+Z / Ctrl+Y, also from inside the preview frame, not while typing), "Saved on this device"
 state, internal **Test athlete** menu (replaces the page; for prototyping only). Escape goes back.
 Phone (<800px): bottom sheet with handle — peek 132px / half 52dvh / full 88dvh; tap cycles, drag

@@ -20,6 +20,19 @@ module.exports = async (t) => {
   await t.sleep(3200);
   expect('nav button opens the Studio setup', await t.ev(`return /studio\\.html\\?start=1$/.test(location.href) && !!document.querySelector('.fr.is-in')`), await t.ev('return location.href'));
 
+  // Phones: Tab past the open Menu into the page and it closes (it stayed open over the next controls; Codex sweep #8).
+  if (await t.ev(`return innerWidth < 641`)) {
+    await back();
+    await t.ev(`document.getElementById('navMenuBtn').focus(); return 1`); await t.key('Enter'); await t.sleep(150);
+    if (await t.ev(`return document.getElementById('navMenu').hidden`)) { await t.ev(`document.getElementById('navMenuBtn').click(); document.getElementById('navMenuBtn').focus(); return 1`); await t.sleep(100); }
+    const links = await t.ev(`return document.querySelectorAll('#navMenu a').length`);
+    const inside = () => t.ev(`return !document.getElementById('navMenu').hidden && document.getElementById('navMenu').contains(document.activeElement)`);
+    for (let i = 0; i < 3 && !(await inside()); i++) { await t.key('Tab'); await t.sleep(80); }
+    expect('phone: Tab reaches the open menu, which stays open', await t.ev(`return !document.getElementById('navMenu').hidden && document.getElementById('navMenu').contains(document.activeElement)`), await t.ev('return document.activeElement.textContent'));
+    for (let i = 0; i < links + 3; i++) { await t.key('Tab'); await t.sleep(50); }
+    expect('phone: …and closes once Tab has moved on into the page', await t.ev(`return document.getElementById('navMenu').hidden && !document.getElementById('navMenu').contains(document.activeElement)`), await t.ev('return document.activeElement.outerHTML.slice(0,80)'));
+  }
+
   // Claim form: too short stays put with a note.
   await back();
   await t.ev(`document.getElementById('claim').scrollIntoView(); return 1`);

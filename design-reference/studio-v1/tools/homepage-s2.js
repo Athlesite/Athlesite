@@ -10,6 +10,8 @@ const SLUG = (name) => name.toLowerCase().replace(/ /g, '-');
 const PAGE = (name) => `../studio-v1/site.html?ex=${SLUG(name)}&embed=1`; // what the phone loads
 module.exports = async (t) => {
   const problems = [];
+  // On a busy computer the page can still be loading when the steps start.
+  for (let i = 0; i < 60 && !(await t.ev(`return document.readyState === "complete" && !!document.querySelector("#styles")`)); i++) await t.sleep(250);
   const expect = (label, ok, got) => { t.log((ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : '  got: ' + JSON.stringify(got))); if (!ok) problems.push(label); };
   const W = await t.ev(`return innerWidth`), H = await t.ev(`return innerHeight`);
   const tag = W < 640 ? 'phone' : 'desk';
@@ -17,7 +19,7 @@ module.exports = async (t) => {
   // real page, full screen (no phone inside the phone), with a way back and "Start with this style".
   if (W <= 640) {
     await t.ev(`document.getElementById('styles').scrollIntoView({block:'start'}); return 1`); await t.sleep(1500);
-    const page = await t.ev(`const pins=[];document.querySelectorAll('body *').forEach(el=>{const cs=getComputedStyle(el);if(cs.position==='sticky'&&el.offsetParent){const x=(el.parentElement.offsetHeight-el.offsetHeight)/innerHeight;if(x>.3)pins.push(String(el.className))}});
+    const page = await t.ev(`const pins=[];document.querySelectorAll('body *').forEach(el=>{const cs=getComputedStyle(el);if(cs.position==='sticky'&&el.offsetParent&&!el.closest('#modal')){const x=(el.parentElement.offsetHeight-el.offsetHeight)/innerHeight;if(x>.3)pins.push(String(el.className))}});
       return {screens:+(document.documentElement.scrollHeight/innerHeight).toFixed(1),pins,looks:getComputedStyle(document.getElementById('looks')).display,carousel:getComputedStyle(document.getElementById('carousel')).display,
         cards:document.querySelectorAll('.exp-card').length,filters:[...document.querySelectorAll('.exp-filters button')].map(b=>b.textContent)}`);
     expect('phone: nothing pins while scrolling', !page.pins.length, page.pins);
@@ -26,6 +28,8 @@ module.exports = async (t) => {
     expect(`phone: all ${N} examples, with All + five looks to filter by`, page.cards === N && page.filters.join('|') === 'All|Cinematic|Editorial|Highlight|Portrait|Prospect', page);
     const fit = await t.ev(`await document.fonts.ready; const cs=[...document.querySelectorAll('.exp-card')]; return cs.every(c=>{const r=c.querySelector('.exp-slot').getBoundingClientRect(); return r.width>=200 && Math.abs(r.width/r.height-340/460)<.02}) && cs.every(c=>c.getBoundingClientRect().height>=44)`);
     expect('phone: cards are big enough to read and tap, in the cards’ own shape', fit, fit);
+    const names = await t.ev(`return [...document.querySelectorAll('.exp-card .ac-name')].filter(n=>new Set([...n.children].map(x=>getComputedStyle(x).fontSize)).size>1).map(n=>n.textContent)`);
+    expect('phone: first and last names on the cards are the same size (the caption style leaked in once)', !names.length, names);
     await t.shot('s2-phone-1-examples');
     await t.ev(`document.querySelector('.exp-filters [data-f=highlight]').click(); return 1`); await t.sleep(500);
     const hl = await t.ev(`const cs=[...document.querySelectorAll('.exp-card')]; return {n:cs.length, all:cs.every(c=>c.querySelector('.ac-highlight'))}`);
@@ -63,7 +67,7 @@ module.exports = async (t) => {
     const looksLink = await t.ev(`const a=document.querySelector('.nav-menu a[href="#looks"]'); return a ? getComputedStyle(a).display : 'none'`);
     expect('phone: the Menu has no dead "Five looks" link', looksLink === 'none', looksLink);
     // Astra v1.9 #4: the launch note travels with the example on phones too.
-    expect('phone: the open example says it is fictional and what a published page shows', await t.ev(`return /fictional/i.test(document.querySelector('.ex-full-cta p')?.textContent||'') && /Fictional/.test(document.querySelector('.exp-hint').textContent)`), null);
+    expect('phone: the open example says it is fictional and what a published page shows', await t.ev(`const b=document.querySelector('.ex-about'),n=document.querySelector('.ex-note'); const says=/^Fictional example/.test(b.textContent)&&b.offsetHeight>=44&&n.hidden; b.click(); const open=!n.hidden&&/isn’t real/.test(n.textContent)&&/published page shows the basics/.test(n.textContent)&&b.getAttribute('aria-expanded')==='true'; b.click(); return says&&open&&n.hidden&&/Fictional/.test(document.querySelector('.exp-hint').textContent)`), null);
     await t.ev(`scrollTo(0, document.documentElement.scrollHeight); return 1`); await t.sleep(600);
     const bar = await t.ev(`return {dark:document.getElementById('nav').classList.contains('is-dark'), over:document.getElementById('claim').getBoundingClientRect().top <= 40}`);
     expect('phone: the bar is dark exactly when it sits over the black Claim section', bar.dark === bar.over, bar);

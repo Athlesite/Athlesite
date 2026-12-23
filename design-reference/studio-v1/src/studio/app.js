@@ -154,6 +154,13 @@
   // — Top bar —
   const device = S.ui.Seg({ label: 'Preview size', onPick: (v) => preview.setDevice(v) });
   device.items([{ id: 'desktop', label: 'Desktop' }, { id: 'phone', label: 'Phone' }]);
+  // Two small icons (the words are their names for screen readers and on hover), so Edit / Preview leads.
+  device.el.classList.add('seg-icons');
+  for (const [v, d] of [['desktop', '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>'], ['phone', '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.8h2"/>']]) {
+    const b = device.el.querySelector(`[data-v=${v}]`);
+    b.title = b.textContent + ' size'; b.setAttribute('aria-label', b.textContent);
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  }
   device.set('desktop', true);
   $('#device-slot').append(device.el);
 
@@ -190,13 +197,69 @@
     if (v === 'visitor' && S.publishState && S.publishState.pending() && S.toast) S.toast('Public preview, with changes you haven’t published yet.');
   };
   const mode = S.ui.Seg({ label: 'Preview mode', onPick: showMode });
-  mode.items([{ id: 'edit', label: 'Edit' }, { id: 'visitor', label: 'View as visitor', short: 'Visitor' }]);
+  mode.items([{ id: 'edit', label: 'Edit' }, { id: 'visitor', label: 'Preview' }]);
   mode.set('edit', true);
   $('#mode-slot').append(mode.el);
 
   $('#play').addEventListener('click', () => preview.play());
-  $('#undo').addEventListener('click', () => { if (store.undo()) announce('Undone'); });
-  $('#redo').addEventListener('click', () => { if (store.redo()) announce('Redone'); });
+  // Undo and Redo show what came back: the page goes to it and outlines it for a moment. Where the page can't show
+  // it (the tools cover the page on a phone, or it isn't on the page), a short note names it instead.
+  const FIELD_PLACE = { bio: ['story', 'bio', 'Bio'], tagline: ['cover', 'tagline', 'Tagline'], firstName: ['cover', 'name', 'Name'], lastName: ['cover', 'name', 'Name'],
+    highlightLinks: ['film', '', 'Film'], stats: ['stats', '', 'Stats'], results: ['results', '', 'Results'], resultsTitle: ['results', '', 'Results'], resultColumns: ['results', '', 'Results'],
+    milestones: ['milestones', '', 'Milestones'], gallery: ['gallery', '', 'Gallery'], custom: ['custom', '', 'Your section'], gpa: ['details', '', 'Details'], intendedMajor: ['details', '', 'Details'],
+    sportDetails: ['details', '', 'Details'], heightIn: ['details', '', 'Height'], weightLb: ['details', '', 'Weight'], social: ['footer', '', 'Social links'], profileLinks: ['details', '', 'Recruiting profiles'],
+    recruitingContact: ['details', '', 'Contact'], recruitingNotes: ['details', '', 'Recruiting'], recruitingStatus: ['details', '', 'Recruiting'] };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** The first thing that differs between two versions of the page: { section, item, field, name }. */
+  function whatChanged(a, b, moved) {
+    const keys = Object.keys(b.data).filter((k) => !same(a.data[k], b.data[k])), key = keys[0];
+    if (keys.length > 6) return { name: 'Your whole page' }; // Undo back across an opened file
+    if (key) {
+      if (/^heroPhoto/.test(key)) return { section: 'cover', field: 'heroPhoto', name: 'Cover photo' };
+      if (/^nil/.test(key)) return { section: 'nil', name: 'NIL' };
+      const [section, field, name] = FIELD_PLACE[key] || ['cover', '', 'Your details'];
+      const list = b.data[key], was = a.data[key];
+      // A row: the first one that differs (a removed row leaves its section to point at).
+      const i = ITEM_SECTION[key] ? list.findIndex((x, n) => !same(x, was[n])) : -1;
+      return { section, field, name, item: i >= 0 && list.length >= was.length ? `${key}:${i}` : '' };
+    }
+    const g = Object.keys(b.design).find((k) => !same(a.design[k], b.design[k]));
+    if (!g) return null;
+    if (g === 'hidden') {
+      const k = [...b.design.hidden, ...a.design.hidden].find((x) => a.design.hidden.includes(x) !== b.design.hidden.includes(x));
+      return { section: k, name: `${A.SECTIONS[k]} ${b.design.hidden.includes(k) ? 'hidden' : 'showing'}` };
+    }
+    if (g === 'order') {
+      const full = (p) => A.fullOrder(p, A.LOOKS[p.design.look].order), x = full(a), y = full(b);
+      // The section that was moved, as the list said when it moved; otherwise the one that, taken out, leaves the
+      // two orders the same (two neighbors swapped both qualify, so that alone could name the wrong one).
+      const k = moved || y.find((s) => same(x.filter((v) => v !== s), y.filter((v) => v !== s)));
+      return { section: k, name: `${k ? A.SECTIONS[k] : 'Section'} order` };
+    }
+    if (g === 'layout') {
+      const k = Object.keys(b.design.layout).find((v) => a.design.layout[v] !== b.design.layout[v]);
+      return { section: { cover: 'cover', mirror: 'cover', shade: 'cover' }[k] || k, name: `${{ stats: 'Stats', gallery: 'Gallery', film: 'Film' }[k] || 'Cover'} layout` };
+    }
+    // The whole page changed (look, colors, fonts…): it's all on screen already.
+    return { name: { look: 'Look', palette: 'Colors', accent: 'Colors', type: 'Fonts', photo: 'Photo style', intro: 'Opening', motion: 'Motion' }[g] || 'Design' };
+  }
+  function timeTravel(dir) {
+    const was = structuredClone(store.get()), word = dir === 'undo' ? 'Undone' : 'Redone';
+    const step = store[dir]();
+    if (!step) return;
+    const at = whatChanged(was, store.get(), step.what), note = `${word}: ${at ? at.name.charAt(0).toLowerCase() + at.name.slice(1) : 'your last change'}`.replace(': nIL', ': NIL');
+    const covered = narrow() && !document.body.classList.contains('is-visitor');
+    if (covered) { toast(note); return; }
+    announce(note);
+    if (at && at.section) preview.showRestored(Object.assign(at, { done: (found) => { if (!found) toast(note); } }));
+  }
+  $('#undo').addEventListener('click', () => timeTravel('undo'));
+  $('#redo').addEventListener('click', () => timeTravel('redo'));
+
+  // The bar's name follows the page.
+  const barName = $('#bar-name');
+  const showName = () => { const d = store.get().data; barName.textContent = barName.title = [d.firstName, d.lastName].filter(Boolean).join(' ') || 'Your page'; };
+  store.subscribe(showName); showName();
 
   const saveEl = $('#save-state');
   let lastSave = 'saved';
@@ -240,7 +303,7 @@
   // — Publish: the link name, a look as a visitor, then live (publish.js) —
   S.publish.attach($('#publish-btn'), {
     get: () => store.get(),
-    setSlug: (slug) => store.commit((d) => { d.data.slug = slug; }, { kind: 'content', key: 'slug' }),
+    setSlug: store.setSlug,
     // Phones: through the dock, so Preview is marked and My page / Design lead back (Astra v1.9 #1).
     visit: () => { if (S.phoneDock && S.phoneDock.on()) S.phoneDock.preview(); else { mode.set('visitor'); showMode('visitor'); } },
     subscribe: store.subscribe,
@@ -281,14 +344,14 @@
   // v1.10 (Astra #06): an example or test athlete saves to a scratch copy. Opening a file or making a page is
   // the athlete's own draft again: saves go back to it, and the address stops naming the example.
   function ownDraft() {
-    if (store.scratch) store.useScratch(false);
+    store.ownPage();
     const u = new URL(location.href);
     if (!u.searchParams.has('ex') && !u.searchParams.has('a')) return;
     u.searchParams.delete('ex'); u.searchParams.delete('a');
     try { history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) {}
   }
   /** Is there a page worth keeping on screen right now (so opening a file should be undoable)? */
-  const hasPage = () => !!(A.fullName(store.get().data) || store.canUndo());
+  const hasPage = () => store.canUndo() || JSON.stringify(store.get().data) !== JSON.stringify(A.normalizeProfile(A.createEmptyProfile()).data);
   let afterOpen = null; // set while the first run is open: closes it once a file opens
   async function openPage(file) {
     let res;
@@ -296,8 +359,8 @@
     catch (e) { toast(e.friendly ? e.message : 'That file couldn’t be opened.', { error: true }); return; }
     const name = A.fullName(res.profile.data) || 'the page';
     ownDraft();
-    if (afterOpen) { const close = afterOpen; afterOpen = null; close(); settleAddress(); store.load(res.profile); }
-    else if (hasPage()) { store.commit((d) => { d.data = res.profile.data; d.design = res.profile.design; }, { kind: 'load' }); store.newPage(); } // undoable, but Undo crosses back to the other page
+    if (afterOpen) { const close = afterOpen; afterOpen = null; close(); settleAddress(); } // from the setup: the page saved before it is still theirs to undo to
+    if (hasPage()) { store.commit((d) => { d.data = res.profile.data; d.design = res.profile.design; }, { kind: 'load' }); store.newPage(); } // undoable, but Undo crosses back to the other page
     else store.load(res.profile);
     panel.go('home', { back: true, focusTitle: false });
     toast(`Opened ${name}${res.dropped ? ` (${res.dropped} photo${res.dropped > 1 ? 's' : ''} couldn’t be read)` : ''}.${store.canUndo() ? ' Undo brings your page back.' : ''}`);
@@ -345,7 +408,7 @@
         settleAddress();
         ownDraft();
         if (cleanSlug(slug)) p.data.slug = cleanSlug(slug);
-        if (replacing) { store.commit((d) => { d.data = p.data; d.design = p.design; }, { kind: 'load' }); store.newPage(); }
+        if (replacing && hasPage()) { store.commit((d) => { d.data = p.data; d.design = p.design; }, { kind: 'load' }); store.newPage(); }
         else store.load(p);
         panel.go('home', { back: true, focusTitle: false });
         // Phones open on the athlete's own cover, name and all, with the tools lowered (Peek): the first thing
@@ -393,8 +456,8 @@
     const typing = e.target && e.target.closest && e.target.closest('input[type=text],input:not([type]),textarea,[contenteditable]');
     if (mod && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (!document.querySelector('.fr')) savePage(); return; }
     if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput.click(); return; }
-    if (mod && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey ? store.redo() : store.undo()) announce(e.shiftKey ? 'Redone' : 'Undone'); return; }
-    if (mod && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); if (store.redo()) announce('Redone'); return; }
+    if (mod && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); timeTravel(e.shiftKey ? 'redo' : 'undo'); return; }
+    if (mod && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); timeTravel('redo'); return; }
     if (e.key === 'Escape' && panel.screen && panel.screen !== 'home' && !typing && !e.target.closest?.('select')) { panel.go('home', { back: true }); }
   }
   addEventListener('keydown', keys);
@@ -465,7 +528,7 @@
       const covered = on() && tab !== 'preview' && !html.classList.contains('is-reveal');
       cv.inert = covered; if (covered) cv.setAttribute('aria-hidden', 'true'); else cv.removeAttribute('aria-hidden');
     };
-    const tuck = (yes) => { clearTimeout(hideTimer); if (yes && dock.contains(document.activeElement)) return; dock.classList.toggle('is-tucked', !!yes); if (yes && typeof hideTip === 'function') hideTip(); };
+    const tuck = (yes) => { clearTimeout(hideTimer); if (yes && dock.querySelector(':focus-visible')) return; /* keyboard focus only: after a tap the button keeps focus, and the bar stayed over the page's last links (Codex sweep #5) */ dock.classList.toggle('is-tucked', !!yes); if (yes && typeof hideTip === 'function') hideTip(); };
     dock.addEventListener('focusin', () => tuck(false));
     // The cover thumbnail: the public cover, as a visitor sees it (no jersey number).
     let artKey = '';
@@ -602,7 +665,7 @@
     };
     addEventListener('resize', () => { clearTimeout(sync._t); sync._t = setTimeout(sync, 120); });
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && on() && tab === 'preview' && !document.documentElement.classList.contains('is-reveal') && !document.querySelector('dialog[open]')) go('page'); });
-    // The top bar's Edit/Visitor switch (still there for keyboards and on computers) keeps the dock in step.
+    // The top bar's Edit/Preview switch (still there for keyboards and on computers) keeps the dock in step.
     document.getElementById('mode-slot').addEventListener('click', () => setTimeout(() => { if (on()) sync(); }, 0));
     sync();
   })();
@@ -650,7 +713,7 @@
   else store.load(A.createEmptyProfile(), { save: false }); // nothing is saved until the first run ends
   // Photos the saved page no longer uses are cleared out (no undo history exists yet at this point).
   // A first run's own uploads aren't in any page yet, so this runs before it starts.
-  S.photos.cleanup(S.photos.refsIn(saved || store.get()).concat(S.photos.refsIn(store.get())));
+  S.photos.cleanup(() => S.photos.refsIn(store.readSaved() || store.get()).concat(S.photos.refsIn(store.get())));
   panel.go('home', { focusTitle: false });
   if (q.get('device') === 'phone') { preview.setDevice('phone'); device.set('phone', true); }
   if (!fresh && !login) document.documentElement.classList.remove('fr-boot');

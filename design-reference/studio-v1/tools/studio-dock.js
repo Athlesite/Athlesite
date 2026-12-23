@@ -52,7 +52,7 @@ module.exports = async (t) => {
   // #5: Visitor chosen on a wide screen, then narrowed with Film open.
   await t.clickSel('.sec-row[data-key="film"] .sec-open'); await t.sleep(600);
   await t.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 844, deviceScaleFactor: 1, mobile: false }); await t.sleep(700);
-  await t.ev(`[...document.querySelectorAll('#mode-slot [role=radio]')].find(b=>/visitor/i.test(b.textContent))?.click(); return 1`); await t.sleep(600);
+  await t.ev(`document.querySelector('#mode-slot [data-v=visitor]')?.click(); return 1`); await t.sleep(600);
   await t.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await t.sleep(900);
   s = await state();
   expect('#5 narrowed in Visitor: tools away, Preview marked, dock in reach', s.visitor && s.sheet === 'away' && s.tab === 'preview' && s.inView && !s.inert, s);

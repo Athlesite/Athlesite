@@ -37,12 +37,12 @@ module.exports = async (t) => {
     await t.drag(a.x, a.y, b.x, b.y, 24); await pause(600);
   });
   await group('Remix ×4', async () => { for (let i = 0; i < 4; i++) { await t.clickSel('.btn-remix'); await pause(500); } });
-  await group('desktop ↔ phone ×2', async () => { for (const d of ['Phone', 'Desktop', 'Phone', 'Desktop']) { const r = await t.ev(`const b = [...document.querySelectorAll('#device-slot [role=radio]')].find((x) => x.textContent.includes('${d}')); const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }`); await t.click(r.x, r.y); await pause(600); } });
+  await group('desktop ↔ phone ×2', async () => { for (const d of ['Phone', 'Desktop', 'Phone', 'Desktop']) { const r = await t.ev(`const b = document.querySelector('#device-slot [data-v=${d.toLowerCase()}]'); const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }`); await t.click(r.x, r.y); await pause(600); } });
   await group('scroll the preview', async () => {
     const f = await t.ev(`const q = document.querySelector('.pv-viewport').getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }`);
     for (let i = 0; i < 80; i++) { await t.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: f.x, y: f.y, deltaX: 0, deltaY: 80 }); await pause(16); }
   });
-  await group('play the opening', async () => { await t.clickSel('#play'); await pause(4200); });
+  await group('play the opening', async () => { await t.clickSel('#mode-slot [data-v=visitor]'); await pause(600); await t.clickSel('#play'); await pause(4200); await t.clickSel('#mode-slot [data-v=edit]'); await pause(400); });
   const all = results.reduce((a, [, r]) => ({ n: a.n + r.n, miss: a.miss + r.miss }), { n: 0, miss: 0 });
   t.log(`TOTAL ${all.n} frames, missed ${all.miss} (${(100 * all.miss / all.n).toFixed(1)}%), cpu ${cpu}×`);
 };

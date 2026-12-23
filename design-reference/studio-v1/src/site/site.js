@@ -50,6 +50,19 @@
     });
     els.forEach((el, i) => { if (sizes[i]) el.style.fontSize = sizes[i] + 'px'; });
   }
+  // Section titles can hold a name ("Work with Alexandrianne-Christina"): one long word shrinks to the screen's
+  // width instead of running off it (Codex sweep #4). Titles that fit keep the look's size.
+  function fitTitles() {
+    const els = [...document.querySelectorAll('.sec-title')];
+    els.forEach((el) => (el.style.fontSize = ''));
+    const sizes = els.map((el) => {
+      const p = el.parentElement, ps = p && getComputedStyle(p);
+      const col = p ? p.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight) : Infinity;
+      const w = Math.min(el.clientWidth, col), over = w > 0 ? el.scrollWidth / w : 0;
+      return over > 1.01 ? Math.max(0.3, 0.98 / over) * parseFloat(getComputedStyle(el).fontSize) : 0;
+    });
+    els.forEach((el, i) => { if (sizes[i]) el.style.fontSize = sizes[i] + 'px'; });
+  }
   // Phones: the cover's giant number (or initials) lives in the gap between the nav and the cover's
   // words. When that gap is short (a small phone, a long kicker), it shrinks to fit, and steps aside
   // when there's no room at all. A layout that layers it behind the name on purpose opts out (--fit:off).
@@ -108,16 +121,18 @@
   // measures where the name lands (both wait for the fonts; this one was queued first).
   function fitNames() {
     const els = [...document.querySelectorAll('.hero-name:not(.intro-name)')];
-    els.forEach((el) => (el.style.fontSize = ''));
-    const sizes = els.map((el) => {
+    els.forEach((el) => { el.style.fontSize = ''; el.classList.remove('is-stacked'); });
+    const overOf = (el) => {
       // The widest line, measured directly: a centered name spills out both sides, which scrollWidth misses.
       // Room = the name's own box or its column, whichever is narrower (a flex item can grow past its column).
       const p = el.parentElement, ps = p ? getComputedStyle(p) : null;
       const col = p ? p.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight) : Infinity;
       const w = Math.min(el.clientWidth, col), widest = Math.max(el.scrollWidth, ...[...el.children].map((c) => c.getBoundingClientRect().width));
-      const over = w ? widest / w : 0;
-      return over > 1.01 ? Math.max(0.45, 0.97 / over) * parseFloat(getComputedStyle(el).fontSize) : 0;
-    });
+      return w ? widest / w : 0;
+    };
+    // A one-line name that would shrink past reading size takes two lines instead (first, last), then fits those.
+    els.filter((el) => el.children.length > 1 && getComputedStyle(el).whiteSpace === 'nowrap' && overOf(el) > 1.75).forEach((el) => el.classList.add('is-stacked'));
+    const sizes = els.map((el) => { const over = overOf(el); return over > 1.01 ? Math.max(0.28, 0.97 / over) * parseFloat(getComputedStyle(el).fontSize) : 0; });
     els.forEach((el, i) => { if (sizes[i]) el.style.fontSize = sizes[i] + 'px'; });
   }
   // Desktop: a long name never runs into the cover's giant number ("Williamson" into a 13). The name shrinks
@@ -162,7 +177,7 @@
       if (k > 1.04) el.style.transform = `scaleY(${k.toFixed(3)})`;
     });
   }
-  const fitAll = () => { fitNames(); fitText(); fitGiants(); clearGiants(); fitSideline(); tidySeparators(); };
+  const fitAll = () => { fitNames(); fitText(); fitTitles(); fitGiants(); clearGiants(); fitSideline(); tidySeparators(); };
   // Before the fonts are in, sizes are about to change anyway: fit once they're ready.
   if (!document.fonts || document.fonts.status === 'loaded') fitAll();
   if (document.fonts) { document.fonts.ready.then(fitAll); document.fonts.addEventListener('loadingdone', () => requestAnimationFrame(fitAll)); }

@@ -189,7 +189,7 @@ module.exports = async (t) => {
   await step('visitor', async () => {
     const missing = await page(`return ['story','results','stats','film','gallery','milestones','nil','details'].filter((k) => !doc.getElementById(k))`);
     expect('every section they filled is on the page (Edit)', missing.length === 0, missing);
-    await t.ev(`const b = [...document.querySelectorAll('#mode-slot button')].find((x) => /visitor/i.test(x.textContent)); b.click(); return 1`); await t.sleep(1500);
+    await t.ev(`const b = document.querySelector('#mode-slot [data-v=visitor]'); b.click(); return 1`); await t.sleep(1500);
     await shot('visitor-top');
     for (const at of ['story', 'film', 'details']) {
       await page(`const el = doc.getElementById(${JSON.stringify(at)}); if (el) el.scrollIntoView(); return 1`); await t.sleep(900);

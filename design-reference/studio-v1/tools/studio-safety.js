@@ -74,7 +74,7 @@ module.exports = async (t) => {
 
   // #02 · Visitor hides the editing page at once
   await t.ev(`${S}.commit((p)=>{p.data.schoolOrTeam='PRIVATE SCHOOL';}, {kind:'content'}); return 1`); await t.sleep(1800);
-  const veil = await t.ev(`const b=[...document.querySelectorAll('#mode-slot [role=radio]')].find(x=>/visitor/i.test(x.textContent)); b.click(); const fs=[...document.querySelectorAll('.pv-frame')]; return fs.map(f=>({front:f.classList.contains('is-front'), hidden:getComputedStyle(f).visibility==='hidden', private:!!(f.contentDocument && f.contentDocument.body && f.contentDocument.body.textContent.includes('PRIVATE SCHOOL'))}))`);
+  const veil = await t.ev(`const b=document.querySelector('#mode-slot [data-v=visitor]'); b.click(); const fs=[...document.querySelectorAll('.pv-frame')]; return fs.map(f=>({front:f.classList.contains('is-front'), hidden:getComputedStyle(f).visibility==='hidden', private:!!(f.contentDocument && f.contentDocument.body && f.contentDocument.body.textContent.includes('PRIVATE SCHOOL'))}))`);
   expect('#02 the moment Visitor is chosen, no visible frame shows private fields', veil.every((f) => f.hidden || !f.private), veil);
   await t.sleep(1500);
   const settled = await t.ev(`const f=document.querySelector('.pv-frame.is-front'); return {visible:getComputedStyle(f).visibility!=='hidden', private:f.contentDocument.body.textContent.includes('PRIVATE SCHOOL')}`);

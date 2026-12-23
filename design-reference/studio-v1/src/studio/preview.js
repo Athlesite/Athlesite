@@ -50,6 +50,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     let small = 'phone'; // on a phone: 'phone' fills the screen, 'computer' shows the desktop page shrunk to fit
     let gen = 0, latest = null, pendingIntro = false, fading = null, firstPaint = true;
     let rafId = 0, loading = false, tintTimer = 0;
+    let restored = null, outline = null; // Undo/Redo: the place to show once the restored page is up
 
     // — Sizing: a 1440-wide desktop (scaled to fit) or a 390×844 phone. On a narrow screen the
     //   page simply fills the canvas at its real width, or, to check the computer view from a
@@ -111,6 +112,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     let buildTimer = 0, buildDelay = SETTLE_MS;
     function update(profile, opts = {}) {
       latest = profile;
+      restored = null; // a newer change: the last Undo's place no longer matters
       if (opts.intro) pendingIntro = true;
       cancelAnimationFrame(rafId);
       clearTimeout(buildTimer);
@@ -138,7 +140,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       html = html.replace('</head>', `<style id="studio-css">${SETTLE_CSS}${mode === 'edit' ? EDIT_CSS : ''}</style></head>`);
       // The opening keeps its own motion; everything else settles while the new frame is prepared.
       if (!playing) html = html.replace('<html lang="en">', '<html lang="en" class="studio-settle">');
-      if (!playing && !loading && front._html && withoutColors(front._html) === withoutColors(html) && recolor(html)) return;
+      if (!playing && !loading && front._html && withoutColors(front._html) === withoutColors(html) && recolor(html)) { showBack(front); return; }
       if (!build && !reduced()) { buildTimer = setTimeout(() => renderNow(true), buildDelay); return; }
       const my = ++gen;
       pendingIntro = false;
@@ -160,6 +162,13 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       settleDip(); // a jump still under way lands first, so the new page opens at its destination
       restore(frame, playing ? { top: true } : anchorOf(front));
       markActive(frame);
+      // Undo/Redo of something off screen: the restored page fades in already at that place, one move, not two.
+      if (restored) {
+        const el = placeOf(frame, restored);
+        if (el) bringIn(frame, el);
+        // What came back is simply there: its scroll-in fade doesn't play over the answer.
+        doc.querySelectorAll('[data-reveal]:not(.is-in)').forEach((x) => { const r = x.getBoundingClientRect(); if (r.top < win.innerHeight && r.bottom > 0) x.classList.add('is-in'); });
+      }
       // Two frames for reveal-on-scroll to catch what's now on screen, while still settled.
       await new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
       if (my !== gen) return;
@@ -183,6 +192,37 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       const done = () => { leaving.classList.remove('is-leaving'); fading = null; };
       fading = { done, timer: setTimeout(done, firstPaint || reduced() ? 0 : FADE + 30) };
       if (firstPaint) { firstPaint = false; onReady && onReady(); }
+      showBack(next);
+    }
+
+    // — Undo and Redo point at what came back: its row, else its field, else its section (app.js works out which) —
+    function placeOf(frame, at) {
+      const doc = frame.contentDocument; if (!doc) return null;
+      const seen = (el) => el && el.getClientRects().length > 0;
+      const sec = at.section === 'cover' ? 'hero' : at.section;
+      const box = sec && doc.querySelector(`[data-section="${sec}"]`);
+      // A stat can also stand on the cover: the one in its own section is the one to show.
+      const row = at.item && ((box && box.querySelector(`[data-item="${CSS.escape(at.item)}"]`)) || doc.querySelector(`[data-item="${CSS.escape(at.item)}"]`));
+      const field = at.field && box && box.querySelector(`[data-field="${CSS.escape(at.field)}"]`);
+      return [row, field, box].find(seen) || null;
+    }
+    function bringIn(frame, el) {
+      const win = frame.contentWindow, r = el.getBoundingClientRect(), H = visibleH(win);
+      // Already comfortably on screen (or filling it): the page stays where it is.
+      if (r.height < H - 16 ? r.top >= 8 && r.bottom <= H - 8 : r.top <= H * 0.4 && r.bottom >= H * 0.6) return;
+      win.scrollTo(0, Math.max(0, r.top + win.scrollY - (r.height > H * 0.6 ? 24 : Math.min(H * 0.3, 200))));
+    }
+    function showBack(frame) {
+      const at = restored; restored = null;
+      if (!at) return;
+      const el = placeOf(frame, at);
+      if (el) bringIn(frame, el);
+      if (outline) outline.cancel();
+      // Drawn by the animation itself, never as a CSS class: a class with its own animation would restart the
+      // page's entrance on that element when it came off.
+      const o = { outline: '3px solid #2563EB', outlineOffset: el && el.matches('[data-section]') ? '-4px' : '4px', ...(at.item ? { zIndex: 3 } : {}) }; // over its neighbours in a grid
+      outline = el ? el.animate([o, { ...o, offset: 0.6 }, { ...o, outline: '3px solid #2563EB00' }], { duration: 1700, easing: 'linear' }) : null;
+      if (at.done) at.done(!!el);
     }
 
     /** Apply a color-only change to the visible page in place. */
@@ -391,7 +431,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     addEventListener('resize', layout);
     layout();
     return {
-      update, setDevice, setSmallView, setMode, setActive, reveal, point, layout,
+      update, showRestored(at) { restored = at; }, setDevice, setSmallView, setMode, setActive, reveal, point, layout,
       setInset(px) { inset = Math.max(0, px || 0); },
       play: () => latest && update(latest, { intro: true }),
       get device() { return device; },

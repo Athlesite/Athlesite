@@ -67,7 +67,7 @@
     // Loud: the number the size of the card, the name in caps, three stats like a scoreboard.
     highlight(c) {
       // Sideline (the default): the photo and a strip of stacked initials side by side, the name on a bar below.
-      if ((c.design.layout.cover || 'sideline') === 'sideline') {
+      if ((c.look.covers.find((v) => v.id === c.design.layout.cover) || c.look.covers[0]).id === 'sideline') {
         const x = +c.d.heroPhotoPositionX, y = +c.d.heroPhotoPositionY;
         let side = x < 0.42 ? 'right' : x > 0.58 ? 'left' : y < 0.34 ? 'left' : 'right';
         if (c.design.layout.mirror) side = side === 'left' ? 'right' : 'left';

@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.10`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `16151aa`. |
+| Latest approved frontend | tag **`design-v1.11`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `5ad35ef`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -315,3 +315,13 @@ Worth mirroring when you port:
   never live at the last athlete's link (`store.js`). The connected Studio's versions of both are yours.
 - Visitor hides the editing page instantly (`preview.js` `setMode`).
 `tools/studio-safety.js` reproduces each of these.
+
+## 18. `design-v1.11`: the white top bar, five looks on any example, and a full bug sweep (2026-12-22)
+
+Every change is in `design-reference/CHANGES-v1.11.md`. No new saved fields, settings or contract changes: match the
+design allow-list to v1.10. Worth checking in the connected Studio (§4 there):
+- Publish what was reviewed: send the revisions from when the review opened, and review again on a mismatch.
+- Don't delete a draft photo the moment it's replaced or removed; Undo or a second tab may still need it.
+- The username isn't an undo step, so the saved and live links always agree.
+- Opening another page never costs the athlete their own draft.
+`tools/studio-sweep.js` reproduces each of these.

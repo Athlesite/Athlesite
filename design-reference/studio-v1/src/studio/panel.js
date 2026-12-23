@@ -407,7 +407,7 @@
         const i = order.indexOf(key), j = i + dir;
         if (j < 0 || j >= order.length) return;
         [order[i], order[j]] = [order[j], order[i]];
-        store.commit((p) => { p.design.order = order; }, { kind: 'order' });
+        store.commit((p) => { p.design.order = order; }, { kind: 'order', what: key });
         announce(`${SECTION_NAMES[key]} moved to position ${j + 1} of ${order.length}`);
       }
 
@@ -445,7 +445,7 @@
           if (!moved || to === from) { syncList(store.get(), true); return; }
           const order = items.map((r) => r.dataset.key);
           order.splice(to, 0, order.splice(from, 1)[0]);
-          if (!store.commit((p) => { p.design.order = order; }, { kind: 'order' })) syncList(store.get(), true);
+          if (!store.commit((p) => { p.design.order = order; }, { kind: 'order', what: row.dataset.key })) syncList(store.get(), true);
           announce(`${SECTION_NAMES[row.dataset.key]} moved to position ${to + 1} of ${order.length}`);
         };
         grip.addEventListener('pointermove', onMove);

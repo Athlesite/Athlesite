@@ -41,8 +41,9 @@
    * Change the profile. `fn` edits a draft in place. Options:
    *   key   — changes with the same key in quick succession merge into one undo step
    *   kind  — 'design' | 'data' | 'order' … passed to listeners so they can redraw only what changed
+   *   what  — which section this step moved (two neighbors swapped look the same from either side)
    */
-  function commit(fn, { key = null, kind = 'design' } = {}) {
+  function commit(fn, { key = null, kind = 'design', what = '' } = {}) {
     const before = snapshot(profile);
     const draft = snapshot(profile);
     fn(draft);
@@ -51,7 +52,7 @@
     const now = Date.now();
     const merge = key && key === lastKey && now - lastAt < MERGE_MS;
     if (!merge) {
-      undoStack.push({ p: before, page: pageId });
+      undoStack.push({ p: before, page: pageId, what });
       if (undoStack.length > LIMIT) undoStack.shift();
     }
     redoStack = [];
@@ -64,24 +65,34 @@
 
   function undo() {
     if (!undoStack.length) return false;
-    redoStack.push({ p: snapshot(profile), page: pageId });
     const e = undoStack.pop(), switched = e.page !== pageId;
+    redoStack.push({ p: snapshot(profile), page: pageId, what: e.what });
     profile = e.p; pageId = e.page;
     lastKey = null;
     scheduleSave();
     emit({ kind: 'history', key: 'undo', page: switched });
-    return true;
+    return { what: e.what || '' };
   }
 
   function redo() {
     if (!redoStack.length) return false;
-    undoStack.push({ p: snapshot(profile), page: pageId });
     const e = redoStack.pop(), switched = e.page !== pageId;
+    undoStack.push({ p: snapshot(profile), page: pageId, what: e.what });
     profile = e.p; pageId = e.page;
     lastKey = null;
     scheduleSave();
     emit({ kind: 'history', key: 'redo', page: switched });
-    return true;
+    return { what: e.what || '' };
+  }
+  /** The link name, set by publishing. It belongs to the page, not to one edit: it isn't an undo step, and every
+   *  step of this page carries it, so Undo never splits the saved link from the live one (Codex sweep #7). */
+  function setSlug(slug) {
+    if (profile.data.slug === slug) return;
+    profile = snapshot(profile); profile.data.slug = slug;
+    for (const e of [...undoStack, ...redoStack]) if (e.page === pageId) e.p.data.slug = slug;
+    lastKey = null;
+    scheduleSave();
+    emit({ kind: 'content', key: 'slug' });
   }
   /** A different athlete's page from here on (call right after loading or importing one). */
   function newPage() { pageId = newId(); }
@@ -145,7 +156,22 @@
     if (raw && raw.profile) { const other = !!raw.page && raw.page !== pageId; if (raw.page) pageId = raw.page; profile = A.normalizeProfile(raw.profile); baseRev = raw.rev || null; undoStack = []; redoStack = []; lastKey = null; setSaveState('saved'); emit({ kind: 'load', key: 'other-tab', page: other }); }
   }
   /** Examples (and test athletes) save to a scratch key; the athlete's own draft only when they make or open one. */
-  function useScratch(on) { key = on ? SCRATCH : KEY; baseRev = revOf(key); conflict = null; }
+  function useScratch(on) {
+    if (saveState === 'saving') { clearTimeout(saveTimer); writeNow(); } // what's waiting is saved where it belongs first
+    key = on ? SCRATCH : KEY; baseRev = revOf(key); conflict = null;
+  }
+  /** Leaving an example for the athlete's own page: their saved draft comes back first, so whatever replaces it
+   *  can be undone to *their* page, never to the example (Codex sweep #2). */
+  function ownPage() {
+    if (key !== SCRATCH) return;
+    useScratch(false);
+    clearTimeout(saveTimer); setSaveState('saved');
+    const raw = readRaw(KEY), mine = !!(raw && raw.profile);
+    profile = A.normalizeProfile(mine ? raw.profile : A.createEmptyProfile());
+    pageId = (mine && raw.page) || newId();
+    undoStack = []; redoStack = []; lastKey = null;
+    emit({ kind: 'load' });
+  }
 
   function readSaved() {
     try {
@@ -160,7 +186,7 @@
   A.studio = Object.assign(A.studio || {}, {
     store: {
       get: () => profile,
-      commit, undo, redo, load, readSaved, useScratch, resolve, newPage,
+      commit, undo, redo, load, readSaved, useScratch, ownPage, setSlug, resolve, newPage,
       get page() { return pageId; },
       onConflict: (fn) => conflictListeners.add(fn),
       get scratch() { return key === SCRATCH; },

@@ -34,7 +34,11 @@
     // A full design from the review page, passed through the same validation as stored data.
     try { p = A.normalizeProfile({ data: p.data, design: Object.assign({}, p.design, JSON.parse(q.get('design'))) }); } catch (e) {}
   }
-  if (A.LOOKS[q.get('look')]) { p.design.look = q.get('look'); p.design.palette = ''; }
+  // Colors, fonts and cover belong to a look, so a new one starts from its own (as in the Studio).
+  if (A.LOOKS[q.get('look')]) {
+    if (q.get('look') !== p.design.look) { p.design.type = ''; p.design.layout.cover = ''; }
+    p.design.look = q.get('look'); p.design.palette = '';
+  }
   if (!A.LOOKS[p.design.look]) p.design.look = 'cinematic';
   if (q.get('palette')) p.design.palette = q.get('palette');
   for (const k of ['type', 'photo', 'accent']) if (q.get(k) !== null) p.design[k] = q.get(k);

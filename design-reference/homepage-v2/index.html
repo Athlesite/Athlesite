@@ -290,8 +290,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* The cards are the example pages' own cover cards: ../studio-v1/src/card.css, built by card.js. */
 
 /* ---------- Opened example: its live page in a phone (FLIP from the card) ---------- */
-.modal{--ph:min(78svh,680px);position:fixed;inset:0;z-index:90;display:flex;padding:24px;overflow-y:auto;overscroll-behavior:contain;visibility:hidden}
-.modal.is-open{visibility:visible}
+.modal{--ph:min(78svh,680px);position:fixed;inset:0;z-index:90;display:none;padding:24px;overflow-y:auto;overscroll-behavior:contain}
+/* display, not visibility: parts that animate inherited visibility from here, and Chrome now and then kept their old
+   "hidden" after the viewer reopened (no backdrop, no words). 3 in 32 openings on a busy laptop, 2026-12-22. */
+.modal.is-open{display:flex}
 /* No backdrop blur: a full-screen blur is redrawn whenever anything behind it moves, too much for laptop graphics chips. */
 .modal-scrim{position:fixed;inset:0;background:#0b0b0ff2;opacity:0} /* dark enough that the section's own words don't read through the example's */
 .modal-box{position:relative;display:grid;grid-template-columns:auto minmax(0,420px);gap:clamp(24px,3vw,48px);align-items:center;margin:auto;max-width:calc(100vw - 2 * (clamp(8px,2vw,28px) + 60px))} /* room for the arrows */
@@ -314,6 +316,15 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .modal-info .ex{display:inline-block;margin-right:12px;padding:5px 10px 4px;border-radius:99px;background:var(--blue);color:#fff}
 .modal-actions{display:flex;flex-wrap:wrap;gap:12px}
 .modal-actions .btn-ghost{color:#fff}
+.look-pick{margin:0 0 26px}
+.look-pick p{margin:0 0 10px;font-size:16px;font-weight:600;letter-spacing:-.01em;color:#fff}
+.look-row{display:flex;gap:2px;padding:4px;border-radius:999px;background:#ffffff1f;box-shadow:inset 0 0 0 1px #ffffff2e}
+.look-row button{flex:1 1 auto;min-width:0;min-height:44px;padding:0 6px;border:0;border-radius:999px;background:none;color:#fff;font:500 13.5px/1 var(--sans);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:background-color .15s,color .15s,transform .14s var(--ease)}
+.look-row button:active{transform:scale(.97)}
+.look-row [aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600}
+.look-row button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media(hover:hover) and (pointer:fine){.look-row [aria-pressed=false]:hover{background:#ffffff14;color:#fff}}
+@media(prefers-reduced-motion:reduce){.look-row button{transition:none}}
 .modal-info .modal-note{margin:16px 0 0;font-size:13px;color:#ffffff8c}
 .modal-info .modal-note+.modal-note{margin-top:8px}
 .modal-info .soon{flex:none;padding:2px 8px;border-radius:99px;border:1px solid #ffffff40;font:500 10px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#ffffffb3;white-space:nowrap}
@@ -326,7 +337,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .modal-info,.modal-nav,.modal-close{opacity:0}
 /* Phones: the phone on top, the words under it; the arrows flank the phone. */
 @media(max-width:800px){
-  .modal{--ph:min(58svh,540px);display:block;padding:68px 16px 0}
+  .modal{--ph:min(58svh,540px);padding:68px 16px 0}.modal.is-open{display:block}
   .modal-box{grid-template-columns:1fr;justify-items:center;gap:22px;max-width:none}
   .modal-info{width:100%;max-width:420px}
   .modal-info h3{font-size:34px}
@@ -572,7 +583,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
    through the phone inside the phone". Nothing pins on phones: the hero is one screen, "Five looks" folds into a
    look filter on the examples, examples open as the real page full screen, the walkthrough is four swipe cards.
    Desktop is unchanged. (!important: these override the scroll-scene heights set for every width above.) ===== */
-.exp,.how-cards,.ex-full{display:none}
+.exp,.how-cards,.ex-full,.ex-fly{display:none}
 @media(max-width:640px){
   .hero-scene{height:auto!important}
   .hero-sticky{position:relative!important;height:100svh;min-height:560px}
@@ -592,8 +603,8 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .exp-card{flex:0 0 min(232px,64vw);scroll-snap-align:start;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit}
   .exp-card .exp-slot{display:block;aspect-ratio:340/460;border-radius:16px;overflow:hidden;box-shadow:0 20px 34px -24px #0b0b0f99;transition:transform .14s var(--ease)}
   .exp-card:active .exp-slot{transform:scale(.97)}
-  .exp-card b{display:block;margin-top:9px;font-size:14.5px;font-weight:600}
-  .exp-card small{color:var(--muted,#62656B);font-size:13px}
+  .exp-card>b{display:block;margin-top:9px;font-size:14.5px;font-weight:600}
+  .exp-card>small{color:var(--muted,#62656B);font-size:13px}
   .exp-hint{margin:2px 0 0;color:var(--muted,#62656B);font-size:13px}
   .how{height:auto!important}
   .how-sticky{display:none!important}
@@ -612,14 +623,27 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .faq-intro{position:static!important}
   .coach-shot{display:none} /* the examples row above already shows real pages; the story stands on its own */
   /* An example opens as the real page, full screen: no phone inside the phone */
-  .ex-full{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:#0b0b0f;transform:translateY(100%);visibility:hidden;transition:transform .42s var(--ease),visibility 0s .42s}
-  .ex-full.is-in{transform:none;visibility:visible;transition:transform .42s var(--ease),visibility 0s}
+  .ex-full{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:#0b0b0f;opacity:0;visibility:hidden;transition:opacity .28s ease-out,visibility 0s .28s}
+  .ex-full.is-in{opacity:1;visibility:visible;transition:opacity .28s ease-out,visibility 0s}
+  /* The card you tapped, growing into the page and flying home when it closes (the laptop viewer's idea). Drawn at
+     its full size and scaled down at the start, so it lands sharp. Transform and opacity only. */
+  .ex-fly{display:block;position:fixed;z-index:81;overflow:hidden;transform-origin:0 0;pointer-events:none;will-change:transform,opacity}
+  .ex-fly[hidden]{display:none}
   .ex-full-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:env(safe-area-inset-top) 10px 0 6px;color:#fff;border-bottom:1px solid #ffffff1a}
   .ex-full-bar button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;background:none;color:#fff;font:600 15px/1 var(--sans,inherit)}
-  .ex-full-bar small{padding:5px 10px;border-radius:999px;background:#ffffff1a;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56vw}
-  .ex-full iframe{flex:1;width:100%;border:0;background:#0b0b0f}
-  .ex-full-cta{padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid #ffffff1a}
-  .ex-full-cta p{margin:0 4px 9px;color:#ffffffa6;font-size:12.5px;line-height:1.4}
+  .ex-full-bar .ex-about{gap:7px;padding:0 6px 0 12px;color:#ffffffd9;font-size:13px;font-weight:500;white-space:nowrap}
+  .ex-about i{display:grid;place-items:center;width:19px;height:19px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #ffffff8c;font:600 11.5px/1 var(--sans)}
+  .ex-about[aria-expanded=true] i{background:#fff;color:var(--ink);box-shadow:none}
+  /* What the example is and what publishing shows: one tap away, so the athlete's page keeps the room (CFul). */
+  .ex-note{position:absolute;z-index:1;top:calc(env(safe-area-inset-top) + 62px);left:10px;right:10px;margin:0;padding:14px 16px;border-radius:16px;background:#fff;color:var(--ink);font-size:14.5px;line-height:1.5;box-shadow:0 18px 40px -14px #000c}
+  .ex-note[hidden]{display:none}
+  .ex-full-stage{flex:1;min-height:0;display:flex;background:var(--ex-bg,#0b0b0f)}
+  .ex-full iframe{flex:1;width:100%;border:0;transition:opacity .2s ease-out}
+  .ex-full.is-swapping iframe{opacity:0;transition:none}
+  .ex-full-cta{padding:9px 12px calc(env(safe-area-inset-bottom) + 10px);border-top:1px solid #ffffff1a}
+  .ex-looks-label{margin:0 4px 7px;color:#fff;font-size:14px;font-weight:600;line-height:1.25;letter-spacing:-.01em}
+  .ex-full .look-row{margin-bottom:8px}
+  .ex-full .look-row button{flex:1 1 auto;padding:0 4px;font-size:clamp(11.5px,3.3vw,13px)}
   .ex-full-cta a{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:999px;background:var(--blue,#2563EB);color:#fff;font-weight:600;text-decoration:none}
 }
 /* Willy, after v1.9: still "a lot of scrolling … to get all the way through the site" on a phone (6.25 screens).
@@ -739,7 +763,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 <section class="section styles" id="styles" aria-labelledby="styles-title">
   <div class="sec-head rise">
     <div><p class="eyebrow">Eighteen examples</p><h2 id="styles-title">Every sport,<br>its own <span class="serif-i">page.</span></h2></div>
-    <p>From a high school receiver to a pro dancer. Drag through eighteen fictional athletes, then open one up.</p>
+    <p>From a high school receiver to a pro dancer. Open any of these eighteen fictional athletes, then switch their page between all five looks.</p>
   </div>
   <div class="carousel" id="carousel" role="list" aria-label="Example athlete websites"></div>
   <p class="sr-only" id="carouselHelp">Left and right arrow keys move through the examples. Enter opens one.</p>
@@ -873,6 +897,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <p class="eyebrow" id="modalStyle"></p>
       <h3 id="modalTitle"></h3>
       <p id="modalDesc"></p>
+      <div class="look-pick"><p id="modalLooksLabel"></p><div class="look-row" id="modalLooks" role="group" aria-labelledby="modalLooksLabel"></div></div>
       <ul id="modalList"></ul>
       <div class="modal-actions"><a class="btn btn-blue" href="../studio-v1/studio.html?start=1" id="modalStart">Start with this style</a><a class="btn btn-ghost" href="../studio-v1/site.html" id="modalFull" target="_blank" rel="noopener">See the full page</a></div>
       <p class="modal-note" id="modalNote"></p>
@@ -1182,6 +1207,35 @@ const SITES = A.renderCard ? [...ORDER.filter(k => EX[k]), ...Object.keys(EX).fi
   const p = exampleProfile(EX[slug]), c = A.cardContext(p);
   return { slug, p, name: c.name, first: p.data.firstName || c.name, style: c.look.name, sport: c.sportName, bg: c.palette.bg, desc: c.look.line, list: choices(p, c) };
 }) : [];
+// Any example in any of the five looks. Switching follows the Studio's own rule (panel.js, site.html): the new look
+// brings its colors, fonts and cover; the athlete's words, photos and layout choices stay.
+const LOOK_IDS = ['cinematic', 'editorial', 'highlight', 'portrait', 'prospect'].filter(id => A.LOOKS && A.LOOKS[id]);
+const inLook = (s, id) => {
+  if (!id || id === s.p.design.look) return s;
+  s.in = s.in || {};
+  if (!s.in[id]) {
+    const d = s.p.design, p = { data: s.p.data, design: { ...d, look: id, palette: '', type: '', layout: { ...d.layout, cover: '' } } }, c = A.cardContext(p);
+    const href = A.cardFonts(p);
+    if (!document.querySelector(`link[href="${href}"]`)) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href }));
+    s.in[id] = { ...s, p, other: id, style: c.look.name, bg: c.palette.bg, desc: c.look.line, list: choices(p, c) };
+  }
+  return s.in[id];
+};
+const pageUrl = (s, extra) => `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}${s.other ? `&look=${s.other}` : ''}${extra}`;
+// Their own look starts from their whole design; another look starts from that look's.
+const startUrl = s => `${STUDIO}studio.html?start=1&${s.other ? `look=${s.other}` : `from=${encodeURIComponent(s.slug)}`}`;
+const lookButtons = () => LOOK_IDS.map(id => `<button type="button" data-look="${id}">${esc(A.LOOKS[id].name)}</button>`).join('');
+// The look buttons say "press me" once: a light runs across them after an example opens, until one has been pressed.
+let lookPressed = false, lookHints = 0;
+const hintLooks = (row) => {
+  if (reduced || lookPressed || lookHints >= 2) return;
+  lookHints++;
+  row.querySelectorAll('button[aria-pressed=false]').forEach((b, i) => b.animate(
+    [{ backgroundColor: '#ffffff00', transform: 'none' }, { backgroundColor: '#ffffff52', transform: 'translateY(-2px)', offset: .35 }, { backgroundColor: '#ffffff00', transform: 'none' }],
+    { duration: 520, delay: i * 110, easing: 'ease-out' }));
+};
+const stopHint = (row) => { lookPressed = true; row.querySelectorAll('button').forEach(b => b.getAnimations().forEach(a => { if (!(a instanceof CSSTransition)) a.cancel(); })); };
+const markLook = (row, id) => row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === id)));
 // Astra D3. The live public card follows any later cover changes.
 const whyCover = $('#whyCover');
 if (whyCover && EX['aaliyah-grant'] && A.publicView && A.renderCard) {
@@ -1438,17 +1492,21 @@ const EASE = 'cubic-bezier(.65,0,.35,1)', EASE_OUT = 'cubic-bezier(.16,1,.3,1)';
 const anim = (el, kf, o) => reduced ? null : el.animate(kf, { fill: 'both', ...o });
 let openFlight = null; // the card's flight into the phone, so a close during it can turn back from mid-air
 let activeCard = null, closing = false, lastFocus = null, liveToken = 0, liveTimer = 0, stepToken = 0;
+const looksRow = $('#modalLooks');
+looksRow.innerHTML = lookButtons();
 const activeSite = () => SITES[cards[activeCard].site];
 function fill(s) {
   $('#modalStyle').innerHTML = `<span class="ex">Example</span><span class="nb">${esc(s.style)} style ·</span> <span class="nb">${esc(s.sport)}</span>`;
   $('#modalTitle').textContent = s.name;
   $('#modalDesc').textContent = s.desc;
   $('#modalList').innerHTML = s.list.map(x => typeof x === 'string' ? `<li>${esc(x)}</li>` : `<li>${esc(x.t)} <span class="soon">Coming soon</span></li>`).join('');
-  $('#modalStart').href = `${STUDIO}studio.html?start=1&from=${encodeURIComponent(s.slug)}`;
+  $('#modalStart').href = startUrl(s);
   $('#modalStart').textContent = `Start with ${s.style}`; // v1.10: name the look you're about to start in
   // The preview has just played this page's opening; the full page opens straight onto the athlete (Astra 3b #6).
-  $('#modalFull').href = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}&intro=never`;
-  $('#modalNote').textContent = `Your own words and photos, in ${s.first}’s design.`;
+  $('#modalFull').href = pageUrl(s, '&intro=never');
+  $('#modalNote').textContent = `Your own words and photos, in ${s.other ? `the ${s.style} look` : `${s.first}’s design`}.`;
+  $('#modalLooksLabel').textContent = `Try ${s.first}’s page in all five looks`;
+  markLook(looksRow, s.p.design.look);
   phone.style.setProperty('--m-bg', s.bg);
   frame.title = `${s.name}'s page, live preview`;
 }
@@ -1459,8 +1517,9 @@ function sizeFrame() {
   frame.style.setProperty('--fh', (screenBox.clientHeight / k).toFixed(1) + 'px');
 }
 // The ghost is a copy of the card at the card's own size; it rests across the screen's width, centered.
-function ghostOf(card) {
-  ghost.replaceChildren(card.el.querySelector('.ac').cloneNode(true));
+function ghostOf(card, s) {
+  if (s && s.other) { ghost.innerHTML = A.renderCard(s.p); if (A.fitCards) { A.fitCards(ghost); document.fonts?.ready.then(() => A.fitCards(ghost)); } }
+  else ghost.replaceChildren(card.el.querySelector('.ac').cloneNode(true));
   ghost.style.width = card.el.offsetWidth + 'px'; ghost.style.height = card.el.offsetHeight + 'px';
 }
 function ghostRest() {
@@ -1472,7 +1531,7 @@ function ghostOver(rect) { // the transform that lays the ghost over a card on s
   return `translate(${(rect.left - p.left - 10).toFixed(2)}px,${(rect.top - p.top - 10).toFixed(2)}px) scale(${(rect.width / ghost.offsetWidth).toFixed(5)})`;
 }
 /** Load a page into the phone; it fades in over the card once loaded (and not before minMs). */
-function goLive(s, minMs) {
+function goLive(s, minMs, swap) {
   const token = ++liveToken, t0 = performance.now();
   clearTimeout(liveTimer);
   screenBox.getAnimations().forEach(a => a.cancel());
@@ -1482,14 +1541,35 @@ function goLive(s, minMs) {
     clearTimeout(liveTimer);
     liveTimer = setTimeout(() => {
       if (token !== liveToken || activeCard === null || closing) return;
-      if (reduced) screenBox.style.opacity = 1;
-      else anim(screenBox, [{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
+      screenBox.style.opacity = 1;
+      anim(screenBox, [{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
+      if (!swap) hintLooks(looksRow);
     }, Math.max(0, minMs - (performance.now() - t0)));
   };
   frame.onload = () => { if (frame.src !== 'about:blank') reveal(); };
   liveTimer = setTimeout(reveal, 5000); // a slow connection still gets the page, eventually
-  frame.src = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}&embed=1`; // embed: no desktop scrollbar in the phone
+  // embed: no desktop scrollbar in the phone. A look swap replaces the page, so Back never steps through looks,
+  // and skips the opening, so the looks compare cover to cover.
+  if (swap && frame.getAttribute('src') !== 'about:blank') frame.contentWindow.location.replace(new URL(pageUrl(s, '&embed=1&intro=never'), location.href));
+  else frame.src = pageUrl(s, '&embed=1');
 }
+/** The open example, in another look: its cover shows at once, then the live page over it. */
+function setLook(id) {
+  if (activeCard === null || closing) return;
+  const s = inLook(activeSite(), id);
+  if (looksRow.querySelector('[aria-pressed=true]')?.dataset.look === id) return;
+  stepToken++; // an opening flight still under way no longer loads the first look
+  if (openFlight && openFlight.playState === 'running') openFlight.finish();
+  // Pressed while → was still changing athletes: that change's own second half won't run now, so finish it here.
+  // The words come back, and only the open athlete's card is out of the row (found by CFul's "I tried to break it").
+  info.getAnimations().forEach(a => a.cancel());
+  cards.forEach((c, i) => { c.el.style.visibility = i === activeCard ? 'hidden' : ''; });
+  fill(s); ghostOf(cards[activeCard], s);
+  ghost.getAnimations().forEach(a => a.cancel());
+  ghost.style.transform = ghostRest();
+  goLive(s, 0, true);
+}
+looksRow.addEventListener('click', e => { const b = e.target.closest('[data-look]'); if (b) { stopHint(looksRow); setLook(b.dataset.look); } });
 function openModal(card) {
   if (activeCard !== null || !SITES.length) return;
   activeCard = cards.indexOf(card); closing = false; lastFocus = document.activeElement; paused = true;
@@ -1508,12 +1588,13 @@ function openModal(card) {
   anim(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' });
   anim(info, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 600, delay: 320, easing: EASE_OUT });
   navBtns.forEach(b => anim(b, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 450 }));
-  if (reduced) [scrim, shell, info, ...navBtns].forEach(el => el.style.opacity = 1);
+  // The open state is set for real, under the animations, so nothing depends on a finished animation being kept.
+  [scrim, shell, info, ...navBtns].forEach(el => el.style.opacity = 1);
   // The live page starts loading once the card has landed: it is same-origin, so its parsing, scripts and
   // layout (~100ms) run on this page's main thread, and under the flight they cost it frames.
   const tok = stepToken;
   const live = () => { if (activeCard !== null && !closing && stepToken === tok) goLive(s, 0); };
-  if (flight) flight.finished.then(live, () => {}); else live();
+  if (flight) flight.finished.then(live, live); else live(); // cut short (the window was resized) the page still loads; a close or a newer choice is caught above
   setTimeout(() => $('#modalClose').focus({ preventScroll: true }), 50);
 }
 function closeModal() {
@@ -1540,6 +1621,7 @@ function closeModal() {
   const now = el => getComputedStyle(el), op = el => +now(el).opacity;
   const ghostAt = now(ghost).transform, shellAt = now(shell).transform;
   ghost.getAnimations().forEach(a => a.cancel());
+  ghostOf(card); // tried in another look, it still flies home as its own card
   ghost.style.transform = ghostRest();
   // The live page fades back to the card, the phone dissolves, and the card flies home.
   screenBox.animate([{ opacity: op(screenBox) }, { opacity: 0 }], { duration: 180, fill: 'both' });
@@ -1569,8 +1651,8 @@ function step(dir) {
   };
   if (reduced) return swap();
   const fade = [screenBox, ghost].map(el => el.animate([{ opacity: +getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 180, fill: 'both' }));
-  info.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'both' });
-  fade[1].finished.then(swap, () => {});
+  info.animate([{ opacity: +getComputedStyle(info).opacity }, { opacity: 0 }], { duration: 160, fill: 'both' });
+  fade[1].finished.then(swap, swap); // cut short (the window was resized), it still finishes; a newer step or look has a newer token
 }
 addEventListener('resize', () => {
   if (activeCard === null || closing) return;
@@ -1598,6 +1680,9 @@ menuBtn.addEventListener('click', () => setMenu(navMenu.hidden));
 navMenu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
 document.addEventListener('pointerdown', e => { if (!navMenu.hidden && !e.target.closest('#navMenu, #navMenuBtn')) setMenu(false); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !navMenu.hidden) { setMenu(false); menuBtn.focus(); } });
+// Tabbed on past the menu into the page: it closes, instead of staying open over what now has focus. (Focus can still
+// move around the bar: "Create your Athlesite" sits between the Menu button and the menu itself.)
+document.addEventListener('focusin', e => { if (!navMenu.hidden && !e.target.closest('#nav, #navMenu')) setMenu(false); });
 
 /* ---------- FAQ: one open at a time ---------- */
 // Each answer is tied to its question (aria-controls) and, while closed, is out of the reading order and
@@ -1687,14 +1772,35 @@ $('#claimForm').addEventListener('submit', e => {
 (() => {
   const box = $('#exp'); if (!box || !SITES.length) return;
   const filters = box.querySelector('.exp-filters'), row = box.querySelector('.exp-row');
-  const LOOKS = ['cinematic', 'editorial', 'highlight', 'portrait', 'prospect'].filter(id => A.LOOKS && A.LOOKS[id]);
-  filters.innerHTML = `<button type="button" aria-pressed="true" data-f="">All</button>` + LOOKS.map(id => `<button type="button" aria-pressed="false" data-f="${id}">${esc(A.LOOKS[id].name)}</button>`).join('');
+  filters.innerHTML = `<button type="button" aria-pressed="true" data-f="">All</button>` + LOOK_IDS.map(id => `<button type="button" aria-pressed="false" data-f="${id}">${esc(A.LOOKS[id].name)}</button>`).join('');
   let built = false;
   const build = (f) => {
+    settleFly();
     row.innerHTML = SITES.filter(s => !f || s.p.design.look === f).map(s => `<button type="button" class="exp-card" data-slug="${esc(s.slug)}" aria-label="Example page: ${esc(s.name)}, ${esc(s.sport)}, ${esc(s.style)} style. Opens full screen."><span class="exp-slot" aria-hidden="true">${A.renderCard(s.p).replace(/<img /g, '<img loading="lazy" ')}</span><b>${esc(s.name)}</b><small>${esc(s.sport)} · ${esc(s.style)}</small></button>`).join('');
     row.scrollLeft = 0;
     if (A.fitCards) { A.fitCards(row); document.fonts?.ready.then(() => requestAnimationFrame(() => A.fitCards(row))); }
   };
+  // The flight: a copy of the tapped card grows from its place into the page, and flies back when the page closes.
+  const fly = document.createElement('div');
+  fly.className = 'ex-fly'; fly.hidden = true; fly.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(fly);
+  let flight = null, flySlot = null;
+  /** End any flight right now: the copy is gone and the real card is back in its place. */
+  function settleFly() {
+    if (flight) { const f = flight; flight = null; f.onfinish = null; f.cancel(); }
+    fly.getAnimations().forEach(a => a.cancel());
+    fly.hidden = true; fly.replaceChildren();
+    if (flySlot) flySlot.style.visibility = '';
+    flySlot = null;
+  }
+  /** Lay the copy where it rests on the open page (the page's width, centered); returns the transform over a card. */
+  function layFly(slot) {
+    const stage = full.querySelector('.ex-full-stage').getBoundingClientRect(), at = slot.getBoundingClientRect();
+    const w = Math.min(stage.width, stage.height * at.width / at.height), k = at.width / w, h = at.height / k;
+    const x = stage.left + (stage.width - w) / 2, y = stage.top + (stage.height - h) / 2;
+    Object.assign(fly.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', borderRadius: 16 / k + 'px' });
+    return `translate(${(at.left - x).toFixed(2)}px,${(at.top - y).toFixed(2)}px) scale(${k.toFixed(5)})`;
+  }
   // Built when a phone first needs it (desktop never pays for it).
   const ensure = () => { if (!built && phoneMQ.matches) { built = true; build(''); } };
   ensure(); phoneMQ.addEventListener?.('change', ensure);
@@ -1706,32 +1812,97 @@ $('#claimForm').addEventListener('submit', e => {
   // The full-screen page: the real example, its own scroll, a way back, and its style to start from.
   const full = document.createElement('div');
   full.className = 'ex-full'; full.setAttribute('role', 'dialog'); full.setAttribute('aria-modal', 'true'); full.setAttribute('aria-label', 'Example page');
-  full.innerHTML = `<div class="ex-full-bar"><button type="button" data-close>‹ Examples</button><small></small></div><iframe title="Example page"></iframe><div class="ex-full-cta"><p>A fictional example. At launch a published page shows the basics; stats and some sections stay in your Studio for now.</p><a href="#">Start with this style</a></div>`;
+  full.innerHTML = `<div class="ex-full-bar"><button type="button" data-close>‹ Examples</button><button type="button" class="ex-about" aria-expanded="false" aria-controls="exNote">Fictional example<i aria-hidden="true">i</i></button></div><p class="ex-note" id="exNote" role="status" hidden></p><div class="ex-full-stage"><iframe title="Example page"></iframe></div><div class="ex-full-cta"><p class="ex-looks-label" id="exLooksLabel">Try all five looks</p><div class="look-row" role="group" aria-labelledby="exLooksLabel">${lookButtons()}</div><a href="#">Start with this style</a></div>`;
   document.body.appendChild(full);
-  const frame = full.querySelector('iframe'), tag = full.querySelector('small'), start = full.querySelector('.ex-full-cta a'), close = full.querySelector('[data-close]');
-  let opener = null;
+  const frame = full.querySelector('iframe'), about = full.querySelector('.ex-about'), note = full.querySelector('.ex-note'), start = full.querySelector('.ex-full-cta a'), close = full.querySelector('[data-close]');
+  const looks = full.querySelector('.look-row');
+  let opener = null, own = null, openToken = 0, waiting = 0;
+  const show = (s) => {
+    start.href = startUrl(s);
+    start.textContent = `Start with ${s.style}`;
+    full.style.setProperty('--ex-bg', s.bg);
+    frame.title = `${s.name}'s page, ${s.style} look`;
+    markLook(looks, s.p.design.look);
+  };
+  const isOpen = () => full.classList.contains('is-in');
+  const setNote = (open) => { note.hidden = !open; note.textContent = open ? 'This athlete isn’t real. At launch a published page shows the basics; stats and some sections stay in your Studio for now.' : ''; about.setAttribute('aria-expanded', String(open)); };
+  about.addEventListener('click', () => setNote(note.hidden));
+  // A tap anywhere else puts the note away; a tap inside the example page only shows as this window losing focus.
+  full.addEventListener('click', e => { if (!e.target.closest('.ex-about, .ex-note')) setNote(false); });
+  addEventListener('blur', () => setNote(false));
+  /** The live page is up (or taking too long): it fades in and the card on top fades away. */
+  function showPage() {
+    clearTimeout(waiting);
+    full.classList.remove('is-swapping');
+    if (isOpen()) hintLooks(looks);
+    if (!isOpen() || fly.hidden || flight) return;
+    fly.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { if (isOpen()) { fly.hidden = true; fly.getAnimations().forEach(a => a.cancel()); } };
+  }
+  const blank = () => /^(about:blank)?$/.test(frame.getAttribute('src') || '');
+  frame.addEventListener('load', () => { if (!blank()) showPage(); });
+  looks.addEventListener('click', e => {
+    const b = e.target.closest('[data-look]'); if (!b || !own || b.getAttribute('aria-pressed') === 'true') return;
+    const s = inLook(own, b.dataset.look);
+    stopHint(looks);
+    openToken++; // a look pressed while the card is still growing: that look loads, not the first one
+    if (flight) flight.finish();
+    show(s); full.classList.add('is-swapping');
+    if (blank()) frame.src = pageUrl(s, '&embed=1&intro=never');
+    else frame.contentWindow.location.replace(new URL(pageUrl(s, '&embed=1&intro=never'), location.href)); // Back never steps through looks
+    clearTimeout(waiting); waiting = setTimeout(showPage, 5000);
+  });
   // Everything behind the dialog (bar, page, footer) is out of reach while it's open (Astra v1.9 #6).
   const behind = () => [...document.body.children].filter(n => n !== full && n.tagName !== 'SCRIPT');
   const shut = () => {
-    if (!full.classList.contains('is-in')) return;
+    if (!isOpen()) return;
+    // Where the card is right now: closed while it's still growing, it turns back from mid-air.
+    const now = getComputedStyle(fly), from = fly.hidden ? null : { transform: now.transform, opacity: +now.opacity }, midOpen = !!flight;
+    openToken++; clearTimeout(waiting); setNote(false);
     full.classList.remove('is-in'); document.body.style.overflow = '';
     behind().forEach(n => n.removeAttribute('inert'));
     setTimeout(() => { if (!full.classList.contains('is-in')) frame.src = 'about:blank'; }, 450);
     (phoneMQ.matches ? opener : document.querySelector('#carousel .card[tabindex="0"]'))?.focus({ preventScroll: true });
+    const slot = flySlot, r = slot && slot.isConnected && slot.parentElement.getBoundingClientRect();
+    if (reduced || !r || !phoneMQ.matches || r.right < 0 || r.left > innerWidth || r.bottom < 0 || r.top > innerHeight) return settleFly();
+    if (flight) { flight.onfinish = null; flight = null; }
+    const home = layFly(slot.parentElement);
+    fly.hidden = false;
+    fly.getAnimations().forEach(a => a.cancel());
+    fly.animate([{ opacity: from ? from.opacity : 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
+    flight = fly.animate([{ transform: from ? from.transform : 'none' }, { transform: home }], { duration: midOpen ? 320 : 420, easing: midOpen ? EASE_OUT : 'cubic-bezier(.5,0,.15,1)', fill: 'both' });
+    flight.onfinish = settleFly;
   };
   row.addEventListener('click', e => {
     const b = e.target.closest('[data-slug]'); if (!b) return;
     const s = SITES.find(x => x.slug === b.dataset.slug); if (!s) return;
-    opener = b;
-    tag.textContent = `Example · ${s.style} · ${s.sport}`;
-    start.href = `${STUDIO}studio.html?start=1&from=${encodeURIComponent(s.slug)}`;
-    start.textContent = `Start with ${s.style}`;
-    frame.src = `${STUDIO}site.html?ex=${encodeURIComponent(s.slug)}&embed=1`;
+    if (isOpen()) return;
+    settleFly(); // another card still on its way home lands now
+    const token = ++openToken;
+    opener = b; own = s; show(s);
+    full.classList.add('is-swapping'); // the page stays unseen until it has loaded; the card stands in for it
     document.body.style.overflow = 'hidden';
     behind().forEach(n => n.setAttribute('inert', ''));
-    // Focus moves in once the dialog is visible (a hidden button can't take focus).
-    requestAnimationFrame(() => { full.classList.add('is-in'); close.focus({ preventScroll: true }); });
+    // The page loads once the card has landed: loading runs on this page's own thread and would cost the flight frames.
+    const load = () => {
+      if (token !== openToken || !isOpen()) return;
+      frame.src = pageUrl(s, '&embed=1');
+      clearTimeout(waiting); waiting = setTimeout(showPage, 5000); // a slow connection still gets the page, eventually
+    };
+    const slot = b.querySelector('.exp-slot'), art = slot.querySelector('.ac');
+    if (!reduced && art) {
+      const over = layFly(slot);
+      fly.replaceChildren(art.cloneNode(true)); fly.hidden = false;
+      if (A.fitCards) A.fitCards(fly);
+      flySlot = art; art.style.visibility = 'hidden';
+      flight = fly.animate([{ transform: over }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'backwards' });
+      flight.onfinish = () => { flight = null; load(); };
+    }
+    full.classList.add('is-in');
+    close.focus({ preventScroll: true });
+    if (!flight) load();
   });
+  // Resized or turned with the card still standing in: it steps aside instead of sitting in the wrong place.
+  addEventListener('resize', () => { if (isOpen() && !fly.hidden && !flight) fly.hidden = true; });
   // Turned sideways past the phone layout, the dialog closes properly instead of leaving the page locked (Astra v1.9 #3).
   phoneMQ.addEventListener?.('change', () => { if (!phoneMQ.matches) shut(); });
   close.addEventListener('click', shut);

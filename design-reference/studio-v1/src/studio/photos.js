@@ -95,14 +95,25 @@
     try { const rec = await tx('readonly', (s) => s.get(ref.slice(4))); return (rec && rec.blob) || null; } catch (e) { return null; }
   }
 
-  /** Forget stored photos the saved page no longer uses (run at start, when there's no undo history). */
+  /**
+   * Forget stored photos the saved page no longer uses (run at start, when this tab has no undo history). Only when
+   * no other Studio tab is open: another tab may still bring a photo back with Undo, or be in the middle of setup
+   * with one that isn't on any page yet (Codex sweep #3). Every tab holds a shared lock while it's open; cleaning
+   * needs the lock to itself. No locks in this browser: nothing is cleaned, which only costs space.
+   */
+  const OPEN = 'athlesite-studio-open';
   async function cleanup(keep) {
+    if (!navigator.locks) return;
     try {
-      const keepIds = new Set(keep.filter(isRef).map((r) => r.slice(4)));
-      const keys = await tx('readonly', (s) => s.getAllKeys());
-      const drop = (keys || []).filter((k) => !keepIds.has(k));
-      if (drop.length) await tx('readwrite', (s) => drop.forEach((k) => s.delete(k)));
+      await navigator.locks.request(OPEN, { mode: 'exclusive', ifAvailable: true }, async (alone) => {
+        if (!alone) return;
+        const keepIds = new Set(keep().filter(isRef).map((r) => r.slice(4)));
+        const keys = await tx('readonly', (s) => s.getAllKeys());
+        const drop = (keys || []).filter((k) => !keepIds.has(k));
+        if (drop.length) await tx('readwrite', (s) => drop.forEach((k) => s.delete(k)));
+      });
     } catch (e) { /* storage unavailable: nothing to clean */ }
+    navigator.locks.request(OPEN, { mode: 'shared' }, () => new Promise(() => {})).catch(() => {}); // held until this tab closes
   }
 
   S.photos = { add, url, resolve, refsIn, isRef, sizeOf, blobOf, cleanup, SMALL, onLoaded: (fn) => listeners.add(fn) };

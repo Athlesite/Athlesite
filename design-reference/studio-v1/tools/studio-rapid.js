@@ -105,7 +105,8 @@ module.exports = async (t) => {
   await t.sleep(1500);
   t.log('edit picks', await t.ev(`return document.querySelector('.pv-frame.is-front').contentDocument.querySelectorAll('[data-studio-pick]').length`));
 
-  // 10. Play opening
+  // 10. Play opening (it's in the bar in Preview only)
+  await t.clickSel('#mode-slot [data-v=visitor]'); await t.sleep(500);
   await t.clickSel('#play');
   await t.sleep(900);
   t.log('opening running', await t.ev(`return document.querySelector('.pv-frame.is-front').contentDocument.documentElement.className`));

@@ -86,7 +86,7 @@
     const PRE = account ? 3 : 0, TOTAL = PRE + STEPS;
     const root = h(`<div class="fr" role="dialog" aria-modal="true" aria-label="Start your page">
       <header class="fr-top">
-        <div class="brand"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"><span>Studio</span></div>
+        <div class="brand"><span class="brand-tile"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"></span><span class="brand-word">Studio</span></div>
         <div class="fr-progress" role="progressbar" aria-label="Progress" aria-valuemin="1" aria-valuemax="${TOTAL}"><i></i></div>
         <div class="fr-top-end">
           <button type="button" class="link-btn fr-open">Open a page file</button>
@@ -131,7 +131,7 @@
       const p = A.createEmptyProfile(), d = p.data;
       Object.assign(d, {
         level: st.level || 'hs', firstName: st.first.trim(), lastName: st.last.trim(), sport: st.sport,
-        position: st.position.trim(), jerseyNumber: st.number.trim(),
+        position: st.position.trim(), jerseyNumber: st.sport && A.SPORT_CATALOG[st.sport] && A.SPORT_CATALOG[st.sport].number === false ? '' : st.number.trim(),
         heroPhotoUrl: st.photo ? st.photo.ref : '',
       });
       if (d.level === 'college') d.academicYear = st.year; else if (d.level === 'hs') d.classYear = st.year;
@@ -278,17 +278,18 @@
           years.hidden = false;
           years.querySelector('.fr-label').textContent = college ? 'What year are you in?' : 'What’s your class?';
           const list = college ? COLLEGE_YEARS : classYears().map(String);
-          years.querySelector('.fr-chips').innerHTML = list.map((y) => `<button type="button" class="fr-chip${st.year === y ? ' is-on' : ''}" data-y="${esc(y)}">${college ? esc(y) : `Class of ${esc(y)}`}</button>`).join('') + '<button type="button" class="fr-skip" data-y="">Skip</button>';
+          years.querySelector('.fr-chips').innerHTML = list.map((y) => `<button type="button" class="fr-chip${st.year === y ? ' is-on' : ''}" aria-pressed="${st.year === y}" data-y="${esc(y)}">${college ? esc(y) : `Class of ${esc(y)}`}</button>`).join('') + '<button type="button" class="fr-skip" data-y="">Skip</button>';
           years.classList.remove('is-new'); void years.offsetWidth; years.classList.add('is-new');
         };
         el.querySelectorAll('.fr-choice').forEach((b) => {
           b.classList.toggle('is-on', b.dataset.v === st.level);
+          b.setAttribute('aria-pressed', String(b.dataset.v === st.level)); // the answer is said, not only shown (Codex sweep #9)
           b.addEventListener('click', () => {
             if (st.level !== b.dataset.v) st.year = '';
             st.level = b.dataset.v;
             // Pros and amateurs have no class or school year to ask for: straight on to their name.
             if (st.level === 'pro' || st.level === 'amateur') { to(1); return; }
-            el.querySelectorAll('.fr-choice').forEach((x) => x.classList.toggle('is-on', x === b));
+            el.querySelectorAll('.fr-choice').forEach((x) => { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
             showYears();
             const first = years.querySelector('.fr-chip');
             if (first) first.focus({ preventScroll: true });
@@ -326,7 +327,7 @@
       // 3 · Sport
       () => {
         const el = h(`<div class="fr-step">${head(2, `What do you play${st.first.trim() ? ', ' + esc(st.first.trim()) : ''}?`, 'Your page will suggest stats and links for it. Nothing gets filled in for you.')}
-          <div class="fr-chips fr-sports">${SPORTS.map((k) => `<button type="button" class="fr-chip${st.sport === k ? ' is-on' : ''}" data-v="${k}">${esc(A.SPORT_CATALOG[k].label)}</button>`).join('')}<button type="button" class="fr-chip${st.sport === 'other' ? ' is-on' : ''}" data-v="other">Something else</button></div>
+          <div class="fr-chips fr-sports" role="group" aria-label="Sport">${SPORTS.map((k) => `<button type="button" class="fr-chip${st.sport === k ? ' is-on' : ''}" aria-pressed="${st.sport === k}" data-v="${k}">${esc(A.SPORT_CATALOG[k].label)}</button>`).join('')}<button type="button" class="fr-chip${st.sport === 'other' ? ' is-on' : ''}" aria-pressed="${st.sport === 'other'}" data-v="other">Something else</button></div>
           <div class="fr-actions"><button type="button" class="fr-skip">Skip</button></div>
         </div>`);
         el.querySelector('.fr-sports').addEventListener('click', (e) => {
@@ -481,7 +482,7 @@
     let email = '', sentAt = 0, on = '';
     const root = h(`<div class="fr is-account is-in" role="dialog" aria-modal="true" aria-label="Log in">
       <header class="fr-top">
-        <div class="brand"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"><span>Studio</span></div>
+        <div class="brand"><span class="brand-tile"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"></span><span class="brand-word">Studio</span></div>
         <span class="fr-top-gap"></span>
         <div class="fr-top-end"><a class="link-btn" href="${HOME}">Back to Athlesite</a></div>
       </header>

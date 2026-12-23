@@ -228,6 +228,7 @@ button{font:inherit;color:inherit}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 /* The athlete's Motion: Off, the same as a visitor's reduce-motion setting. */
+.hero-name.is-stacked>span{display:block} /* a very long one-line name (site.js fitNames) */
 html[data-motion=off]{scroll-behavior:auto}
 html[data-motion=off].js [data-reveal]{opacity:1;transform:none;transition:none}
 html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}

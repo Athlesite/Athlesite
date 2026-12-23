@@ -71,7 +71,7 @@
     const hidden = [
       ['stats', filled(src.stats)], ['results', filled(src.results)], ['milestones', filled(src.milestones)], ['gallery', filled(src.gallery)],
       ['your own section', filled(src.custom && src.custom.body)], ['contact', filled(src.recruitingContact)], ['social links', Object.values(src.social || {}).some(filled)],
-      ['recruiting profiles', filled(src.profileLinks)], ['school or team', filled(src.schoolOrTeam)], ['number', filled(src.jerseyNumber)],
+      ['recruiting profiles', filled(src.profileLinks)], ['school or team', filled(src.schoolOrTeam)], ['number', filled(src.jerseyNumber) && A.sportOf(src).number !== false],
       ['tagline', filled(src.tagline)], ['GPA and major', filled(src.gpa) || filled(src.intendedMajor)], ['NIL', src.nilOpen || filled(src.nilOffers)],
     ].filter((x) => x[1]).map((x) => x[0]);
     return { shown, byYou, hidden, broken };
@@ -92,6 +92,11 @@
     // link name typed but not published yet (kept across "See it as a visitor", Astra B05). In memory only.
     let live = '', publishedView = null, publishedKey = '', publishedAt = 0, draftSlug = '';
     const pending = () => !!live && A.publicKey(get()) !== publishedKey;
+    // What the open sheet is asking the athlete to confirm: the page as a visitor would get it, and how to ask again.
+    // If the page changes underneath (another tab), what's on the sheet is never what gets published.
+    let review = null;
+    const stale = () => !!review && A.publicKey(get()) !== review.key;
+    const CHANGED = '<p class="pub-need pub-changed" role="alert">Your page changed in another tab. Check it again before you publish.</p>';
     const hasName = () => !!String(get().data.firstName || '').trim();
     const dlg = document.createElement('dialog');
     dlg.className = 'pub';
@@ -99,6 +104,32 @@
     // must not land on whatever now sits under the finger (it was Unpublish).
     let swappedAt = 0;
     const swapped = () => { swappedAt = performance.now(); };
+    // The moment a page goes live: the sheet grows to its new size, the cover rises into place, then the link
+    // and the buttons follow. Under a second, everything usable from the first frame. Calm, Off and reduced
+    // motion: it just appears.
+    let growing = null;
+    const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || ['calm', 'off'].includes(get().design.motion);
+    function arrive(fromHeight) {
+      if (still() || !dlg.open) return;
+      const card = dlg.querySelector('.pub-card'); if (!card) return;
+      card.classList.add('is-arriving');
+      const to = dlg.offsetHeight;
+      if (growing) growing.cancel();
+      if (fromHeight && Math.abs(to - fromHeight) > 2) {
+        dlg.style.overflow = 'hidden'; // no scrollbar flashing by while it grows
+        growing = dlg.animate([{ height: fromHeight + 'px' }, { height: to + 'px' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+        const g = growing, end = () => { if (growing !== g) return; growing = null; dlg.style.overflow = ''; };
+        g.onfinish = g.oncancel = end;
+        setTimeout(end, 700); // whatever happens to the animation, the sheet scrolls again
+      }
+    }
+    // The share image's own fonts, asked for while the setup is open, so the cover arrives in its real type.
+    function warmFonts() {
+      if (!A.cardFonts || !A.publicView) return;
+      const fonts = A.cardFonts(A.publicView(get()));
+      if (!fonts || document.querySelector(`link[data-card-fonts="${CSS.escape(fonts)}"]`)) return;
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = fonts; l.dataset.cardFonts = fonts; document.head.append(l);
+    }
     dlg.addEventListener('click', (e) => { if (e.detail > 1 && performance.now() - swappedAt < 600 && !e.target.closest('.pub-x')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     dlg.setAttribute('aria-labelledby', 'pub-title');
     document.body.append(dlg);
@@ -115,8 +146,15 @@
     if (subscribe) subscribe((p, change) => {
       // A different page: loaded here, from another tab (change.page), or by Undo/Redo back across an import.
       const otherPage = change && ((change.kind === 'load' && change.key !== 'other-tab') || change.page);
-      if (otherPage && live) { live = ''; publishedView = null; publishedKey = ''; publishedAt = 0; draftSlug = ''; if (dlg.open) dlg.close(); syncButton(); return; }
+      // Published or not, everything typed or reviewed here was about the last page: its link and the open sheet go
+      // too, or the next Publish would put a different athlete at the link confirmed for this one (Codex sweep #1).
+      if (otherPage) {
+        live = ''; publishedView = null; publishedKey = ''; publishedAt = 0; draftSlug = ''; review = null;
+        if (dlg.open) { dlg.close(); if (S.toast) S.toast('A different page is open here now. Choose Publish again to check it.'); }
+        syncButton(); return;
+      }
       if (live) syncButton();
+      if (dlg.open && stale()) review.again(true);
     });
     // For the visitor view and the printed sheet: the real publish date, or none (Astra T23).
     S.publishState = { live: () => live, pending, publishedAt: () => publishedAt };
@@ -129,8 +167,10 @@
     const wireName = () => { const b = dlg.querySelector('.pub-name'); if (b) b.addEventListener('click', () => { dlg.close(); if (editName) editName(); }); };
     const focusTitle = () => { const t = dlg.querySelector('#pub-title'); t.tabIndex = -1; t.focus({ preventScroll: true }); dlg.querySelector('.pub-card').scrollTop = 0; dlg.scrollTop = 0; };
 
-    function showSetup() {
+    function showSetup(changed) {
       swapped();
+      review = { key: A.publicKey(get()), again: showSetup };
+      warmFonts();
       const p = get(), d = p.data;
       // The suggestion is the name run together (jordanbell): the style the homepage and every example use.
       // The hyphenated form (jordan-bell) is the fallback when that one can't be had.
@@ -139,6 +179,7 @@
       dlg.innerHTML = `<div class="pub-card">
         <div class="pub-head"><h2 id="pub-title">Publish your page</h2>${closeBtn}</div>
         <p class="pub-sub">Choose your link, check what visitors will see, then publish. You can unpublish any time.</p>
+        ${changed === true ? CHANGED : ''}
         <label class="pub-label" for="pub-slug">Your link</label>
         <div class="pub-link"><span aria-hidden="true">athlesite.com/</span><input id="pub-slug" value="${esc(suggestion)}" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="pub-check"></div>
         <p class="pub-check" id="pub-check" aria-live="polite"></p>
@@ -167,6 +208,8 @@
       dlg.querySelector('.pub-cancel').addEventListener('click', () => dlg.close());
       go.addEventListener('click', () => {
         if (!sync().ok || !hasName()) return;
+        if (stale()) { showSetup(true); return; }
+        review = null;
         setSlug(input.value);
         live = input.value;
         publishNow();
@@ -176,8 +219,10 @@
 
     // A published page: either up to date (the link first, then more ways to share), or with private changes
     // waiting (publishing them first, then the live page and its share kit, clearly labeled; Astra T07).
-    function showLive(title) {
+    function showLive(title, changed) {
       const changes = pending();
+      review = { key: A.publicKey(get()), again: () => showLive('', true) };
+      const before = dlg.open ? dlg.offsetHeight : 0;
       // v1.10 (Willy + Astra): publishing ends on the page itself, ready to send. The share image is the hero,
       // Link / Story / QR code switch what it shows, and Copy link (blue) sits next to the phone's own Share.
       const canShare = !!navigator.share;
@@ -189,6 +234,7 @@
       dlg.innerHTML = changes ? `<div class="pub-card">
           <div class="pub-head"><h2 id="pub-title">${title || 'Publish your changes?'}</h2>${closeBtn}</div>
           <p class="pub-sub">Your page is live. The changes you’ve made since are private until you publish them.</p>
+          ${changed ? CHANGED : ''}
           <button type="button" class="link-btn pub-visit">See the changes as a visitor</button>
           ${hasName() ? '' : needName}
           <div class="pub-actions"><button type="button" class="btn btn-go pub-go pub-go-changes"${hasName() ? '' : ' disabled'}>Publish changes</button><button type="button" class="fr-skip pub-later">Not yet</button></div>
@@ -229,16 +275,17 @@
       on('.pub-story', openStory);
       on('.pub-print', printSheet);
       on('.pub-visit', () => goVisit('This is how visitors will see your page once you publish.'));
-      on('.pub-go', () => { if (!hasName()) return; publishNow(); showLive('Your changes are live'); });
+      on('.pub-go', () => { if (!hasName()) return; if (stale()) { review.again(true); return; } publishNow(); showLive('Your changes are live'); });
       on('.pub-later', () => dlg.close());
       on('.pub-done', () => dlg.close());
       on('.pub-unpub', showUnpublish);
-      if (title) focusTitle(); else (dlg.querySelector('.pub-go:not(:disabled)') || dlg.querySelector('.pub-copy')).focus({ preventScroll: true });
+      if (title) { focusTitle(); arrive(before); } else (dlg.querySelector('.pub-go:not(:disabled)') || dlg.querySelector('.pub-copy')).focus({ preventScroll: true });
     }
 
     // Unpublishing is its own step, away from Done, saying exactly what stops working (Astra T08).
     function showUnpublish() {
       swapped();
+      review = null;
       dlg.innerHTML = `<div class="pub-card">
         <div class="pub-head"><h2 id="pub-title">Unpublish athlesite.com/${esc(live)}?</h2>${closeBtn}</div>
         <p class="pub-sub">Your link and its QR code will stop opening your page. Images and PDFs you’ve already shared stay as they are. Your page stays saved here, and you can publish it again any time.</p>
