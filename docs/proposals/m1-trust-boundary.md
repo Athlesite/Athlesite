@@ -1,7 +1,7 @@
 # M1: who can open a deletion or start a cutover, and what holds against whom
 
 > **UNACCEPTED**, like the SQL it describes (`db/m1/04` to `06`). Made on 2026-12-22 from the catalog of a local
-> PostgreSQL 17.11 with all M1 files applied, before the corrections to commit `9baf93a`, and updated with them.
+> PostgreSQL 17.11 with all M1 files applied, before the corrections to commit `9baf93a`, and updated with them and with those of the founder review of pull request #54.
 > No hosted project was looked at.
 
 The rule: **no account deletion opens during a cutover, and no cutover starts while a deletion is open.**
@@ -12,6 +12,8 @@ The rule: **no account deletion opens during a cutover, and no cutover starts wh
 | --- | --- | --- |
 | `anon`, `authenticated`, `service_role` | Nothing with the four coordination tables (`account_deletions`, `private.deletion_addresses`, `private.project_state`, and unclaimed `pilot_invites`), and none of the functions below | **Permissions.** Real enforcement |
 | The future publisher | One function, once it is approved | Permissions |
+| `authenticator` and `supabase_storage_admin`, the platform's logins for the API and for Storage | Become any athlete, or `service_role`, for a request. So whoever holds one of those logins can act as any athlete. Storage's is allowed only through its membership of `authenticator` | What the platform does with them. The audit in `04` refuses if either skips row-level security, or if Storage's has any other way |
+| `cli_login_postgres`, if the Supabase CLI left it | Everything the owner can | **Never allowed.** `04` to `06` do not apply while it exists: `db/m1/README.md`, "A login of the Supabase CLI" |
 | Supabase Auth's own role | Adds, changes and removes accounts. Two triggers on `auth.users` then shut an address out | Ordinary triggers, run as part of its own statement |
 | The database owner (a founder in the SQL editor, or a migration) | **Everything**, including switching off or dropping anything here | **Nothing in the database can.** Row-level security does not apply to an owner. The triggers catch mistakes; review and both founders' agreement do the rest |
 | A maintenance session with `session_replication_role = 'replica'`, as in a data restore | Writes while ordinary triggers and foreign-key actions are skipped. Needs the owner's or a similar right | Guards marked ALWAYS below still run. The others do not |
@@ -30,7 +32,7 @@ against mistakes, and no claim beyond that is made.
 | `private.settle_deletion_address(uid, email)`, which also records a deletion for an account that is gone | Owner | **Yes** | The same |
 | Direct `insert` or `update` of `account_deletions` | Owner | Refused | `deletion:protected`, ALWAYS |
 | Removing or moving the record of an open deletion | Owner | Refused | `deletion:open`, ALWAYS |
-| Closing a deletion by hand | Owner | No | **Allowed and not checked.** No function does it yet (gate H4) |
+| Closing a deletion, by hand or by claiming to be a function | Owner | Refused | `deletion:not-complete`, ALWAYS. Nothing can show that one is complete before gate H4, so nothing closes one, and there is no setting that lets a write through |
 | **Invitations and addresses** | | | |
 | `initialize_adult_participation`: claims an invitation. The only function an athlete can use on one | Athlete | No | Takes the owner lock. Refused for an address of an open deletion |
 | `private.revoke_pilot_invite`, adding or editing an unclaimed invitation | Owner | No | Refused for an address of an open deletion, ALWAYS. Can only shut out |
@@ -80,6 +82,8 @@ with them, and what a hosted restore runs as.
 ## 5. What this does not cover
 
 - An owner who intends to get around it.
-- Superusers and Supabase's platform roles, which were not looked at.
+- Superusers, and Supabase's platform roles on a real project, which were not looked at. The question to ask one is written:
+  [`m1-hosted-role-check.sql`](m1-hosted-role-check.sql).
+- An owner who switches the guard on `account_deletions` off, closes a record, and switches it on again. `guards_off()` then sees nothing.
 - The first installation, and every project from before M1.
 - A migration's text can pass the check and still call something harmful. The check approves nothing.

@@ -10,7 +10,7 @@
 import { test, describe, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { actor, calls, END_INSTALL, openRecordOnly } from "./m1-drafts-suite.mjs";
+import { actor, calls, closeRecordOnly, END_INSTALL, openRecordOnly } from "./m1-drafts-suite.mjs";
 import { publishCalls, publisher } from "./m1-publishing-suite.mjs";
 import { prerequisiteProblems, statementsOf } from "./check-migration-cutover.mjs";
 
@@ -28,8 +28,9 @@ export const stateOf = async (db) => {
   if (row) assert.equal(row.timed, row.state === "cutover");
   return row && [row.state, row.label];
 };
-export const closeByHand = (db, uid) =>
-  db.run(`update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${uid}'`);
+/** Tests only; see closeRecordOnly. */
+export const closeForTest = (db, uid) => db.run(closeRecordOnly(`owner_user_id = '${uid}'`));
+export const closeAllForTest = (db) => db.run(closeRecordOnly("closed_at is null"));
 
 /** `open` builds a database from every M1 file and does NOT end the first installation. */
 export function projectStateSuite(open) {
@@ -73,13 +74,13 @@ export function projectStateSuite(open) {
     await db.run(END_INSTALL);
     assert.deepEqual(await stateOf(db), ["normal", null]);
     assert.equal((await openDeletion(uid)).deletion, "opened");
-    await closeByHand(db, uid);
+    await closeForTest(db, uid);
   });
 
   describe("after the installation", () => {
     // Each test starts in the normal state with no deletion open.
     beforeEach(async () => {
-      await db.run("update public.account_deletions set closed_at = clock_timestamp() where closed_at is null");
+      await closeAllForTest(db);
       const [state, label] = await stateOf(db);
       if (state === "cutover") await clear(label);
     });
@@ -113,7 +114,7 @@ export function projectStateSuite(open) {
     test("during a cutover nothing opens a deletion, whichever way it is tried", async () => {
       const [never, closed] = [await db.athlete(), await db.athlete()];
       await openDeletion(closed.uid);
-      await closeByHand(db, closed.uid);
+      await closeForTest(db, closed.uid);
       await start("m1b");
       const gone = randomUUID();
       for (const work of [
@@ -128,8 +129,6 @@ export function projectStateSuite(open) {
       }
       assert.deepEqual([await deletions(never.uid), await deletions(closed.uid), await deletions(gone)], [undefined, false, undefined]);
       assert.equal(await db.call(`private.owner_eligible('${never.uid}')`), true, "and nothing was taken from the athlete");
-      // A record that is closed opens nothing.
-      await db.run(`insert into public.account_deletions (owner_user_id, closed_at) values ('${gone}', now())`);
     });
 
     test("an open deletion stops a cutover, also when its account is gone, until it is closed", async () => {
@@ -139,14 +138,14 @@ export function projectStateSuite(open) {
       await db.run(`delete from auth.users where id = '${uid}'`);
       await refused(() => start("m1b"), "deletion:open");
       assert.equal((await openDeletion(uid)).deletion, "already_open");
-      await closeByHand(db, uid);
+      await closeForTest(db, uid);
       assert.equal((await start("m1b")).state, "cutover");
     });
 
     test("one open deletion among closed ones is enough", async () => {
       const people = [await db.user(), await db.user(), await db.user()];
       for (const { uid } of people) await openDeletion(uid);
-      for (const { uid } of [people[0], people[2]]) await closeByHand(db, uid);
+      for (const { uid } of [people[0], people[2]]) await closeForTest(db, uid);
       await refused(() => start("m1b"), "deletion:open");
     });
 
@@ -199,15 +198,64 @@ export function projectStateSuite(open) {
         await assert.rejects(db.run(sql), refusal("deletion:open"), sql);
       }
       assert.equal(await deletions(uid), true);
-      await closeByHand(db, uid);
+      await closeForTest(db, uid);
       await db.run(`delete from public.account_deletions ${where}`);
+    });
+
+    // Founder review of PR #54, finding 2. Nothing can yet prove that a deletion is complete, so
+    // nothing may say so. Before, the first of these went through, and a cutover then started.
+    test("no write closes a deletion, and no cutover starts after the attempt", async () => {
+      const NOT_COMPLETE = "deletion:not-complete";
+      const [present, gone, never] = [await db.athlete(), await db.athlete(), await db.user()];
+      for (const { uid } of [present, gone]) await openDeletion(uid);
+      await db.run(`delete from auth.users where id = '${gone.uid}'`);
+      assert.equal(await db.call(`exists (select 1 from auth.users where id = '${present.uid}')`), true);
+      const table = "public.account_deletions";
+      const attempts = [
+        ...[present, gone].flatMap(({ uid }) => [
+          `update ${table} set closed_at = clock_timestamp() where owner_user_id = '${uid}'`,
+          `update ${table} set closed_at = '-infinity', address_settled_at = now() where owner_user_id = '${uid}'`,
+          `insert into ${table} (owner_user_id) values ('${uid}') on conflict (owner_user_id) do update set closed_at = now()`,
+        ]),
+        `update ${table} set closed_at = now()`,
+        `insert into ${table} (owner_user_id, closed_at) values ('${never.uid}', now())`,
+        `insert into ${table} (owner_user_id, closed_at) values ('${randomUUID()}', now())`,
+        `merge into ${table} d using (select 1) s on d.owner_user_id = '${gone.uid}' when matched then update set closed_at = now()`,
+      ];
+      // Nor for someone who claims to be one of the functions, or skips ordinary triggers.
+      for (const claim of [
+        "", "set local athlesite.account_deletion = 'change'", "set local athlesite.project_state = 'change'",
+        "set local session_replication_role = 'replica'",
+      ]) {
+        for (const sql of attempts) {
+          await undone(async () => {
+            if (claim) await db.run(claim);
+            // An upsert is an insert first, which only the functions of 05 may do.
+            const detail = sql.includes("on conflict") && !claim.includes("account_deletion") ? "deletion:protected" : NOT_COMPLETE;
+            await assert.rejects(db.run(sql), refusal(detail), `${claim}: ${sql}`);
+          });
+        }
+      }
+      await assert.rejects(db.run(attempts[0]), refusal(NOT_COMPLETE));
+      await refused(() => start("m1b"), "deletion:open");
+      assert.deepEqual([await deletions(present.uid), await deletions(gone.uid), await deletions(never.uid)], [true, true, undefined]);
+    });
+
+    // Only this suite's helper leaves a closed record. Its time is still nobody's to change.
+    test("the time a deletion was closed cannot be changed either", async () => {
+      const { uid } = await db.user();
+      await openDeletion(uid);
+      await closeForTest(db, uid);
+      const at = `update public.account_deletions set closed_at = closed_at - interval '1 day' where owner_user_id = '${uid}'`;
+      await assert.rejects(db.run(at), refusal("deletion:not-complete"));
+      assert.deepEqual(await db.call("private.guards_off()"), [], "the helper put the guard back");
     });
 
     // INV-004.
     test("a record written by hand is refused, in either state: it would end no invitation", async () => {
       const [never, closed] = [await db.user(), await db.user()];
       await openDeletion(closed.uid);
-      await closeByHand(db, closed.uid);
+      await closeForTest(db, closed.uid);
       await db.invite(never.email);
       const open = `insert into public.account_deletions (owner_user_id) values`;
       for (const state of ["normal", "cutover"]) {
@@ -217,7 +265,7 @@ export function projectStateSuite(open) {
           `${open} ('${closed.uid}') on conflict (owner_user_id) do update set closed_at = null`,
           `update public.account_deletions set closed_at = null where owner_user_id = '${closed.uid}'`,
           `update public.account_deletions set address_settled_at = now() where owner_user_id = '${closed.uid}'`,
-          `insert into public.account_deletions (owner_user_id, closed_at, address_settled_at) values ('${never.uid}', now(), now())`,
+          `insert into public.account_deletions (owner_user_id, address_settled_at) values ('${never.uid}', now())`,
         ]) {
           await refused(() => db.run(sql), "deletion:protected");
         }
@@ -257,7 +305,7 @@ export function projectStateSuite(open) {
           });
         }
       }
-      await closeByHand(db, uid);
+      await closeForTest(db, uid);
       await db.run(attempts[0]);
     });
 
@@ -271,7 +319,7 @@ export function projectStateSuite(open) {
         await db.run("create or replace function private.guards_off() returns text[] language sql as $$ select '{}'::text[] $$");
         await assert.rejects(start("m1b"), refusal("deletion:open"));
       });
-      await closeByHand(db, uid);
+      await closeForTest(db, uid);
       const guards = await db.rows(`select t.tgrelid::regclass::text as on_table, t.tgname::text as name, t.tgenabled::text as enabled from pg_trigger t
         where not t.tgisinternal and t.tgname ~ '^(guard_|shut_out_)' order by 1, 2`);
       assert.equal(guards.length, 10);
@@ -492,7 +540,7 @@ export function projectStateSuite(open) {
       const { uid } = await db.athlete();
       const closed = await db.user();
       await openDeletion(closed.uid);
-      await closeByHand(db, closed.uid);
+      await closeForTest(db, closed.uid);
       await start("m1b");
       for (const role of ["anon", "authenticated", "service_role"]) {
         for (const sql of [
@@ -500,6 +548,7 @@ export function projectStateSuite(open) {
           "select * from private.project_state", "update private.project_state set state = 'normal', label = null, started_at = null",
           "delete from private.project_state", `insert into public.account_deletions (owner_user_id) values ('${uid}')`,
           `update public.account_deletions set closed_at = null where owner_user_id = '${closed.uid}'`, openRecordOnly(uid),
+          "update public.account_deletions set closed_at = now()",
           `select ${stateCalls.open(uid)}`, `select private.settle_deletion_address('${uid}', 'x@example.com')`,
           "delete from private.deletion_addresses",
         ]) {

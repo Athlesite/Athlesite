@@ -28,7 +28,11 @@ Copying files loses it, so the pull request must state it.
 | `9baf93a` | `06` added | REVISE, `m1-publishing-review-9baf93a.md` |
 | The source commit above | Answers the sixth | **Not reviewed** |
 
-## Files: 50, of which 11 change a file that is on `main`
+> **Added after the founder review of pull request #54 (at `6df1cdc`):** the corrections, two new files (marked **new**), a review
+> record, and `docs/ai/DECISIONS.md`. They are on a local branch on top of that commit. The pull request does not have them until both
+> founders allow it.
+
+## Files: 54, of which 12 change a file that is on `main`
 
 ### Working SQL. Not a migration (4)
 
@@ -68,10 +72,11 @@ Copying files loses it, so the pull request must state it.
 - `scripts/lifecycle/report.mjs`
 - `scripts/lifecycle/report.test.mjs`
 
-### Tests and the local PostgreSQL they use (12)
+### Tests and the local PostgreSQL they use (13)
 
 - `scripts/m1-draft-fields-suite.mjs` (changes a file on `main`)
 - `scripts/m1-drafts-suite.mjs` (changes a file on `main`)
+- `scripts/m1-hosted-role-check.test.mjs` (**new**)
 - `scripts/m1-project-state-postgres.test.mjs`
 - `scripts/m1-project-state-sql.test.mjs`
 - `scripts/m1-project-state-suite.mjs`
@@ -87,12 +92,14 @@ Copying files loses it, so the pull request must state it.
 
 - `src/lib/athlete-profile.ts` (changes a file on `main`)
 
-### Documents and review records (11)
+### Documents and review records (14)
 
 - `db/m1/README.md` (changes a file on `main`)
+- `docs/ai/DECISIONS.md` (changes a file on `main`; **new here**)
 - `docs/ai/RUNBOOK-deletion.md` (changes a file on `main`)
 - `docs/ai/RUNBOOK-m1-first-install.md`
 - `docs/proposals/m1-draft-pr-manifest.md`
+- `docs/proposals/m1-hosted-role-check.sql` (**new**. Read-only, and not run on any project)
 - `docs/proposals/m1-publishing-amendments.md`
 - `docs/proposals/m1-publishing-review-6877826.md`
 - `docs/proposals/m1-publishing-review-9baf93a.md`

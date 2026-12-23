@@ -9,8 +9,8 @@ specification governs, except for the rows marked **NOT YET INCORPORATED**.
 
 `db/m1/04_publishing.sql` implements the database half of publishing. It is **unaccepted until an
 independent security review has passed**. Codex reviewed it six times on 2026-12-22 and asked for changes each
-time; the last review is kept in `m1-publishing-review-9baf93a.md`. Section 5 says what was done about each
-finding. The latest work has not been reviewed. Section 6 is about expiry: the contract is approved, and the
+time; the sixth is kept in `m1-publishing-review-9baf93a.md`. The other founder's team then reviewed pull request #54 and asked for
+two corrections. Section 5 says what was done about each finding. Section 6 is about expiry: the contract is approved, and the
 publisher that must keep it does not exist.
 
 ## 1. Founder decisions
@@ -28,6 +28,10 @@ publisher that must keep it does not exist.
 | `published_at` on the live page, set only by commit | Amended | Yes |
 | The reviewed revisions and the revision a commit produces are kept apart | **NOT YET INCORPORATED** (it is ambiguous) | Yes: `live_revision_at_begin` and `live_revision_committed` |
 | Hidden Film and Story must not leak through the public read | Amended | Yes, see section 2 |
+| Hiding Details also hides height and weight | Amended | Yes, see section 2. The Studio's own review of what will be public comes later |
+| A username stays locked once the page has been published, also while it is unpublished | Amended, for the pilot | Yes, `slug:locked`. The app still offers to change it: a later change |
+| A first name is required to publish | Amended | Yes, `first_name:required`. The app does not say so beforehand: a later change |
+| An attempt is valid for 15 minutes | Amended, **provisional until H3** | Yes, in one place, `private.publication_lifetime()` |
 | Public design (M3) is separate, and required before the first pilot invitation | Amended. What it adds to the public read is undecided, and invariant I8 stands until it is | No. The public read is unchanged |
 | The app and SQL design lists must match design v1.10 | Amended, as a known mismatch | No. Still missing: the `sideline` cover, `layout.shade` and `motion` |
 | Draft uploads only at exact hero and profile paths | Amended | No, M1b |
@@ -47,8 +51,8 @@ reviewed.
 - **Which fields are published.** The specification says "content and design". `04` copies only what the
   public read returns, plus the design. School, recruiting, NIL, social and profile-photo fields are not
   copied, and values already on the live row are left alone.
-- **Hidden sections.** The public read returns the story and film links whatever the design says, so commit
-  stores them **empty** when hidden. The draft keeps them. A section also counts as hidden when the athlete's
+- **Hidden sections.** The public read returns the story, the film links, height and weight whatever the design says, so
+  commit stores them **empty** when Story, Film or Details is hidden. City, state and class year are not part of that: the cover shows them. The draft keeps them. A section also counts as hidden when the athlete's
   own section order leaves it out, because the page does not show it then either. Malformed settings count as
   hidden.
 - **Links without an address** are not published.
@@ -59,14 +63,14 @@ reviewed.
   one has established. Cleanup must treat empty as "not yet".
 - **New errors:** `PT503` publishing is off, `PT429` too many attempts. A `PT409` names its cause.
 
-## 3. Provisional, or waiting for the founders
+## 3. Answered by the founders after the review of pull request #54 (2026-12-22)
 
-| Question | What `04` does until answered |
-| --- | --- |
-| May an athlete change a username that has been public? | No, even while unpublished. Deleting the live page still frees it |
-| Is a first name required to publish? | Yes |
-| Should hiding Details also hide height and weight? | **No. They stay readable through the public read.** Decide before the pilot |
-| How long is an attempt valid? | 15 minutes, **provisional**. Only hosted gate H3 can set it. Nothing was inferred from local tests |
+| Question | Answer | Here, or later |
+| --- | --- | --- |
+| May an athlete change a username that has been public? | No, for the pilot, even while unpublished | Already in `04`. Deleting the live page still frees it, which nobody was asked about. The editor on `main` still lets a username change. Until M1 is installed that is the rule there: an application change, with M1 |
+| Is a first name required to publish? | Yes | Already in `04`. A draft may still be saved without one. Saying so in the editor and the Studio is an application change |
+| Should hiding Details also hide height and weight? | Yes, publishing leaves them out | **Added to `04` here.** A page that is already public changes when it is next published. Showing the athlete what will be public is Studio work. If M3 adds other Details fields to the public read, it must hide them the same way |
+| How long is an attempt valid? | 15 minutes, **provisional** | Already in `04`. Only hosted gate H3 can confirm it. Nothing was inferred from local tests |
 
 ## 4. Still needed before anyone can publish
 
@@ -80,7 +84,7 @@ Each needs its own approval:
 5. The cleanup sweeper, its schedule, and the bounds from H3 and H4. Until it exists, replaced and unpublished
    photo copies would stay in the bucket.
 6. Draft photo access: M1b with the decisions above, then H1-D and H1-R.
-7. Closing an account deletion, a tool that removes an account completely, quarantine of the old bucket, and the
+7. Closing an account deletion, **before the first one is opened** (section 5, the founder review), a tool that removes an account completely, quarantine of the old bucket, and the
    single final migration.
 8. M3 and the v1.10 design lists.
    Separately, no account can be deleted on any project until the founders approve a way to keep a cutover out
@@ -88,7 +92,7 @@ Each needs its own approval:
    founders' own freeze: `RUNBOOK-m1-first-install.md`, which is not approved yet.
 9. Hosted concurrency (H5) and migration tests (H6), then a founder turning the switch on.
 
-## 5. The six reviews of 2026-12-22, each REVISE
+## 5. The six reviews of 2026-12-22, each REVISE, and the founder review
 
 ### The first and second: commits `dd0ef73` and `55d6f2a`
 
@@ -165,6 +169,15 @@ The first to look at `06`. Its record is [`m1-publishing-review-9baf93a.md`](m1-
 | MIG-001 nothing noticed a migration without the check | `scripts/check-migration-cutover.mjs`, in CI | It is in the change it checks, so it approves nothing. A real approval lives outside this repository |
 | INSTALL-001 the freeze had no upload drain, second look or way back | All three are in `RUNBOOK-m1-first-install.md` | **Blocked: how to stop uploads, and H4.** The runbook itself needs both founders' approval |
 | RELEASE-001, RELEASE-002 the proposed pull request left out the SQL guard and had broken links | [`m1-draft-pr-manifest.md`](m1-draft-pr-manifest.md) | No pull request exists |
+
+### The founder review of pull request #54, at `6df1cdc`
+
+It confirmed the expiry contract, the M1b wording, `published_at`, hidden Film and Story, and how deletions and cutovers are kept apart.
+
+| Finding | What was done | What is left |
+| --- | --- | --- |
+| FR-1 `04` refused a hosted project because `supabase_storage_admin` belongs to `authenticator` | That one role is allowed, by its exact name, for that one membership. Named as before: any other way it could act as an athlete, the right to pass the membership on, a grant of its own, becoming the owner, and every other role in the same place. New: it is named if it skips row-level security | **Hosted.** The membership is known from the founder's report and Supabase's public source. [`m1-hosted-role-check.sql`](m1-hosted-role-check.sql) is written and was not run. `cli_login_postgres` is refused, and could stop the release itself: `db/m1/README.md` |
+| FR-2 `closed_at` could be written by hand with the Auth user still there, and a cutover then started | Every write that closes a deletion is refused, and `06` does not install where one was already closed | `close_account_deletion` and gate H4. **Until that function is installed, an open deletion stops every later migration, also its own** |
 
 ## 6. Expiry: when must an attempt still be valid?
 

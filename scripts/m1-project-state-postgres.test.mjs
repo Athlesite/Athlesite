@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import {
   actor, BASE_SQL, calls, END_INSTALL, INVITATION_SQL, M1_SQL, openRecordOnly, PROJECT_STATE_SQL, PUBLISHING_SQL,
 } from "./m1-drafts-suite.mjs";
-import { closeByHand, projectStateSuite, refusal, stateCalls, stateOf } from "./m1-project-state-suite.mjs";
+import { closeAllForTest, closeForTest, projectStateSuite, refusal, stateCalls, stateOf } from "./m1-project-state-suite.mjs";
 import { publishCalls, publisher } from "./m1-publishing-suite.mjs";
 import { RUN_POSTGRES_TESTS, startPostgres } from "./postgres-container.mjs";
 
@@ -140,7 +140,11 @@ describe("project state races", { skip }, () => {
       const { uid } = await db.user();
       assert.deepEqual(await overlap(inserted(uid), installed), refusal("deletion:open"));
       assert.equal(await db.call("to_regclass('private.project_state') is null"), true);
-      await closeByHand(db, uid);
+      // Without this file nothing stops it. Closed by hand, nobody can say that it was complete.
+      await db.run(`update public.account_deletions set closed_at = now() where owner_user_id = '${uid}'`);
+      assert.deepEqual(await settle(installed(first)), refusal("deletion:not-complete"));
+      assert.equal(await db.call("to_regclass('private.project_state') is null"), true);
+      await db.run(`delete from public.account_deletions where owner_user_id = '${uid}'`);
     });
 
     test("a deletion that waits for the file finds the cutover", async () => {
@@ -155,7 +159,7 @@ describe("project state races", { skip }, () => {
   describe("two sessions", () => {
     twoSessions();
     beforeEach(async () => {
-      await db.run("update public.account_deletions set closed_at = clock_timestamp() where closed_at is null");
+      await closeAllForTest(db);
       const [state, label] = await stateOf(db);
       if (state === "cutover") await db.call(stateCalls.clear(label));
     });
@@ -172,7 +176,7 @@ describe("project state races", { skip }, () => {
         if (name.startsWith("settling")) await db.run(`delete from auth.users where id = '${uid}'`);
         if (name.startsWith("a closed")) {
           await openDeletion(uid)(db);
-          await closeByHand(db, uid);
+          await closeForTest(db, uid);
         }
         return uid;
       };
@@ -202,7 +206,7 @@ describe("project state races", { skip }, () => {
         for (const end of [rollback, killed]) {
           assert.equal((await overlap(start("m1b"), opening(await target()), end)).code, undefined);
           assert.deepEqual([await stateOf(db), await opened()], [["normal", null], 1]);
-          await db.run("update public.account_deletions set closed_at = now() where closed_at is null");
+          await closeAllForTest(db);
           await first.close();
           first = connect(server);
         }
@@ -231,9 +235,26 @@ describe("project state races", { skip }, () => {
       };
       const [one, two] = [await db.user(), await db.user()];
       assert.deepEqual(await overlap(openDeletion(one.uid), byHand), refusal("deletion:open"));
-      await closeByHand(db, one.uid);
+      await closeForTest(db, one.uid);
       assert.deepEqual(await overlap(byHand, openDeletion(two.uid)), refusal("project-state:cutover"));
       assert.deepEqual([await stateOf(db), await opened()], [["cutover", "by-hand"], 0]);
+    });
+
+    // Founder review of PR #54, finding 2, with the cutover waiting while it is tried.
+    test("closing a deletion by hand does not let a waiting cutover through", async () => {
+      const { uid } = await db.user();
+      const close = `update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${uid}'`;
+      const openAndClose = async (s) => {
+        await openDeletion(uid)(s);
+        await s.run("savepoint opened");
+        await assert.rejects(s.run(close), refusal("deletion:not-complete"));
+        await s.run("rollback to savepoint opened");
+      };
+      assert.deepEqual(await overlap(openAndClose, start("m1b")), refusal("deletion:open"));
+      // And while it is already open, by one session, as another starts the cutover.
+      const [closing, starting] = await Promise.all([settle(first.run(close)), settle(start("m1b")(second))]);
+      assert.deepEqual([closing, starting], [refusal("deletion:not-complete"), refusal("deletion:open")]);
+      assert.deepEqual([await stateOf(db), await opened()], [["normal", null], 1]);
     });
 
     test("two cutovers at once: one starts, the other is refused", async () => {
@@ -370,9 +391,9 @@ describe("project state races", { skip }, () => {
           const both = await pair();
           const result = await overlap(openDeletion(both.a.uid), openDeletion(both.b.uid));
           assert.deepEqual(result.value, { deletion: "opened", unclaimed_invitation: "already_revoked" });
-          await closeByHand(db, both[order[0]].uid);
+          await closeForTest(db, both[order[0]].uid);
           await assert.rejects(giveBack(both.email), refusal("deletion:open"));
-          await closeByHand(db, both[order[1]].uid);
+          await closeForTest(db, both[order[1]].uid);
           await giveBack(both.email);
         }
       });
@@ -381,14 +402,14 @@ describe("project state races", { skip }, () => {
         const { a, b, email } = await pair();
         const result = await overlap(openDeletion(a.uid), openDeletion(b.uid), rollback);
         assert.deepEqual(result.value, { deletion: "opened", unclaimed_invitation: "revoked" });
-        await closeByHand(db, b.uid);
+        await closeForTest(db, b.uid);
         await giveBack(email);
       });
 
       test("the second is opened while a founder gives the address back after the first was closed", async () => {
         const { a, b, email } = await pair();
         await openDeletion(a.uid)(db);
-        await closeByHand(db, a.uid);
+        await closeForTest(db, a.uid);
         const back = (s) => s.run(`update public.pilot_invites set revoked_at = null where email = '${email}'`);
         assert.deepEqual((await overlap(back, openDeletion(b.uid))).value, { deletion: "opened", unclaimed_invitation: "revoked" });
         await assert.rejects(giveBack(email), refusal("deletion:open"));
@@ -406,7 +427,7 @@ describe("project state races", { skip }, () => {
     before(async () => {
       sessions = Array.from({ length: 10 }, () => connect(server));
       for (const s of sessions) await s.run("set deadlock_timeout = '50ms'");
-      await db.run("update public.account_deletions set closed_at = clock_timestamp() where closed_at is null");
+      await closeAllForTest(db);
       const [state, label] = await stateOf(db);
       if (state === "cutover") await db.call(stateCalls.clear(label));
     });
@@ -417,7 +438,7 @@ describe("project state races", { skip }, () => {
         const pair = [await db.user(), await db.user()];
         for (const { uid } of pair) {
           await db.call(stateCalls.open(uid));
-          await closeByHand(db, uid);
+          await closeForTest(db, uid);
         }
         // They swap addresses: each deletion now has one address recorded and the other to add.
         await db.run(`update auth.users set email = case id when '${pair[0].uid}' then '${pair[1].email}' else '${pair[0].email}' end
@@ -427,7 +448,7 @@ describe("project state races", { skip }, () => {
           assert.equal(code, undefined, `round ${round}`);
           assert.deepEqual(value, { deletion: "opened", unclaimed_invitation: "already_revoked" });
         }
-        for (const { uid } of pair) await closeByHand(db, uid);
+        for (const { uid } of pair) await closeForTest(db, uid);
       }
     });
 
@@ -515,7 +536,7 @@ describe("project state races", { skip }, () => {
         }
         await both(db);
         assert.deepEqual(await stateOf(db), ["normal", null]);
-        await db.run("update public.account_deletions set closed_at = clock_timestamp() where closed_at is null");
+        await closeAllForTest(db);
         await db.call(publishCalls.switchTo(true));
       }
       assert.equal(await deadlocks(), start);

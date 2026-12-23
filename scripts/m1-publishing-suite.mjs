@@ -12,7 +12,7 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DEFAULT_DESIGN } from "../db/m1/draft-fields.cases.mjs";
-import { actor, calls, fieldsFor, openRecordOnly } from "./m1-drafts-suite.mjs";
+import { actor, calls, closeRecordOnly, fieldsFor, openRecordOnly } from "./m1-drafts-suite.mjs";
 
 export const HASH = "a1".repeat(32);
 export const BUCKET = "athlete-media-published";
@@ -356,33 +356,55 @@ export function publishingSuite(open) {
 
     const FILM = [{ label: "Hidden film", url: "https://example.com/hidden" }];
     const others = ["stats", "results", "custom", "milestones", "gallery", "nil", "details"];
-    for (const [name, design, film, story] of [
-      ["neither hidden", {}, true, true],
-      ["film hidden", { hidden: ["film"] }, false, true],
-      ["story hidden", { hidden: ["gallery", "story"] }, true, false],
-      ["both hidden", { hidden: ["story", "film"] }, false, false],
-      ["other sections hidden", { hidden: others }, true, true],
-      ["an order with both", { order: ["film", "story"] }, true, true],
-      ["film left out of the order", { order: ["story", "details"] }, false, true],
-      ["story left out of the order", { order: ["film"] }, true, false],
-      ["hidden and in the order", { order: ["film", "story"], hidden: ["film"] }, false, true],
+    // Height and weight are part of Details (founder decision, 2026-12-22).
+    for (const [name, design, film, story, details] of [
+      ["nothing hidden", {}, true, true, true],
+      ["film hidden", { hidden: ["film"] }, false, true, true],
+      ["story hidden", { hidden: ["gallery", "story"] }, true, false, true],
+      ["film and story hidden", { hidden: ["story", "film"] }, false, false, true],
+      ["details hidden", { hidden: ["details"] }, true, true, false],
+      ["every other section hidden", { hidden: others }, true, true, false],
+      ["all three hidden", { hidden: ["details", "film", "story"] }, false, false, false],
+      ["an order with all three", { order: ["details", "film", "story"] }, true, true, true],
+      ["details left out of the order", { order: ["film", "story"] }, true, true, false],
+      ["film left out of the order", { order: ["story", "details"] }, false, true, true],
+      ["only film in the order", { order: ["film"] }, true, false, false],
+      ["hidden and in the order", { order: ["film", "story", "details"], hidden: ["film", "details"] }, false, true, false],
     ]) {
       test(`the public page never carries a section it does not show: ${name}`, async () => {
         const { uid, slug } = await db.athleteWithDraft({
-          bio: "Hidden story", highlight_links: FILM, design_settings: { ...DEFAULT_DESIGN, ...design },
+          bio: "Hidden story", highlight_links: FILM, height_in: 71, weight_lb: 183, design_settings: { ...DEFAULT_DESIGN, ...design },
         });
         await db.publishDraft(uid);
         const [page] = await db.publicPage(slug);
         assert.equal(page.bio, story ? "Hidden story" : "");
         assert.deepEqual(page.highlight_links, film ? FILM : []);
-        const live = JSON.stringify(await db.liveOf(uid));
+        assert.deepEqual([page.height_in, page.weight_lb], details ? [71, 183] : [null, null]);
+        const row = await db.liveOf(uid);
+        assert.deepEqual([row.height_in, row.weight_lb], [page.height_in, page.weight_lb]);
+        const live = JSON.stringify(row);
         if (!story) assert.ok(!live.includes("Hidden story"));
         if (!film) assert.ok(!live.includes("Hidden film") && !live.includes("example.com/hidden"));
         const draft = await db.draftOf(uid);
         assert.equal(draft.bio, "Hidden story");
         assert.deepEqual(draft.highlight_links, FILM);
+        assert.deepEqual([draft.height_in, draft.weight_lb], [71, 183]);
       });
     }
+
+    test("hiding Details takes height and weight off a page that shows them; showing it brings them back", async () => {
+      const { uid, slug } = await db.athleteWithDraft({ height_in: 71, weight_lb: 183 });
+      const shown = async () => {
+        await db.publishDraft(uid);
+        const [page] = await db.publicPage(slug);
+        return [page.height_in, page.weight_lb];
+      };
+      assert.deepEqual(await shown(), [71, 183]);
+      await db.save(uid, { design_settings: { ...DEFAULT_DESIGN, hidden: ["details"] } });
+      assert.deepEqual(await shown(), [null, null]);
+      await db.save(uid, { design_settings: DEFAULT_DESIGN });
+      assert.deepEqual(await shown(), [71, 183]);
+    });
 
     test("hiding a section later removes it from the page; showing it brings it back", async () => {
       const { uid, slug } = await db.athleteWithDraft({ bio: "Story" });
@@ -989,6 +1011,104 @@ export function publishingSuite(open) {
       assert.equal((await db.call(publishCalls.switchTo(true))).enabled, true);
     });
 
+    /**
+     * Founder review of PR #54, finding 1. Hosted Supabase makes supabase_storage_admin a member of
+     * authenticator, and the audit refused to install because of it. These are the attributes and the
+     * membership of Supabase's public source and of the founder's report, not a copy of a hosted project.
+     */
+    async function withStorageLogin(work) {
+      await db.run("create role authenticator nologin noinherit");
+      await db.run("create role supabase_storage_admin nologin noinherit createrole");
+      try {
+        await db.run("grant anon, authenticated, service_role to authenticator");
+        await db.run("grant authenticator to supabase_storage_admin");
+        await work();
+      } finally {
+        await dropRole("supabase_storage_admin");
+        await dropRole("authenticator");
+      }
+      assert.deepEqual(await writers(), []);
+    }
+
+    test("the platform's Storage login may be a member of the API's login", async () => {
+      await withStorageLogin(async () => {
+        assert.equal(await db.call("pg_has_role('supabase_storage_admin', 'authenticated', 'member')"), true);
+        assert.deepEqual(await writers(), []);
+        // What 04, 05 and 06 end with.
+        await db.call("private.require_no_unexpected_access()");
+        assert.equal((await db.call(publishCalls.switchTo(true))).enabled, true);
+      });
+    });
+
+    test("the Storage login is let through for that one membership and nothing else", async () => {
+      const commit = "public.commit_publication(uuid,uuid)";
+      const storage = "supabase_storage_admin";
+      const asAthlete = `${storage}:member:authenticated`;
+      const owner = await db.call("(select pg_get_userbyid(relowner)::text from pg_class where oid = 'public.athlete_profiles'::regclass)");
+      const everyTable = (role, names) => names.map((name) => `${role}:owner:${name}`);
+      await withStorageLogin(async () => {
+        await db.run("create role test_group nologin");
+        try {
+          for (const { grant, undo, found } of [
+            // Another way to become an athlete, beside the one allowed.
+            { grant: `grant authenticated to ${storage}`, undo: `revoke authenticated from ${storage}`, found: [asAthlete] },
+            { grant: `grant authenticated to ${storage} with inherit false`, undo: `revoke authenticated from ${storage}`, found: [asAthlete] },
+            { grant: `grant authenticated to ${storage} with inherit false, set false`, undo: `revoke authenticated from ${storage}`, found: [asAthlete] },
+            {
+              grant: `grant authenticated to test_group; grant test_group to ${storage}`,
+              undo: `revoke test_group from ${storage}; revoke authenticated from test_group`, found: [asAthlete, "test_group:member:authenticated"],
+            },
+            {
+              grant: `grant authenticator to test_group; grant test_group to ${storage}`,
+              undo: `revoke test_group from ${storage}; revoke authenticator from test_group`, found: [asAthlete, "test_group:member:authenticated"],
+            },
+            // It could then hand the membership on.
+            { grant: `grant authenticator to ${storage} with admin option`, undo: `revoke admin option for authenticator from ${storage}`, found: [asAthlete] },
+            // Without the membership allowed, the other one is still refused.
+            {
+              grant: `revoke authenticator from ${storage}; grant authenticated to ${storage}`,
+              undo: `revoke authenticated from ${storage}; grant authenticator to ${storage}`, found: [asAthlete],
+            },
+            // Row-level security is what keeps it to one athlete's rows at a time.
+            { grant: `alter role ${storage} bypassrls`, undo: `alter role ${storage} nobypassrls`, found: [`${storage}:attribute:bypassrls`] },
+            { grant: `grant pg_write_all_data to ${storage}`, undo: `revoke pg_write_all_data from ${storage}`, found: [`${storage}:member:pg_write_all_data`] },
+            // The owner here is a superuser, who can be anyone, so this is a second way as well.
+            { grant: `grant "${owner}" to ${storage}`, undo: `revoke "${owner}" from ${storage}`, found: [asAthlete, ...everyTable(storage, await owned())] },
+            {
+              grant: `grant update on public.athlete_profiles to ${storage}`, undo: `revoke update on public.athlete_profiles from ${storage}`,
+              found: [`${storage}:UPDATE:athlete_profiles`],
+            },
+            {
+              grant: `grant delete on public.athlete_profiles to ${storage}`, undo: `revoke delete on public.athlete_profiles from ${storage}`,
+              found: [`${storage}:DELETE:athlete_profiles`],
+            },
+            { grant: `grant execute on function ${commit} to ${storage}`, undo: `revoke execute on function ${commit} from ${storage}`, found: [`${storage}:EXECUTE:${commit}`] },
+            // Nobody else, whatever they are called and however they get there.
+            { grant: "grant authenticator to test_group", undo: "revoke authenticator from test_group", found: ["test_group:member:authenticated"] },
+            { grant: `grant ${storage} to test_group`, undo: `revoke ${storage} from test_group`, found: ["test_group:member:authenticated"] },
+            ...["supabase_storage_admin2", "Supabase_Storage_Admin", "supabase_admin2", "supabase_realtime_admin", "cli_login_postgres"].map((name) => ({
+              grant: `create role "${name}" nologin noinherit; grant authenticator to "${name}"`,
+              undo: `drop role "${name}"`, found: [`${name}:member:authenticated`],
+            })),
+            // The login the Supabase CLI makes for itself: a member of the owner.
+            {
+              grant: `create role cli_login_postgres nologin noinherit; grant "${owner}" to cli_login_postgres`,
+              undo: "drop role cli_login_postgres", found: everyTable("cli_login_postgres", await owned()),
+            },
+          ]) {
+            for (const part of grant.split("; ")) await db.run(part);
+            const detail = found.toSorted().join(", ");
+            await assert.rejects(db.call(publishCalls.switchTo(true)), { code: "55000", detail }, grant);
+            await assert.rejects(db.call("private.require_no_unexpected_access()"), { code: "55000", detail }, grant);
+            for (const part of undo.split("; ")) await db.run(part);
+            assert.deepEqual(await writers(), [], undo);
+          }
+        } finally {
+          await dropRole("test_group");
+        }
+      });
+    });
+
     test("any role that can become the owner is named, not only a client role", async () => {
       const owner = await db.call("(select pg_get_userbyid(relowner)::text from pg_class where oid = 'public.athlete_profiles'::regclass)");
       await db.run("create role test_other nologin");
@@ -1162,7 +1282,7 @@ export function publishingSuite(open) {
         const never = await db.user();
         const closed = await db.user();
         await open(closed.uid);
-        await db.run(`update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${closed.uid}'`);
+        await db.run(closeRecordOnly(`owner_user_id = '${closed.uid}'`));
         for (const { uid, email } of [never, closed]) {
           await db.invite(`next-${email}`);
           await changeEmail(uid, `next-${email}`);
@@ -1189,7 +1309,7 @@ export function publishingSuite(open) {
         await removeUser(uid);
         assert.deepEqual(await open(uid), { deletion: "already_open", unclaimed_invitation: "already_settled" });
         // Opened a second time, with nobody left to ask for the address it has now.
-        await db.run(`update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${uid}'`);
+        await db.run(closeRecordOnly(`owner_user_id = '${uid}'`));
         assert.equal((await inviteOf(email)).shut_out_by, uid);
         for (const deletion of ["opened", "already_open"]) {
           assert.deepEqual(await open(uid), { deletion, unclaimed_invitation: "address_unknown" });
@@ -1218,8 +1338,8 @@ export function publishingSuite(open) {
       const restoreUser = (uid, email, { confirmed = true, deleted = false } = {}) => db.run(`
         insert into auth.users (id, email, email_confirmed_at, deleted_at)
         values ('${uid}', '${email}', ${confirmed ? "now()" : "null"}, ${deleted ? "now()" : "null"})`);
-      const closeByHand = (uid) =>
-        db.run(`update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${uid}'`);
+      const closeForTest = (uid) =>
+        db.run(closeRecordOnly(`owner_user_id = '${uid}'`));
       const giveBack = (email) => db.run(`update public.pilot_invites set revoked_at = null where email = '${email}'`);
 
       test("an account made again under a uid being deleted has its new address shut out", async () => {
@@ -1247,7 +1367,7 @@ export function publishingSuite(open) {
         const closed = await db.user();
         await open(closed.uid);
         await removeUser(closed.uid);
-        await closeByHand(closed.uid);
+        await closeForTest(closed.uid);
         for (const uid of [never, closed.uid]) {
           const email = `new-${uid}@example.com`;
           await db.invite(email);
@@ -1268,7 +1388,7 @@ export function publishingSuite(open) {
             assert.equal((await open(uid)).unclaimed_invitation, "already_settled");
             people.push(uid);
           }
-          await closeByHand(people[firstClosed]);
+          await closeForTest(people[firstClosed]);
           for (const sql of [
             `update public.pilot_invites set revoked_at = null where email = '${email}'`,
             `delete from public.pilot_invites where email = '${email}'`,
@@ -1278,7 +1398,7 @@ export function publishingSuite(open) {
           }
           assert.equal(await signUpAgain(email), "refused");
           await db.run(`delete from auth.users where email = '${email}'`);
-          await closeByHand(people[1 - firstClosed]);
+          await closeForTest(people[1 - firstClosed]);
           assert.equal(await signUpAgain(email), "refused", "closing alone restores nothing");
           await db.run(`delete from auth.users where email = '${email}'`);
           await giveBack(email);
@@ -1295,7 +1415,7 @@ export function publishingSuite(open) {
           await changeEmail(uid, `after-${uid}@example.com`);
           await removeUser(uid);
         }
-        await closeByHand(one.uid);
+        await closeForTest(one.uid);
         await assert.rejects(giveBack(shared), { code: "55000" });
         await assert.rejects(giveBack(two.email), { code: "55000" });
         await giveBack(one.email);
@@ -1335,7 +1455,7 @@ export function publishingSuite(open) {
         // The other account is not held by it: it can lose its invitation, or be deleted.
         assert.equal(await db.call(`private.revoke_pilot_invite('${other.email}')`), "revoked");
         assert.equal((await open(other.uid)).deletion, "opened");
-        await closeByHand(other.uid);
+        await closeForTest(other.uid);
         // As a future closing would remove it.
         await db.run("begin");
         await db.run("select set_config('athlesite.invite_change', 'close', true)");
@@ -1351,7 +1471,7 @@ export function publishingSuite(open) {
         const { uid, email } = await db.user();
         await open(uid);
         await changeEmail(uid, `next-${email}`);
-        await closeByHand(uid);
+        await closeForTest(uid);
         await giveBack(email);
         await open(uid);
         for (const address of [email, `next-${email}`]) {
@@ -1366,7 +1486,7 @@ export function publishingSuite(open) {
           const next = `next-${email}`;
           if (invited) await db.invite(next);
           await open(uid);
-          await closeByHand(uid);
+          await closeForTest(uid);
           await changeEmail(uid, next);
           assert.deepEqual(await open(uid), { deletion: "opened", unclaimed_invitation: answer });
           for (const address of [email, next]) assert.equal((await inviteOf(address)).shut_out_by, uid);
@@ -1417,7 +1537,7 @@ export function publishingSuite(open) {
         const closed = await db.athlete();
         await removeUser(gone.uid);
         for (const { uid } of [present, gone, closed]) await open(uid);
-        await db.run(`update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${closed.uid}'`);
+        await db.run(closeRecordOnly(`owner_user_id = '${closed.uid}'`));
         const before = await inviteOf(other.email);
         for (const [uid, email, expected] of [
           [present.uid, `else-${present.email}`, { code: "55000", detail: "address:known" }],
@@ -1546,8 +1666,8 @@ export function publishingSuite(open) {
         await db.run(`delete from auth.users where id = '${uid}'`);
         const restore = `update public.pilot_invites set revoked_at = null where email = '${email}'`;
         await assert.rejects(db.run(restore), BARRED);
-        // No function closes a deletion yet. By hand, as the owner, to see what follows.
-        await db.run(`update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${uid}'`);
+        // No function closes a deletion yet. Only this test does, to see what follows.
+        await db.run(closeRecordOnly(`owner_user_id = '${uid}'`));
         assert.equal((await signUp(email)).answer, "refused", "closing alone restores nothing");
         await db.run(`delete from auth.users where email = '${email}'`);
         await db.run(restore);
@@ -1562,7 +1682,7 @@ export function publishingSuite(open) {
         const first = await db.user();
         await open(first.uid);
         await db.run(`delete from auth.users where id = '${first.uid}'`);
-        await db.run(`update public.account_deletions set closed_at = clock_timestamp() where owner_user_id = '${first.uid}'`);
+        await db.run(closeRecordOnly(`owner_user_id = '${first.uid}'`));
         const second = await db.user(first.email);
         assert.deepEqual(await open(second.uid), { deletion: "opened", unclaimed_invitation: "already_revoked" });
         assert.equal((await inviteOf(first.email)).shut_out_by, [first.uid, second.uid].toSorted().join(","));

@@ -74,7 +74,7 @@
     },
     {
       "file": "db/m1/04_publishing.sql",
-      "sha256": "233c3760b233173c0cfb3d743d3d2acb446e7806f00d1a0bc63e23428bd31663",
+      "sha256": "cdc1c2eb5db1751220f4c64e2f0e27e33334e3716e2380dfb433910e1d355918",
       "review": {
         "state": "pending",
         "last": {
@@ -83,7 +83,7 @@
           "verdict": "REVISE",
           "sha256": "233c3760b233173c0cfb3d743d3d2acb446e7806f00d1a0bc63e23428bd31663"
         },
-        "note": "Unchanged since that verdict, which asked for changes to 05 and 06. Not accepted. Reads storage.objects and storage.buckets; changes no Storage object, policy or bucket"
+        "note": "Changed since, after the founder review of pull request #54. Not accepted. Reads storage.objects and storage.buckets; changes no Storage object, policy or bucket"
       }
     },
     {
@@ -102,7 +102,7 @@
     },
     {
       "file": "db/m1/06_project_state.sql",
-      "sha256": "db2ffcc1b9cd6078a8a09ca53b17a6a4a4f41097c37ddb0431a9ad3b88e3ce8a",
+      "sha256": "18d665c47e40bbd8ded19eb907db3854d17791eb890e4f815285399a82cf059a",
       "review": {
         "state": "pending",
         "last": {

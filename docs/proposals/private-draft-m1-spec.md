@@ -5,7 +5,8 @@ section 6 exist as development SQL outside the migrations folder (section 13).
 Rationale and founder decisions are in [`private-draft-publish.md`](private-draft-publish.md).
 Where the two differ, this file governs.
 
-**Amended 2026-12-22** with what both founders approved that day. Section 15 lists every change. Amending it deploys,
+**Amended 2026-12-22** with what both founders approved that day, and again after the founder review of pull request #54.
+Section 15 lists every change. Amending it deploys,
 builds and enables nothing.
 
 **Hosted testing, 2026-12-14** (disposable Free project; full record in `docs/proposals/h0-h1-results.md`, PR #42):
@@ -346,13 +347,16 @@ The order is always begin, then this trusted publisher, then commit. Publishing 
    rebuilt as `{label, url}`, `hero_photo_path`, `hero_source_path`, `hero_source_sha256`,
    `is_published = true`, `published_at`. Record `live`, earlier live records `retired`. The Film and Story of
    a page that hides them are left out **on the server**, so they never reach the public read; hiding them in the page
-   is not enough.
+   is not enough. A page that hides Details leaves out height and weight the same way.
+
+**What a page needs** (founder decisions, 2026-12-22): a first name, which a draft may still lack. And the username it was
+first published with, for the pilot, also while it is unpublished.
 
 Replaying a committed record changes nothing and says whether that snapshot is **still published**
 or has since been unpublished or replaced. A publish without a hero has no record destination and
 skips step 3.
 
-**Expiry** (both founders, 2026-12-22): "The attempt must be unexpired at the final check, made with clock_timestamp()
+**Expiry.** An attempt is valid for 15 minutes, **provisional until H3 is accepted**. Both founders, 2026-12-22: "The attempt must be unexpired at the final check, made with clock_timestamp()
 after every lock is held. The commit may land slightly later."
 
 **What the publisher must do when it finishes:**
@@ -412,6 +416,9 @@ Deletion, founder-run:
 4. After the drain, `close_account_deletion`. It **refuses** unless the record is open, the drain
    time has passed, no `auth.users` row exists, and `storage.objects` holds nothing under `{uid}/`
    in any of the three buckets. Only then does it remove the invite and media records.
+   **It does not exist, because it needs H4. Until it does, the database refuses every write that closes a deletion,
+   from anyone.** An open deletion stops every cutover (section 10), so this function must be installed before the first
+   deletion is opened.
 
 Until it succeeds the fence and the records stay. With no established bound for step 2 the record
 stays open.
@@ -580,6 +587,15 @@ its own, and a review against M1 first (section 5).
 | Deletions and cutovers | **Agreed in principle.** A durable state keeps them apart, and a freeze by hand covers the first installation. The SQL and the freeze are not reviewed or approved in detail | 3, 4, 9, 10 |
 | H0-15 | Below | 15 |
 | Design v1.10 | Below | 15 |
+
+**Decided after the founder review of pull request #54, the same day:**
+
+| Subject | Decision | Where | Built |
+| --- | --- | --- | --- |
+| Username | Locked once published, also while unpublished. For the pilot | 7 | In `04`. The editor must follow: a later application change |
+| Details | Hiding it also hides height and weight, and publishing leaves them out | 7 | In `04`. Showing that in the Studio is later work. M3 must do the same for any other Details field it makes public |
+| First name | Required to publish | 7 | In `04`. Saying so in the editor is later work |
+| Expiry | 15 minutes, provisional until H3 is accepted | 7 | In `04` |
 
 Unchanged and confirmed: begin, then the trusted publisher, then commit; publishing off by default; a separate bucket for
 published photos; the SHA-256 checks; and waiting out late uploads (the drain of section 9).

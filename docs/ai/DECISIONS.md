@@ -44,28 +44,30 @@ link athletes actually send and the record they actually trust.
 
 ## Identity & Slugs
 
-### The slug is the athlete's identity; it stays changeable during the pilot
-**Active** · 2026-09-07 · supersedes the original "locks at publish" rule
-**Decision.** `slug` is globally unique and is the public URL segment. **During the
-pilot stage an athlete may change it, including after publishing.** Uniqueness is
-enforced by the database, so two athletes can never hold the same slug. There is no
-slug-history or redirect table.
-**Why.** The long-term promise is one durable shareable link, and a changing link breaks
-everywhere it has already been shared. But at pilot scale the likelier failure is an
-athlete permanently stuck with a typo in their identity handle, with no edit path built.
-Correctability matters more than permanence while the product is this young.
-**Rules out.** Relying on a slug being permanent — nothing may cache or hard-code one as
-a stable key. `owner_user_id`, not `slug`, is the durable identifier for a profile.
-**Revisit when.** Real athletes are sharing links at volume. Locking then will need a
-deliberate migration path — a history table, redirects, or both — plus founder sign-off,
-since it changes live public URLs (`GUARDRAILS.md § Authority`).
+### The slug is the athlete's identity; it locks when the page is first published
+**Active, not yet enforced** · 2026-12-22 · supersedes "it stays changeable during the pilot" (2026-09-07)
+**Decision.** `slug` is globally unique and is the public URL segment. **For the pilot, once
+a page has been published its username is locked, also while the page is unpublished.** Before
+that it can change freely. Uniqueness is enforced by the database, so two athletes can never
+hold the same slug. There is no slug-history or redirect table.
+**Why** (from the M1 design; the approval gave no other reason). The promise is one durable
+shareable link, and a changing link breaks everywhere it has already been shared. A freed username could be taken by somebody else, who would then
+receive the first athlete's visitors. Private drafts give the athlete a place to correct a
+typo before anything is public, which the earlier rule did not have.
+**Rules out.** Offering a username change after the first publication. Still also relying on a
+slug being permanent — nothing may cache or hard-code one as a stable key. `owner_user_id`,
+not `slug`, is the durable identifier for a profile.
+**Status.** M1 enforces it when publishing (`slug:locked` in `db/m1/04_publishing.sql`), and M1
+is not installed anywhere. The editor changes with it.
+**Revisit when.** The pilot ends, or an athlete needs a published username corrected. That needs
+a history table, redirects, or both, plus founder sign-off (`GUARDRAILS.md § Authority`).
 
-**Factually stale repo comment, recorded 2026-10-06.** This entry is correct and the code
-agrees with it — `EditProfileForm` handles `slugChangedThisSave`, so **slugs are editable
-after publication today**, and **no slug history exists**. But
+**What the code does until then, recorded 2026-10-06.** `EditProfileForm` handles
+`slugChangedThisSave`, so **slugs are editable after publication today**, and **no slug history
+exists**. But
 `supabase/migrations/20260825000001_create_athlete_profiles.sql` still comments that the slug
-is "Editable pre-publish, locked afterward at the application layer". **No such lock exists**;
-that comment predates this decision and contradicts both it and the code. The comment is
+is "Editable pre-publish, locked afterward at the application layer". **No such lock exists**
+yet; that comment contradicts the code. The comment is
 corrected in code at the next checkpoint that touches slugs — **not** in this
 documentation-only checkpoint. Consequences run both ways: a mis-chosen minor handle *is*
 fixable, and a minor can also change their public URL freely with nothing recording the prior

@@ -36,11 +36,12 @@ cleanup, and the switch is off. Decisions, open questions and what is still need
 | --- | --- |
 | `PT503` | Publishing is off |
 | `55000` on applying the file | Something needs a founder-approved cutover plan first. Nothing was changed. `details` is `athlete_profiles:not-empty`, `legacy-media:not-empty`, `media-buckets:already-exist` or `migration-history:unexpected`; see "The checks at cutover" below |
-| `55000` on applying `04` or `05`, or switching on | Someone unexpected can publish or write around it. `details` names them, such as `service_role:UPDATE:athlete_profiles`, `x:EXECUTE:public.commit_publication(uuid,uuid)`, `x:owner:athlete_profiles`, `x:member:authenticated`, `authenticator:attribute:bypassrls` or `PUBLIC:row-security-off:athlete_profiles` |
+| `55000` on applying `04` or `05`, or switching on | Someone unexpected can publish or write around it. `details` names them, such as `service_role:UPDATE:athlete_profiles`, `x:EXECUTE:public.commit_publication(uuid,uuid)`, `x:owner:athlete_profiles`, `x:member:authenticated`, `authenticator:attribute:bypassrls`, `cli_login_postgres:owner:athlete_profiles` or `PUBLIC:row-security-off:athlete_profiles` |
 | `55000` on changing an invitation, `deletion:open` | An account deletion is open for that address |
 | `55000` on applying `06`, or starting, checking or ending a cutover, `deletion:open` | An account deletion is open, even if its account is gone |
 | `55000` with `project-state:…` | `cutover`, `normal`, `label`, `missing` or `protected`: see the end of the first-install runbook |
 | `55000`, `deletion:protected` | Someone wrote the record of a deletion by hand. Use `private.open_account_deletion` |
+| `55000`, `deletion:not-complete` | Someone tried to close a deletion, or `06` found one that was closed. Nothing can show yet that one is complete. Leave it open |
 | `55000`, `guards-off:…` | These triggers are missing or switched off. See "Maintenance" below |
 | `PT409` | Something changed since it was reviewed. `details` is `draft`, `live`, `expired`, `abandoned`, `switched-off` or `photo-missing` |
 | `PT429` | More than 20 attempts in an hour |
@@ -55,9 +56,10 @@ Things that may surprise:
   their owner (the SQL editor). An athlete may still delete their own draft and live page. `service_role` keeps
   reading the live page and eligibility records. `private.unexpected_writers()` lists everyone else who could write,
   including through PUBLIC, one column or another role, and every role that can become the owner or act as
-  `authenticated`. Only `authenticator`, the API's own login, may do the last. Because athletes and that login are
-  held back only by row-level security, it also names either of them, or `anon`, if they skip it, a table where it
-  is off, and any role that `anon` or `authenticated` belongs to.
+  `authenticated`. Two logins of the platform may do the last: `authenticator`, the API's own, and
+  `supabase_storage_admin`, Storage's, only by belonging to `authenticator` and without the right to pass that on.
+  Because athletes and those two are held back only by row-level security, it also names any of them, or `anon`, if they
+  skip it, a table where it is off, and any role that `anon` or `authenticated` belongs to.
 - **Who may run each publishing function is a list in `private.unexpected_callers()`**, which names everyone
   else who can. `commit_publication` allows nobody yet. Adding the publisher there is part of approving it.
 - Both must be empty for `04`, `05` and `06` to apply and for publishing to be switched on. They do not see superusers, a
@@ -74,22 +76,61 @@ Things that may surprise:
 
 ### Check first on a hosted project
 
-Nobody has looked at a hosted project for this. Read-only, in the SQL editor of the disposable project, before `04`
-to `06` are tried there:
+**Not run on any hosted project yet, and it needs both founders' permission.** Only in the SQL editor of the disposable
+project, before `04` to `06` are tried there:
+
+1. Run [`m1-hosted-role-check.sql`](../../docs/proposals/m1-hosted-role-check.sql). It only reads. Stop unless all 12 rows are ok, and
+   keep the answer.
+2. Run this too:
 
 ```sql
--- What each role may skip, and which roles it belongs to. The names 04 refuses are in its own answer.
-select r.rolname, r.rolsuper, r.rolbypassrls, r.rolinherit,
-  array(select o.rolname from pg_auth_members m join pg_roles o on o.oid = m.roleid where m.member = r.oid) as belongs_to
-from pg_roles r where r.rolname !~ '^pg_' order by 1;
--- May the role that applies the files add a trigger to auth.users?
-select current_user, has_table_privilege('auth.users', 'trigger');
 -- Expect every unique index on the address to be partial (indpred is not empty).
 select i.indexrelid::regclass, i.indpred is not null as partial
 from pg_index i where i.indrelid = 'auth.users'::regclass and i.indisunique;
 ```
 
-Nothing here assumes which roles belong to which. If the trigger may not be added, `05` does not apply at all.
+| Row that says no | Do |
+| --- | --- |
+| 5, 7 or 9, naming a role you do not know | Stop. Do not remove a role or a membership of the platform. The founders decide with the name, and allowing one is a reviewed change to `04` |
+| 6 | Storage's login has more than was seen in the review of pull request #54. Stop: `04` refuses it, and that is right |
+| 8, `cli_login_postgres` or another `cli_login_…` | Follow "A login of the Supabase CLI", below. It is never allowed |
+| 10 or 11 | Stop. Every athlete's pages would be open to others |
+| 12 | `05` cannot be applied at all |
+
+`04` asks the same when it is applied. Only `supabase_storage_admin` was added to what it allows, by its exact name. That a
+hosted project has that membership comes from a founder's report and Supabase's public source, not from this check.
+
+#### A login of the Supabase CLI
+
+The CLI can have Supabase make it a login, `cli_login_postgres`, that belongs to `postgres`, the owner of everything M1 creates. While it
+exists, anyone holding its password can publish and write around every rule. So `04`, `05` and `06` do not apply, and publishing cannot
+be switched on. What follows was **not tried on a hosted project**.
+
+1. **Look.** Only on the disposable project, read-only:
+
+   ```sql
+   select rolname, rolcanlogin, rolvaliduntil,
+     (select count(*) from pg_stat_activity a where a.usename = r.rolname) as connections,
+     (select count(*) from pg_shdepend d where d.refclassid = 'pg_authid'::regclass and d.refobjid = r.oid) as owns_or_holds,
+     (select rolname from pg_roles me where me.rolname = current_user and pg_has_role(me.oid, r.oid, 'member with admin option')) as may_remove
+   from pg_roles r where r.rolname like 'cli\_login\_%';
+   ```
+2. **Ask.** Both founders confirm that no CLI command is running, on any machine, and agree to remove it. An expired password is not
+   enough: the membership is what counts.
+3. **Remove it**, only if `connections` and `owns_or_holds` are both 0.
+   - If `may_remove` is empty, which is likely because Supabase makes the role and not `postgres`, SQL cannot remove it: `drop role` and
+     `revoke` answer `42501`. Supabase's Management API has a request that deletes the CLI's login roles (`DELETE …/cli/login-role`).
+     A founder sends it, for the disposable project only, or asks Supabase.
+   - If `may_remove` names your role: `drop role cli_login_postgres;`, exactly that name.
+   - If either is refused, or `owns_or_holds` is not 0, **stop**. No `drop owned`, no `reassign owned`, and no granting yourself more.
+4. **Run the check again**, all of it.
+
+**It comes back.** In the public source of CLI 2.58, every command that connects to the linked project without a database password has
+this login made. So `supabase db push` could make `04` refuse its own installation. Nothing would be changed. Given the password in
+`SUPABASE_DB_PASSWORD`, that version does not make it. **Whether the version of the release does the same must be shown on the
+disposable project first**, and the check run again after the CLI has connected.
+
+#### The triggers on `auth.users`
 
 The triggers run inside Supabase Auth's own transactions, and **an error in them would make a sign-up or a change of address
 fail**. They refuse any isolation level but `READ COMMITTED`, which Auth is assumed to use. Try there: signing up and confirming,
@@ -178,8 +219,10 @@ Things that may surprise:
   `private.deletion_addresses` holds every address of every deletion. Closing one must one day remove its own rows there, and an
   ended invitation only when no other row names its address.
 - **The project state** (`06`) holds for direct writes too, and where ordinary triggers are skipped. The functions also ask for
-  themselves, so switching a trigger off does not let them past it. An owner can still get around all of it on purpose. A founder can
-  still close a deletion by hand, and nothing checks that it is really finished.
+  themselves, so switching a trigger off does not let them past it. An owner can still get around all of it on purpose.
+- **Nobody can close a deletion**, by hand or otherwise: `deletion:not-complete`. **So the first deletion that is opened stops every later
+  cutover and migration, also the one that would add `close_account_deletion`.** Finish that function, with gate H4, and install it before
+  the first deletion is opened. If one must be opened earlier, both founders must first agree how the function will get in.
 - **Every later migration** must be one transaction that starts with `select private.require_cutover('<label>');`.
   `scripts/check-migration-cutover.mjs` fails in CI for one that is not. It approves nothing. No migration does this yet: the
   candidate M1b files and the four guardian migrations would be refused after M1.

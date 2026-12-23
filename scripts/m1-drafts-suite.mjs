@@ -101,6 +101,26 @@ export const openRecordOnly = (uid) => `do $$ begin
   perform set_config('athlesite.account_deletion', '', true);
 end $$`;
 
+/**
+ * TESTS ONLY: records as closed, to see what follows once a deletion is finished. No function closes
+ * one yet, and 06 refuses every write that does. So this switches that one guard off for its own
+ * transaction, which only the owner of the table can do. It is not a procedure for anyone.
+ */
+export const closeRecordOnly = (where, set = "closed_at = clock_timestamp()") => `do $$
+declare
+  v_guarded boolean := exists (
+    select 1 from pg_trigger where tgrelid = 'public.account_deletions'::regclass and tgname = 'guard_account_deletion'
+  );
+begin
+  if v_guarded then
+    alter table public.account_deletions disable trigger guard_account_deletion;
+  end if;
+  update public.account_deletions set ${set} where ${where};
+  if v_guarded then
+    alter table public.account_deletions enable always trigger guard_account_deletion;
+  end if;
+end $$`;
+
 const VERSIONS = "'v1', 'v1', 'v1'";
 const json = (value) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
 
@@ -727,10 +747,7 @@ export function privateDraftSuite(open) {
       const { uid, email } = await db.user();
       await db.invite(email);
       await db.call(`private.open_account_deletion('${uid}')`);
-      await db.run(
-        `update public.account_deletions set opened_at = '2000-01-01', closed_at = now()
-         where owner_user_id = '${uid}'`
-      );
+      await db.run(closeRecordOnly(`owner_user_id = '${uid}'`, "opened_at = '2000-01-01', closed_at = now()"));
       assert.equal(await db.openDeletion(uid), "opened");
       // The wait for late uploads is counted from this time, so it must not be the old one.
       const [record] = await db.rows(

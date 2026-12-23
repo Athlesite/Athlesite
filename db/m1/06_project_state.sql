@@ -123,8 +123,15 @@ create trigger guard_project_state_truncate
 -- end the invitations and take the page down with it. A record written by hand would do neither, and
 -- look the same afterwards. As above, the owner could pretend; the question to the row is asked anyway.
 --
--- Closing one is not looked at: no function does it yet, and a founder who does it by hand decides
--- that it is finished. Removing the record of an open one would hide it, so that is refused.
+-- NOTHING CAN CLOSE ONE YET. A closed record lets a cutover start, so it must mean that the deletion
+-- is complete: no Auth user left, no late upload possible, no file left. Nothing here can show that.
+-- It takes close_account_deletion (the specification, section 9), which needs the evidence of gate
+-- H4 and does not exist. So every write that closes a record, or changes when it was closed, is
+-- refused, whoever claims to make it. No setting lets one through. The function that closes them must
+-- change this guard, in a reviewed change of its own, and before the first deletion is opened: with
+-- one open, no cutover starts and no later migration goes through.
+--
+-- Removing the record of an open one would hide it, so that is refused too.
 create function private.guard_account_deletion()
 returns trigger
 language plpgsql
@@ -141,6 +148,11 @@ begin
   end if;
   if tg_op = 'DELETE' then
     return old;
+  end if;
+  if new.closed_at is not null
+     and (tg_op = 'INSERT' or new.closed_at is distinct from old.closed_at) then
+    raise exception 'nothing can show yet that an account deletion is complete'
+      using errcode = '55000', detail = 'deletion:not-complete';
   end if;
   v_opens := new.closed_at is null and (tg_op = 'INSERT' or old.closed_at is not null);
   if (v_opens or new.address_settled_at is not null
@@ -220,6 +232,7 @@ $$;
 
 -- Every refusal below is 55000, changes nothing, and says why in its detail:
 --   deletion:open            an account deletion is open, also when its Auth user is gone
+--   deletion:not-complete    someone tried to close one by hand: see guard_account_deletion
 --   project-state:cutover    a cutover is under way
 --   project-state:normal     none is
 --   project-state:label      it is another one
@@ -337,6 +350,16 @@ from public, anon, authenticated, service_role;
 -- that 05 already opened is seen here, and stops the whole file.
 insert into private.project_state (state, label, started_at)
 values ('cutover', 'm1-install', clock_timestamp());
+
+-- Nor one that was closed before the guard was there: nobody can say that it was complete.
+do $$
+begin
+  if exists (select 1 from public.account_deletions d where d.closed_at is not null) then
+    raise exception 'an account deletion was closed, and nothing can show that it was complete'
+      using errcode = '55000', detail = 'deletion:not-complete';
+  end if;
+end;
+$$;
 
 -- As at the end of 04 and 05, now for this table and these functions too.
 do $$ begin perform private.require_no_unexpected_access(); end; $$;

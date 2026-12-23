@@ -54,7 +54,11 @@ describe("06_project_state.sql", () => {
     const was = await state();
     await assert.rejects(apply(), { code: "55000", detail: "deletion:open" });
     assert.deepEqual(await state(), was);
+    // Nor after someone closed it by hand: nothing proves that it was complete.
     await db.exec("update public.account_deletions set closed_at = now()");
+    await assert.rejects(apply(), { code: "55000", detail: "deletion:not-complete" });
+    assert.deepEqual(await state(), was);
+    await db.exec("delete from public.account_deletions");
   });
 
   test("changes no function, table or trigger of 01 to 05", async () => {

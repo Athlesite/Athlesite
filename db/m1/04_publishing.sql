@@ -268,18 +268,23 @@ from public, anon, authenticated, service_role;
 --   role:owner:table                it is, or can become, the owner;
 --   role:member:authenticated       it can act as an athlete, and so use the grants athletes
 --     have, here and on the functions below. If it skips row-level security, on any athlete's
---     rows. Only `authenticator` may: the login the API uses to act for whoever signed in.
+--     rows. Two platform logins may:
+--       authenticator, which the API uses to act for whoever signed in;
+--       supabase_storage_admin, which Storage uses for the same, and only by being a member of
+--         authenticator itself. Any second way, or the right to hand that membership on, names it.
 -- A role counts as a member even if it would first have to SET ROLE.
 --
--- Athletes may delete, and `authenticator` may act as one, only because row-level security keeps
--- each to their own rows. So whatever would undo that is named as well:
---   role:attribute:bypassrls        anon, authenticated or authenticator skips it. It is a role's
+-- Athletes may delete, and those two may act as one, only because row-level security keeps each to
+-- their own rows. So whatever would undo that is named as well:
+--   role:attribute:bypassrls        anon, authenticated or one of those two skips it. It is a role's
 --     own and never inherited, so authenticator being a member of service_role is no reason;
 --   PUBLIC:row-security-off:table   it is off on a table athletes delete from;
 --   role:member:other               anon or authenticated can act as any other role at all, and
 --     then every athlete or visitor can.
--- Which roles hosted Supabase makes members of which is NOT known here and nothing assumes it. If
--- this names one of the platform's own, installing is refused, and founders decide with the name.
+-- supabase_storage_admin is here by its exact name because a founder saw that membership on Supabase
+-- (review of PR #54). Which others a hosted project has is NOT known here and nothing assumes it. If
+-- this names another of the platform's own, installing is refused, and founders decide with the name.
+-- docs/proposals/m1-hosted-role-check.sql asks a project beforehand, without changing it.
 --
 -- Not covered: superusers, and a function or view added later that writes with its owner's
 -- rights. This file adds no such view.
@@ -342,10 +347,20 @@ as $$
       and r.rolname not in ('authenticated', 'authenticator')
       and r.oid not in (select t.relowner from tables t)
       and pg_catalog.pg_has_role(r.oid, 'authenticated', 'member')
+      -- Storage's login, unless one of its own memberships leads there in any but the allowed way.
+      and (r.rolname <> 'supabase_storage_admin' or exists (
+        select 1
+        from pg_catalog.pg_auth_members m
+        join pg_catalog.pg_roles o on o.oid = m.roleid
+        where m.member = r.oid
+          and pg_catalog.pg_has_role(o.oid, 'authenticated', 'member')
+          and (o.rolname <> 'authenticator' or m.admin_option)
+      ))
     union
     select r.rolname::text || ':attribute:bypassrls'
     from pg_catalog.pg_roles r
-    where r.rolbypassrls and r.rolname in ('anon', 'authenticated', 'authenticator')
+    where r.rolbypassrls
+      and r.rolname in ('anon', 'authenticated', 'authenticator', 'supabase_storage_admin')
     union
     select 'PUBLIC:row-security-off:' || c.relname::text
     from pg_catalog.pg_class c
@@ -541,8 +556,8 @@ end;
 $$;
 
 -- True when the public page leaves this section out: hidden, or missing from the athlete's
--- own order, which the page does not add back for film and story. Anything unexpected
--- counts as hidden.
+-- own order, which the page does not add back for film, story and details. Anything
+-- unexpected counts as hidden.
 create function private.section_is_hidden(p_design jsonb, p_section text)
 returns boolean
 language sql
@@ -783,10 +798,17 @@ begin
     class_year = v_draft.class_year,
     city = v_draft.city,
     state = v_draft.state,
-    height_in = v_draft.height_in,
-    weight_lb = v_draft.weight_lb,
-    -- The public read returns these two whatever the design says, so what the athlete hid
-    -- must not be stored here at all. The draft keeps it.
+    -- The public read returns these four whatever the design says, so what the athlete hid
+    -- must not be stored here at all. The draft keeps it. Height and weight are part of the
+    -- section Details.
+    height_in = case
+      when private.section_is_hidden(v_draft.design_settings, 'details') then null
+      else v_draft.height_in
+    end,
+    weight_lb = case
+      when private.section_is_hidden(v_draft.design_settings, 'details') then null
+      else v_draft.weight_lb
+    end,
     bio = case
       when private.section_is_hidden(v_draft.design_settings, 'story') then ''
       else v_draft.bio

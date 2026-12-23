@@ -70,6 +70,11 @@ describe("with an owner that is not a superuser, on PostgreSQL 17", { skip }, ()
     const [platform, ...migrations] = BASE_SQL;
     server = await start([platform, `
       create role migration_owner nologin nosuperuser createrole bypassrls;
+      create role authenticator nologin noinherit;
+      grant anon, authenticated, service_role to authenticator;
+      -- Founder review of PR #54: with this membership, 04 did not install.
+      create role supabase_storage_admin nologin noinherit createrole;
+      grant authenticator to supabase_storage_admin;
       grant create on database postgres to migration_owner;
       grant create, usage on schema public to migration_owner;
       grant usage on schema auth, storage, supabase_migrations to migration_owner;
@@ -315,6 +320,12 @@ describe("publishing races", { skip }, () => {
     const untouched = await state();
     assert.throws(() => server.load(`${PUBLISHING_SQL}\nselect 1 / 0;`), /division by zero/);
     assert.deepEqual(await state(), untouched);
+    // Nor when a platform role is in the way: the Supabase CLI's own login is a member of the owner.
+    await db.run("create role cli_login_postgres nologin noinherit");
+    await db.run(`grant "${await db.call("current_user::text")}" to cli_login_postgres`);
+    assert.throws(() => server.load(PUBLISHING_SQL), /cli_login_postgres:owner:athlete_profiles/);
+    assert.deepEqual(await state(), untouched);
+    await db.run("drop role cli_login_postgres");
     server.load(PUBLISHING_SQL);
     for (const sql of [INVITATION_SQL, PROJECT_STATE_SQL, END_INSTALL]) server.load(sql);
     assert.equal((await state()).columns, untouched.columns + 6);

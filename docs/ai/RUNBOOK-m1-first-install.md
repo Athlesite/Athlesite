@@ -73,7 +73,8 @@ select version from supabase_migrations.schema_migrations order by version;     
 
 - If there is a profile or a photo, stop. It belongs to somebody. **Never delete it to make the check pass.** Carrying it
   over needs a plan both founders approve, and none exists.
-- The read-only questions in `db/m1/README.md`, "Check first on a hosted project", must have been answered.
+- The read-only questions in `db/m1/README.md`, "Check first on a hosted project", must have been answered, with every row ok. That
+  includes that no `cli_login_…` role exists, and that the way the release connects does not make one.
 
 ## 5. Stop uploads, and wait them out
 
@@ -169,7 +170,8 @@ For every later release that relies on no deletion being open, such as M1b or M3
 
 | Refusal (`55000`) | Meaning | Do |
 |---|---|---|
-| `deletion:open` | An account deletion is open | Finish it first. Never close or remove its record to get past this |
+| `deletion:open` | An account deletion is open | Wait. It cannot be finished until `close_account_deletion` exists (gate H4). Never close or remove its record to get past this |
+| `deletion:not-complete` | Someone tried to close a deletion, or `06` found one that was already closed | **Stop.** Nobody can show that it was complete. Do not delete the record to get past this: the founders decide |
 | `project-state:cutover` | A cutover is under way | Find out whose. Do not start another |
 | `project-state:label` | The cutover under way has another name | The same |
 | `project-state:normal` | None is under way | Start it first |
