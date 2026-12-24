@@ -219,6 +219,6 @@
     ['bare', 'Sam Taylor', 'Name + sport only'],
   ];
 
-  window.Athlesite.ATHLETES = Object.fromEntries(Object.entries(ATHLETES).map(([k, v]) => [k, normalizeProfile(v)]));
+  window.Athlesite.ATHLETES = Object.setPrototypeOf(Object.fromEntries(Object.entries(ATHLETES).map(([k, v]) => [k, normalizeProfile(v)])), null);
   window.Athlesite.CAST = CAST;
 })();

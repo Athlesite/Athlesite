@@ -84,6 +84,14 @@
     return scheme === 'https' ? url : `https://${parts[2]}${parts[3]}`;
   }
 
+  /** "Check out my film! https://…", as a phone's Share button copies it → just the link. Anything else, or more
+   *  than one link, comes back as it was. */
+  function linkIn(pasted) {
+    const all = String(pasted || '').match(/https?:\/\/[^\s<>"“”]+/gi) || [];
+    return all.length === 1 && /\s/.test(String(pasted).trim()) ? all[0].replace(/[).,!?;:'’]+$/, '') : pasted;
+  }
+
+  A.linkIn = linkIn;
   A.isAcceptableHighlightUrl = isAcceptableHighlightUrl;
   A.highlightUrlProblem = highlightUrlProblem;
   A.highlightHref = highlightHref;

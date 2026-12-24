@@ -43,7 +43,7 @@
     const tag = o.multiline ? `<textarea id="${fid}" rows="${o.rows || 4}"` : `<input id="${fid}" type="${o.type || 'text'}"${o.inputmode ? ` inputmode="${o.inputmode}"` : ''}${lid ? ` list="${lid}"` : ''}`;
     const el = h(`<div class="field${o.short ? ' is-short' : ''}" data-fieldkey="${esc(o.field || o.path)}">
       <label class="field-label" for="${fid}">${esc(o.label)}</label>
-      ${tag} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''} autocomplete="${o.autocomplete || 'off'}" spellcheck="${o.spell === false ? 'false' : 'true'}"${o.multiline ? '></textarea>' : '>'}
+      ${tag} ${o.placeholder ? `placeholder="${esc(o.placeholder)}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''} autocomplete="${o.autocomplete || 'off'}"${o.caps ? ` autocapitalize="${o.caps}"` : ''} spellcheck="${o.spell === false ? 'false' : 'true'}"${o.multiline ? '></textarea>' : '>'}
       ${lid ? `<datalist id="${lid}"></datalist>` : ''}
       ${o.picks ? `<div class="field-picks" role="group" aria-label="${esc(o.picksLabel || o.label)}"></div>` : ''}
       <small class="field-hint" id="${fid}-hint"${o.hint ? '' : ' hidden'}>${esc(o.hint || '')}</small>
@@ -72,6 +72,14 @@
     const read = o.read || ((p) => get(p, o.path) ?? '');
     const write = o.write || ((p, v) => set(p, o.path, v));
     input.addEventListener('input', () => commit(o.path, (p) => write(p, input.value)));
+    // A link box takes just the link from a pasted message (o.link).
+    if (o.link) input.addEventListener('paste', (e) => {
+      const text = e.clipboardData ? e.clipboardData.getData('text') : '', link = A.linkIn(text);
+      if (!text || link === text) return;
+      e.preventDefault();
+      input.setRangeText(link, input.selectionStart, input.selectionEnd, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     // Text areas grow with what's written (no inner scroll bars in the panel).
     const grow = () => { if (!o.multiline) return; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight + 2, 520) + 'px'; };
     input.addEventListener('input', grow);
@@ -233,7 +241,7 @@
     const el = h(`<div class="field chips-field" data-fieldkey="${esc(o.field || o.path)}">
       <label class="field-label" for="${fid}">${esc(o.label)}</label>
       <ul class="chips" aria-label="${esc(o.label)}"></ul>
-      <div class="chip-add"><input id="${fid}" type="text" placeholder="${esc(o.placeholder || 'Type and press Enter')}" autocomplete="off"><button type="button" class="btn">Add</button></div>
+      <div class="chip-add"><input id="${fid}" type="text" placeholder="${esc(o.placeholder || 'Type and press Enter')}" maxlength="${o.max || 60}" autocomplete="off"><button type="button" class="btn">Add</button></div>
       ${o.suggest ? '<div class="chip-suggest" aria-label="Suggestions"></div>' : ''}
       <small class="field-hint"${o.hint ? '' : ' hidden'}>${esc(o.hint || '')}</small>
     </div>`);

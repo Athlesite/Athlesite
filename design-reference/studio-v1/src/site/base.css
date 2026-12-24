@@ -85,6 +85,10 @@ button{font:inherit;color:inherit}
 .nav-cta-film .cta-short{display:none}
 @media (max-width:820px){.nav-cta-film .cta-long{display:none}.nav-cta-film .cta-short{display:inline}}
 @media (max-width:360px){.nav-cta svg.play{display:block}}
+/* 200% zoom on a small phone: Menu is just its icon (the word stays for screen readers), so Film fits too */
+@media (max-width:260px){.nav{gap:8px}.nav-menu{font-size:0!important;gap:0;min-height:36px}.nm-full{display:none}.nm-short{display:inline}}
+/* A photo that didn't load leaves its space quiet: no broken-picture icon, no words over the cover (site.js) */
+img.is-missing{opacity:0!important}
 
 /* The Menu sheet (phones, or when the sections don't fit) */
 .nav-sheet{overscroll-behavior:contain;position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:center;gap:clamp(28px,6svh,52px);padding:96px var(--gutter) calc(40px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);overflow-y:auto}
@@ -170,8 +174,9 @@ button{font:inherit;color:inherit}
 .nil-offers,.nil-partners{margin-top:36px}
 .nil-offers h3,.nil-partners h3{margin:0 0 14px;font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .nil-offers ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.nil-offers li{padding:10px 15px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:14px}
-.nil-partners p{margin:0;font-size:17px;line-height:1.6}
+.nil-offers li{max-width:100%;overflow-wrap:anywhere;padding:10px 15px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:14px}
+.nil-partners .it{white-space:normal}
+.nil-partners p{overflow-wrap:anywhere;margin:0;font-size:17px;line-height:1.6}
 .nil-partners .sep{color:var(--muted);margin:0 4px}
 /* Item lines (render.js items): wrap between items only; site.js hides a separator left at a line's end */
 .it{display:inline-block}
@@ -443,6 +448,7 @@ body.look-highlight .short-page .s-story .sec-title{font-size:clamp(36px,5vw,82p
 
 /* Astra B3 */
 /* About and Details, including one-line and long unbroken text. */
+body .s-story :is(p,.story-shout){white-space:pre-line} /* a line break in a bio stays one (bullet points, one per line) */
 body .s-story :is(p,.story-shout),body .s-details .facts dd{overflow-wrap:anywhere;text-wrap:pretty}
 body .s-details .facts dt{color:color-mix(in srgb,var(--ink) 82%,var(--bg))}
 body .s-details .facts>div{min-width:0;align-items:baseline}

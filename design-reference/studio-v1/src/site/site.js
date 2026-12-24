@@ -14,6 +14,17 @@
   // A phone held sideways counts too, so turning it never brings the pinned reel back (Astra v1.9 #9).
   const phone = matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)').matches;
 
+  // A photo that fails on a weak signal is tried twice more; meanwhile its space stays quiet (base.css).
+  const missing = (im) => {
+    if (!im || im.tagName !== 'IMG' || !im.getAttribute('src')) return;
+    im.classList.add('is-missing');
+    const n = (im._tries = (im._tries || 0) + 1);
+    if (n < 3) setTimeout(() => { if (im.isConnected && im.classList.contains('is-missing')) im.src = im.src; }, n * 3000);
+  };
+  document.addEventListener('error', (e) => missing(e.target), true); // (a photo's load never reaches the window)
+  document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') e.target.classList.remove('is-missing'); }, true);
+  document.querySelectorAll('img').forEach((im) => { if (im.complete && !im.naturalWidth) missing(im); });
+
   // Reveal: stagger siblings that enter together.
   const items = [...document.querySelectorAll('[data-reveal]')];
   let revealIO = null;
@@ -45,8 +56,8 @@
       const w = el.clientWidth, over = w ? el.scrollWidth / w : 0;
       // (a little more air for the footer name: serif and outlined letters reach past their box)
       const room = el.classList.contains('foot-name') ? 0.965 : 0.985;
-      // (the footer name may shrink further: a 35-letter name has to fit a 320px phone)
-      return over > 1.005 - (0.985 - room) ? Math.max(el.classList.contains('foot-name') ? 0.3 : 0.5, room / over) * parseFloat(getComputedStyle(el).fontSize) : 0;
+      // (the footer name may shrink further: a 50-letter name has to fit a 320px phone)
+      return over > 1.005 - (0.985 - room) ? Math.max(el.classList.contains('foot-name') ? 0.2 : 0.5, room / over) * parseFloat(getComputedStyle(el).fontSize) : 0;
     });
     els.forEach((el, i) => { if (sizes[i]) el.style.fontSize = sizes[i] + 'px'; });
   }

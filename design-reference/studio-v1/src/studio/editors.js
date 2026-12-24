@@ -71,6 +71,7 @@
   function linkNote(url, kind = 'video') {
     const u = String(url || '').trim();
     if (!u) return '';
+    if (kind === 'site' && /^[+(]?\d[\d\s().+-]{6,}$/.test(u)) return 'A phone number won’t show on your page. Use an email address or a link.';
     if (!/^https?:\/\//i.test(u)) return 'Paste the whole link, starting with https://';
     if (!A.links.safeLink(u)) return 'That doesn’t look like a web link yet, so it won’t show.';
     if (kind === 'video') return `Opens on ${A.links.platformOf(u) === 'Video' ? new URL(u).hostname.replace(/^www\./, '') : A.links.platformOf(u)}.`;
@@ -82,31 +83,59 @@
   const P = () => S.photos;
   /** Read picked files into stored photos; tells the athlete when one can't be opened. */
   async function readFiles(files) {
-    const out = [];
+    const out = [], bad = [], other = [];
+    let full = false;
     for (const f of files) {
-      if (!/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|avif|heic)$/i.test(f.name)) continue;
+      if (!/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(f.name)) { other.push(f.name); continue; }
       try { out.push(Object.assign(await P().add(f), { name: f.name })); }
-      catch (e) { S.announce && S.announce(`Couldn’t open ${f.name}. Try a JPG or PNG.`); alertNote(`Couldn’t open “${f.name}”. Try a JPG or PNG (iPhone photos: Settings › Camera › Formats › Most Compatible).`); }
+      catch (e) { if (e.message === 'storage') full = true; else bad.push(f.name); }
     }
+    const said = [];
+    if (full) said.push('This browser couldn’t keep that photo. Free up some space, or use a normal window instead of a private one.');
+    if (bad.length) said.push(`Couldn’t open ${bad.length === 1 ? `“${bad[0]}”` : `${bad.length} of those photos`}. Try a JPG or PNG (iPhone photos: Settings › Camera › Formats › Most Compatible).`);
+    if (other.length) said.push(`${other.length === 1 ? `“${other[0]}” isn’t a photo` : `${other.length} of those aren’t photos`}. Pick a JPG or PNG.`);
+    if (said.length) alertNote(said.join(' '));
     return out;
   }
-  let alertNote = () => {};
+  // Said where the athlete is looking: beside the cover photo when that's open, otherwise as a message over the page
+  // (setup, Gallery and Film used to say nothing at all).
+  let coverWarn = null;
+  function alertNote(t) {
+    if (coverWarn && coverWarn.isConnected && coverWarn.closest('.photo-edit').getClientRects().length && !document.querySelector('.fr')) { coverWarn.textContent = t; coverWarn.hidden = false; if (S.announce) S.announce(t); }
+    else if (S.toast) S.toast(t, { error: true });
+  }
+  /**
+   * Reading and shrinking a photo takes a moment, and things can change meanwhile. The photo is only used if the same
+   * athlete's page is still open, and, where only one fits, only if nothing newer was picked after it.
+   *   turn: { n } shared by the ways to pick for one place; one: true when a newer pick replaces this one.
+   */
+  async function take(files, onFiles, { one = false, turn = { n: 0 } } = {}) {
+    const page = store.page, my = ++turn.n, list = await readFiles(files);
+    if (store.page !== page) { if (list.length && S.toast) S.toast('A different page opened before that photo was ready, so it wasn’t added.', { error: true }); return; }
+    if (!one || my === turn.n) onFiles(list);
+  }
   const smallNote = (src, img) => {
     const size = P().sizeOf(src) || (img && img.naturalWidth ? { w: img.naturalWidth, h: img.naturalHeight } : null);
     return size && Math.max(size.w, size.h) < P().SMALL ? `This photo is small (${size.w}×${size.h}), so it may look soft on big screens. A bigger one looks sharper.` : '';
   };
   /** A file button (label + hidden input) that also accepts dropped files. */
-  function fileButton(text, multiple, onFiles) {
+  function fileButton(text, multiple, onFiles, turn, onStart) {
     const el = h(`<label class="btn file-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>${esc(text)}</span><input type="file" accept="image/*"${multiple ? ' multiple' : ''} class="sr-only"></label>`);
     const input = el.querySelector('input');
-    input.addEventListener('change', async () => { const files = [...input.files]; input.value = ''; if (files.length) onFiles(await readFiles(files)); });
+    input.addEventListener('change', () => { const files = [...input.files]; input.value = ''; if (!files.length) return; const at = onStart ? onStart() : undefined; take(files, (list) => onFiles(list, at), { one: !multiple, turn }); });
     return { el, input, setText: (t) => (el.querySelector('span').textContent = t) };
   }
   /** Drop photos onto an area. */
-  function dropZone(area, onFiles) {
+  function dropZone(area, onFiles, { one = false, turn } = {}) {
     area.addEventListener('dragover', (e) => { if ([...e.dataTransfer.items].some((i) => i.kind === 'file')) { e.preventDefault(); area.classList.add('is-drop'); } });
     area.addEventListener('dragleave', () => area.classList.remove('is-drop'));
-    area.addEventListener('drop', async (e) => { e.preventDefault(); area.classList.remove('is-drop'); const files = [...e.dataTransfer.files]; if (files.length) onFiles(await readFiles(files)); });
+    area.addEventListener('drop', (e) => {
+      area.classList.remove('is-drop');
+      const files = [...e.dataTransfer.files];
+      if (files.some((f) => S.files && S.files.looksLikePageFile(f))) return; // a page file dropped here opens like anywhere else (app.js)
+      e.preventDefault();
+      if (files.length) take(files, onFiles, { one, turn });
+    });
   }
 
   /**
@@ -174,12 +203,13 @@
       store.commit((p) => { p.data.heroPhotoUrl = r.ref; p.data.heroPhotoPositionX = 0.5; p.data.heroPhotoPositionY = 0.35; p.data.heroPhotoZoom = 1; }, { kind: 'content', key: null });
       S.announce && S.announce('Cover photo added. Tap the photo to choose what stays in frame.');
     };
-    const up = fileButton('Upload a photo', false, (list) => setPhoto(list[0]));
+    const turn = { n: 0 }; // the button and the drop area fill the same place: the last pick wins
+    const up = fileButton('Upload a photo', false, (list) => setPhoto(list[0]), turn);
     const remove = h('<button type="button" class="btn">Remove</button>');
     remove.addEventListener('click', () => store.commit((p) => { p.data.heroPhotoUrl = ''; }, { kind: 'content', key: null }));
     buttons.append(up.el, remove);
-    alertNote = (t) => { warn.textContent = t; warn.hidden = false; };
-    dropZone(el, (list) => setPhoto(list[0]));
+    coverWarn = warn;
+    dropZone(el, (list) => setPhoto(list[0]), { one: true, turn });
 
     // Focus point: where you tap is what the page keeps in view at every screen shape.
     const focusAt = (e) => {
@@ -296,21 +326,38 @@
       each: (row, g) => { const img = row.querySelector('.row-thumb img'), src = P().url(g.src); if (src && img.getAttribute('src') !== src) img.src = src; },
       rowNote: (g) => (P().sizeOf(g.src) && Math.max(P().sizeOf(g.src).w, P().sizeOf(g.src).h) < P().SMALL ? 'Small photo: it may look soft when shown large.' : ''),
     });
-    const add = fileButton('Add photos', true, (photos) => {
-      if (!photos.length) return;
-      store.commit((p) => { photos.forEach((r) => p.data.gallery.push({ src: r.ref, alt: '', caption: '' })); }, { kind: 'content', key: null });
-      S.announce && S.announce(`${photos.length} photo${photos.length > 1 ? 's' : ''} added`);
-    });
+    const MAX = 24;
+    const addAll = (photos) => {
+      const fit = photos.slice(0, Math.max(0, MAX - store.get().data.gallery.length)), over = photos.length - fit.length;
+      if (fit.length) store.commit((p) => { fit.forEach((r) => p.data.gallery.push({ src: r.ref, alt: '', caption: '' })); }, { kind: 'content', key: null });
+      if (over && S.toast) S.toast(`Your gallery holds ${MAX} photos, so ${over} ${over === 1 ? 'wasn’t' : 'weren’t'} added.`, { error: true });
+      else if (fit.length && S.announce) S.announce(`${fit.length} photo${fit.length > 1 ? 's' : ''} added`);
+    };
+    const add = fileButton('Add photos', true, addAll);
+    const fullNote = h(`<p class="hint" hidden>That’s ${MAX} photos, the most a gallery holds. Remove one to add another.</p>`);
     const wrap = h('<div class="gallery-edit"></div>');
-    wrap.append(add.el, list.el);
-    dropZone(wrap, (photos) => photos.length && store.commit((p) => { photos.forEach((r) => p.data.gallery.push({ src: r.ref, alt: '', caption: '' })); }, { kind: 'content', key: null }));
-    return { el: wrap, sync: (p, ch) => list.sync(p, ch) };
+    wrap.append(add.el, fullNote, list.el);
+    dropZone(wrap, addAll);
+    return { el: wrap, sync: (p, ch) => { const full = p.data.gallery.length >= MAX; add.el.hidden = full; fullNote.hidden = !full; list.sync(p, ch); } };
   }
 
   /** Optional poster for one video (else the page uses a gallery photo or the cover). */
   function posterControl(row, i) {
     const box = h('<div class="poster-ctl"><span class="row-thumb"><img alt=""></span><span class="poster-label">Poster</span></div>');
-    const pick = fileButton('Add a poster', false, (list) => list[0] && store.commit((p) => { p.data.highlightLinks[i].poster = list[0].ref; }, { kind: 'content', key: null }));
+    // The poster goes to the video it was picked for, wherever that row is by then (rows can be moved or removed).
+    const plain = (v) => JSON.stringify([v.label || '', v.url || '']);
+    const find = (was) => {
+      const all = store.get().data.highlightLinks, same = (v) => v && plain(v) === plain(was);
+      if (same(all[i])) return i;
+      const at = all.findIndex(same);
+      return at >= 0 ? at : was.url ? all.findIndex((v) => v.url === was.url) : -1;
+    };
+    const pick = fileButton('Add a poster', false, (list, was) => {
+      if (!list[0]) return;
+      const at = was ? find(was) : -1;
+      if (at < 0) { if (S.toast) S.toast('That video changed before the poster was ready, so it wasn’t added.', { error: true }); return; }
+      store.commit((p) => { p.data.highlightLinks[at].poster = list[0].ref; }, { kind: 'content', key: null });
+    }, undefined, () => structuredClone(store.get().data.highlightLinks[i]));
     const clear = h('<button type="button" class="btn btn-quiet">Remove poster</button>');
     clear.addEventListener('click', () => store.commit((p) => { delete p.data.highlightLinks[i].poster; }, { kind: 'content', key: null }));
     box.append(pick.el, clear);
@@ -329,8 +376,8 @@
         T({ label: 'Describe the photo (for screen readers)', path: 'data.heroPhotoAlt', max: 140, placeholder: 'Me before my last game of the season' })]),
       group('Name and sport', '', [
         row([
-          T({ label: 'First name', path: 'data.firstName', field: 'name', max: 40, spell: false, autocomplete: 'given-name' }),
-          T({ label: 'Last name', path: 'data.lastName', max: 40, spell: false, autocomplete: 'family-name' }),
+          T({ label: 'First name', path: 'data.firstName', field: 'name', max: 40, spell: false, caps: 'words', autocomplete: 'given-name' }),
+          T({ label: 'Last name', path: 'data.lastName', max: 40, spell: false, caps: 'words', autocomplete: 'family-name' }),
         ]),
         Sel({ label: 'Sport', path: 'data.sport', options: sportOptions, hint: 'Sets the words on your page and the ideas in Stats and Details. It never adds anything for you.' }),
         row([
@@ -368,7 +415,7 @@
         blank: () => ({ label: '', url: '' }),
         fields: [
           { key: 'label', label: 'Title', placeholder: 'Junior season highlights', max: 60 },
-          { key: 'url', label: 'Link', placeholder: 'https://www.hudl.com/…', inputmode: 'url', spell: false, wide: true, problem: (p, v) => (A.highlightUrlProblem ? A.highlightUrlProblem(v) : '') },
+          { key: 'url', label: 'Link', link: true, placeholder: 'https://www.hudl.com/…', inputmode: 'url', spell: false, wide: true, problem: (p, v) => (A.highlightUrlProblem ? A.highlightUrlProblem(v) : '') },
         ],
         // A link that won't save shows its problem under the Link box instead (CFul's rule, highlight-url.js).
         // Astra A2. Keep provider warnings separate from publication status.
@@ -573,7 +620,7 @@
       path: 'data.profileLinks', field: 'profiles', itemName: 'Profile', addLabel: 'Add a profile link', max: 10,
       empty: 'None yet. Add a recruiting or results profile (On3, 247Sports, MaxPreps, SwimCloud, Athletic.net, UTR…).',
       blank: () => ({ url: '' }),
-      fields: [{ key: 'url', label: 'Link', inputmode: 'url', spell: false, wide: true, placeholder: (x) => (x.hint ? `Paste your ${x.hint} profile link` : 'https://…') }],
+      fields: [{ key: 'url', label: 'Link', link: true, inputmode: 'url', spell: false, wide: true, placeholder: (x) => (x.hint ? `Paste your ${x.hint} profile link` : 'https://…') }],
       rowNote: (x) => linkNote(x.url, 'site'),
     });
     const quick = (() => {

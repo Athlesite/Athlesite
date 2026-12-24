@@ -11,6 +11,7 @@
   (function () {
     var q = new URLSearchParams(location.search), saved = null;
     try { saved = localStorage.getItem('athlesite-studio-v1'); } catch (e) {}
+    try { saved = JSON.parse(saved).profile; } catch (e) { saved = null; } // damaged: the setup opens, so nothing flashes before it
     if (!q.get('a') && !q.get('ex') && (!saved || q.has('start') || q.has('login'))) document.documentElement.classList.add('fr-boot');
   })();
 </script>

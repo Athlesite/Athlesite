@@ -20,6 +20,16 @@ module.exports = async (t) => {
   await t.sleep(3200);
   expect('nav button opens the Studio setup', await t.ev(`return /studio\\.html\\?start=1$/.test(location.href) && !!document.querySelector('.fr.is-in')`), await t.ev('return location.href'));
 
+  // The smallest phones: the A keeps its shape and both buttons stay on the screen (2026-12-23: a sliver at 320px).
+  if (await t.ev(`return innerWidth < 641`)) {
+    for (const w of [320, 280]) {
+      await t.send('Emulation.setDeviceMetricsOverride', { width: w, height: 640, deviceScaleFactor: 1, mobile: true }); await back();
+      const n = await t.ev(`const m=[...document.querySelectorAll('.nav .mark')].find(e=>+getComputedStyle(e).opacity).getBoundingClientRect(), b=document.querySelector('.nav a.btn').getBoundingClientRect(); return {ratio:+(m.width/m.height).toFixed(2), end:Math.round(b.right)}`);
+      expect(`phone ${w}px: the logo keeps its shape, the button stays on the screen`, n.ratio > 1.2 && n.end <= w, n);
+    }
+    await t.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  }
+
   // Phones: Tab past the open Menu into the page and it closes (it stayed open over the next controls; Codex sweep #8).
   if (await t.ev(`return innerWidth < 641`)) {
     await back();

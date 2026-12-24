@@ -478,7 +478,7 @@
     };
   }
 
-  A.SPORT_CATALOG = CATALOG;
+  A.SPORT_CATALOG = Object.setPrototypeOf(CATALOG, null); // looked up by names from files: only real sports answer
   // Sports with a professional draft: only there does "Draft eligible" mean something (decided session 7).
   A.DRAFT_SPORTS = new Set(['football', 'basketball', 'baseball', 'hockey', 'soccer', 'lacrosse', 'softball', 'volleyball']);
   // Detail fields that only make sense for high school athletes (college players and pros don't list a club team).

@@ -104,6 +104,10 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 @media(max-width:860px){.nav-links,.nav-login{display:none}.nav-menu-btn{display:inline-flex}.nav-end{gap:10px}}
 @media(min-width:861px){.nav-menu{display:none}}
 @media(max-width:480px){.nav{gap:12px}.nav .btn{position:relative;min-height:38px;padding:0 14px;font-size:13px}.nav .btn::after{content:"";position:absolute;inset:-3px 0}.brand .word{display:none}.hero-row{flex-direction:column;align-items:flex-start;gap:20px}}
+/* Small phones: the A keeps its shape (it was squeezed to a sliver at 320px), so the two buttons give way. */
+.brand{flex:none}
+@media(max-width:350px){.nav{gap:8px}.nav-end{gap:6px}.nav-menu-btn{padding:0 12px}.nav-menu-btn i{display:none}.nav .btn{padding:0 11px}}
+@media(max-width:319px){.nav .btn-rest{display:none}}
 
 /* ---------- Scene 1 · Hero → the athlete becomes the website ---------- */
 .hero-scene{position:relative;height:250vh;background:var(--bg)}
@@ -684,7 +688,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
     <a class="nav-login" href="../studio-v1/studio.html?login=1">Log in</a>
     <!-- Phones: the page links and Log in live behind Menu (the bar only has room for the mark and the button). -->
     <button class="nav-menu-btn" id="navMenuBtn" type="button" aria-expanded="false" aria-controls="navMenu"><i aria-hidden="true"></i>Menu</button>
-    <a class="btn btn-blue" href="../studio-v1/studio.html?start=1">Create your Athlesite</a>
+    <a class="btn btn-blue" href="../studio-v1/studio.html?start=1"><span>Create<span class="btn-rest"> your Athlesite</span></span></a>
   </div>
   <nav class="nav-menu" id="navMenu" aria-label="Menu" hidden><a href="#looks">Five looks</a><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a><a href="../studio-v1/studio.html?login=1">Log in</a></nav>
 </header>

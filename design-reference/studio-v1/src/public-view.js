@@ -21,6 +21,7 @@
 
   function publicView(profile, mode = 'adult') {
     const src = A.normalizeProfile(profile), out = A.createEmptyProfile();
+    src.data = A.tidy(src.data);
     for (const k of PUBLIC_FIELDS) out.data[k] = structuredClone(src.data[k]);
     // Hiding Details hides height and weight too, in the data itself: the public read returns them whatever the
     // page shows, so the server blanks them when it publishes, like a hidden Film or Story.

@@ -52,6 +52,7 @@
           // The reel is a big moment: offered now and then, never forced (Cinematic's own film is the reel).
           film: videos >= 2 ? pick(look.filmLayout === 'reel' ? ['', '', 'list'] : ['', '', 'reel'], rng) : '',
           mirror: rng() < 0.5,
+          shade: current.layout?.shade !== false, // their own choice about their photo: a remix leaves it alone
         },
         // Mostly the look's own photo treatment, sometimes a twist.
         photo: pick(['', '', '', 'mono', 'duotone'], rng),

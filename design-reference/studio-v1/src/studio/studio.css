@@ -325,7 +325,8 @@ body:not(.is-ready) .pv-viewport{opacity:0}
 /* Chips (what you can offer, partners) */
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
 .chips:empty{display:none}
-.chips li{display:inline-flex;align-items:center;gap:4px;padding:5px 6px 5px 11px;border-radius:999px;background:var(--ink);color:#fff;font-size:12.5px}
+.chips li span{min-width:0;overflow-wrap:anywhere}
+.chips li{max-width:100%;display:inline-flex;align-items:center;gap:4px;padding:5px 6px 5px 11px;border-radius:999px;background:var(--ink);color:#fff;font-size:12.5px}
 .chips li button{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;color:rgba(255,255,255,.75);font-size:15px;line-height:1}
 @media (hover:hover) and (pointer:fine){.chips li button:hover{background:rgba(255,255,255,.18);color:#fff}}
 .chip-add{display:flex;gap:6px}
@@ -547,12 +548,17 @@ a.btn{text-decoration:none}
 .row-check input{width:16px;height:16px;margin:0;accent-color:var(--ink);cursor:pointer}
 
 /* Focus points for gallery photos and video posters (editors.js focusPicker) */
-.focus-pick{display:grid;gap:12px}
+.focus-pick{display:grid;gap:12px;justify-self:stretch;min-width:0}
 .focus-thumbs{display:flex;flex-wrap:wrap;gap:6px}
 .focus-thumbs button{width:52px;height:52px;padding:0;overflow:hidden;border-radius:9px;box-shadow:0 0 0 1px var(--line);transition:box-shadow .2s,transform .18s var(--ease)}
 @media (hover:hover) and (pointer:fine){.focus-thumbs button:hover{transform:translateY(-1px)}}
 .focus-thumbs button[aria-checked=true]{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--ink)}
 .focus-thumbs img{display:block;width:100%;height:100%;object-fit:cover}
+/* The small shapes under a gallery photo or a poster (lost in v1.10, when the cover got its real-page previews). */
+.focus-pick .crops{display:flex;gap:12px;align-items:flex-end}
+.focus-pick .crops figure{min-width:0}
+.crop{position:relative;max-width:100%;overflow:hidden;border-radius:6px;background:#0B0B0F;box-shadow:var(--card)}
+.crop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .crop-45{width:104px;aspect-ratio:4/5}
 .crop-169{width:200px;aspect-ratio:16/9}
 .crop-916{width:72px;aspect-ratio:9/16}

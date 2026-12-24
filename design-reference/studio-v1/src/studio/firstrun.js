@@ -309,8 +309,8 @@
         const el = h(`<div class="fr-step">${head(1, 'What’s your name?', 'The way you want it on your page.')}
           <form class="fr-form" novalidate>
             <div class="field-row">
-              <label class="field"><span class="field-label">First name</span><input name="first" autocomplete="given-name" maxlength="40" spellcheck="false"></label>
-              <label class="field"><span class="field-label">Last name</span><input name="last" autocomplete="family-name" maxlength="40" spellcheck="false"></label>
+              <label class="field"><span class="field-label">First name</span><input name="first" autocomplete="given-name" autocapitalize="words" maxlength="40" spellcheck="false"></label>
+              <label class="field"><span class="field-label">Last name</span><input name="last" autocomplete="family-name" autocapitalize="words" maxlength="40" spellcheck="false"></label>
             </div>
             <div class="fr-actions"><button type="submit" class="btn btn-go" disabled>Continue</button></div>
           </form>
@@ -426,9 +426,9 @@
           show();
           goBtn.focus({ preventScroll: true });
         };
-        const picker = S.photoInput.fileButton('Choose a photo', false, take);
+        const turn = { n: 0 }, picker = S.photoInput.fileButton('Choose a photo', false, take, turn);
         el.querySelector('.fr-pick').append(picker.el);
-        S.photoInput.dropZone(el.querySelector('.fr-drop'), take);
+        S.photoInput.dropZone(el.querySelector('.fr-drop'), take, { one: true, turn });
         // The whole area opens the picker too (on a phone it's the obvious thing to tap). The button stays for
         // keyboards and screen readers (Astra 3b #13).
         el.querySelector('.fr-drop').addEventListener('click', () => { if (!st.photo) picker.input.click(); });

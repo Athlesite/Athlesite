@@ -353,10 +353,13 @@
   /** Is there a page worth keeping on screen right now (so opening a file should be undoable)? */
   const hasPage = () => store.canUndo() || JSON.stringify(store.get().data) !== JSON.stringify(A.normalizeProfile(A.createEmptyProfile()).data);
   let afterOpen = null; // set while the first run is open: closes it once a file opens
+  let opening = 0; // a big file can take a moment: the last one opened is the one that counts
   async function openPage(file) {
+    const my = ++opening;
     let res;
     try { res = await S.files.open(file); }
     catch (e) { toast(e.friendly ? e.message : 'That file couldn’t be opened.', { error: true }); return; }
+    if (my !== opening) return;
     const name = A.fullName(res.profile.data) || 'the page';
     ownDraft();
     if (afterOpen) { const close = afterOpen; afterOpen = null; close(); settleAddress(); } // from the setup: the page saved before it is still theirs to undo to

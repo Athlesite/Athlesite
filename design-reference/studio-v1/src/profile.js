@@ -10,11 +10,11 @@
  */
 (function () {
   // Sport basics come from the catalog (src/sports.js, loaded first) so there is one list.
-  const SPORTS = Object.fromEntries(Object.entries(window.Athlesite.SPORT_CATALOG).map(([key, x]) => [key, {
+  const SPORTS = Object.setPrototypeOf(Object.fromEntries(Object.entries(window.Athlesite.SPORT_CATALOG).map(([key, x]) => [key, {
     label: x.label, number: x.number, statsTitle: x.words.stats, filmTitle: x.words.film, positions: x.positions.map((pos) => pos.label),
     positionWord: x.words.position || 'Position', // "Events" for a swimmer, "Weight class" for a wrestler
     results: x.results || null,
-  }]));
+  }])), null);
   // Results table for a sport that doesn't define one (any athlete can use the section).
   const GENERIC_RESULTS = { title: 'Results', columns: ['Event', 'Result', 'Place', 'Date'], key: 1, examples: ['Spring Invitational', '1st', 'Gold', 'Apr 2026'] };
   const RESULT_KEYS = ['a', 'b', 'c', 'd', 'e']; // a result row stores its cells as { a, b, c, d, e } (up to five columns)
@@ -109,6 +109,16 @@
     };
   }
 
+  // Text that can always be shown, saved and put in a link: no half of an emoji (cutting a text at a length can leave
+  // one, and it broke the whole page), and no invisible zero character. The product's database refuses both.
+  const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]|\u0000/g;
+  const text = (v, max) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '').slice(0, max).replace(LONE, '');
+  // What each kind of row holds. A file can hold anything; the page and the editor only ever meet text here.
+  const ROWS = { highlightLinks: ['label', 'url'], stats: ['label', 'value', 'context'], milestones: ['year', 'title', 'detail'], gallery: ['alt', 'caption'], nilAudience: ['label', 'value'], profileLinks: ['url'] };
+  const MAX_TEXT = 500, MAX_LONG = 5000, MAX_ROWS = 60; // the product's own limits for text; far more rows than the editor offers
+  // Photos may be whole files (a page file carries them), so their length is never cut here.
+  const PHOTO_KEYS = new Set(['heroPhotoUrl']);
+
   /** Coerce any stored/imported object into a complete, safe profile. */
   function normalizeProfile(input) {
     const base = createEmptyProfile();
@@ -118,18 +128,21 @@
     d.custom = Object.assign({}, base.data.custom, (src.data && src.data.custom) || {});
     // Sport details are plain short strings keyed by the catalog's detail keys.
     const sd = src.data && src.data.sportDetails;
-    d.sportDetails = Object.fromEntries(Object.entries(sd && typeof sd === 'object' ? sd : {}).filter(([k, v]) => /^[a-z][a-zA-Z0-9]{0,30}$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 80)]));
+    d.sportDetails = Object.fromEntries(Object.entries(sd && typeof sd === 'object' ? sd : {}).filter(([k, v]) => /^[a-z][a-zA-Z0-9]{0,30}$/.test(k) && typeof v === 'string').map(([k, v]) => [k, text(v, 80)]));
     for (const k of ['highlightLinks', 'stats', 'milestones', 'gallery', 'nilOffers', 'nilAudience', 'nilPartners', 'profileLinks', 'results', 'resultColumns']) if (!Array.isArray(d[k])) d[k] = [];
     // Wrong types (an opened page file, a hand-edited one) become the right type's empty value,
     // so nothing downstream trips over a number, null or object where text belongs.
     for (const [k, v] of Object.entries(base.data)) {
-      if (typeof v === 'string' && typeof d[k] !== 'string') d[k] = typeof d[k] === 'number' ? String(d[k]) : '';
+      if (typeof v === 'string') d[k] = PHOTO_KEYS.has(k) ? (typeof d[k] === 'string' ? d[k] : '') : text(d[k], k === 'bio' ? MAX_LONG : MAX_TEXT);
       else if (typeof v === 'boolean') d[k] = d[k] === true;
     }
-    for (const o of [d.social, d.custom]) for (const k of Object.keys(o)) if (typeof o[k] !== 'string') o[k] = '';
-    for (const k of ['highlightLinks', 'stats', 'milestones', 'gallery', 'nilAudience', 'profileLinks']) d[k] = d[k].filter((x) => x && typeof x === 'object' && !Array.isArray(x));
-    for (const k of ['nilOffers', 'nilPartners']) d[k] = d[k].filter((x) => typeof x === 'string');
-    const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' ? String(v) : '');
+    for (const o of [d.social, d.custom]) for (const k of Object.keys(o)) o[k] = typeof o[k] === 'string' ? text(o[k], k === 'body' ? MAX_LONG : MAX_TEXT) : '';
+    for (const k of ['heightIn', 'weightLb']) { const n = typeof d[k] === 'string' && d[k].trim() ? Number(d[k]) : d[k]; d[k] = typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 2000 ? Math.round(n) : null; }
+    for (const k of ['highlightLinks', 'stats', 'milestones', 'gallery', 'nilAudience', 'profileLinks']) d[k] = d[k].filter((x) => x && typeof x === 'object' && !Array.isArray(x)).slice(0, MAX_ROWS);
+    // (only what's there is tidied: a row is never given fields it didn't have)
+    for (const [k, keys] of Object.entries(ROWS)) d[k] = d[k].map((row) => { const r = Object.assign({}, row); for (const f of keys) if (f in r) r[f] = text(r[f], MAX_TEXT); for (const f of ['src', 'poster']) if (f in r && typeof r[f] !== 'string') delete r[f]; return r; });
+    for (const k of ['nilOffers', 'nilPartners']) d[k] = d[k].filter((x) => typeof x === 'string').map((x) => text(x, 80)).filter((x) => x.trim()).slice(0, MAX_ROWS);
+    const str = text;
     d.results = d.results.filter((r) => r && typeof r === 'object' && !Array.isArray(r)).slice(0, 60)
       .map((r) => Object.assign(Object.fromEntries(RESULT_KEYS.map((k) => [k, str(r[k], 80)])), { pb: r.pb === true }));
     d.resultColumns = Array.from(d.resultColumns, (x) => str(x, 30)).slice(0, RESULT_KEYS.length);
@@ -148,7 +161,7 @@
     d.heroPhotoZoom = clamp(Number(d.heroPhotoZoom), 1, 1.8, 1);
     const g = Object.assign({}, base.design, src.design || {});
     // Only the keys the product's design contract knows (design-settings.ts): its check refuses any other.
-    for (const k of Object.keys(g)) if (!(k in base.design)) delete g[k];
+    for (const k of Object.keys(g)) if (!Object.hasOwn(base.design, k)) delete g[k];
     if (Array.isArray(g.order)) {
       const known = new Set(DEFAULT_ORDER);
       g.order = g.order.filter((k) => known.delete(k)); // drops unknown keys and duplicates
@@ -157,15 +170,17 @@
     } else {
       g.order = null;
     }
-    g.hidden = Array.isArray(g.hidden) ? g.hidden.filter((k) => k in SECTIONS) : [];
+    g.hidden = Array.isArray(g.hidden) ? DEFAULT_ORDER.filter((k) => g.hidden.includes(k)).sort((a, b) => g.hidden.indexOf(a) - g.hidden.indexOf(b)) : []; // real sections, each once
     g.intro = g.intro !== false;
     if (!['full', 'calm', 'off'].includes(g.motion)) g.motion = 'full';
-    g.layout = Object.assign({}, base.design.layout, g.layout || {});
-    for (const k of Object.keys(g.layout)) if (!(k in base.design.layout)) delete g.layout[k];
+    g.layout = Object.assign({}, base.design.layout, g.layout && typeof g.layout === 'object' ? g.layout : {});
+    for (const k of Object.keys(g.layout)) if (!Object.hasOwn(base.design.layout, k)) delete g.layout[k];
     g.layout.mirror = g.layout.mirror === true;
     g.layout.shade = g.layout.shade !== false;
     if (!['', 'color', 'mono', 'duotone'].includes(g.photo)) g.photo = '';
-    if (typeof g.type !== 'string') g.type = '';
+    for (const k of ['type', 'palette', 'accent']) if (typeof g[k] !== 'string') g[k] = '';
+    if (typeof g.look !== 'string' || (window.Athlesite.LOOKS && Object.keys(window.Athlesite.LOOKS).length && !window.Athlesite.LOOKS[g.look])) g.look = base.design.look;
+    for (const k of ['cover', 'stats', 'gallery', 'film']) if (typeof g.layout[k] !== 'string') g.layout[k] = '';
     return { data: d, design: g };
   }
 
@@ -207,13 +222,21 @@
   // — Derived values the renderer and editor share —
 
   const sportOf = (d) => SPORTS[d.sport] || SPORTS.other;
-  const fullName = (d) => [d.firstName, d.lastName].filter(Boolean).join(' ').trim();
+  const trim = (v) => String(v || '').trim();
+  const fullName = (d) => [d.firstName, d.lastName].map(trim).filter(Boolean).join(' ');
   // A name's first whole character, preferring a letter or digit: "🏀Alex" gives "A", "Émile" gives "É".
   // (v1.10, Astra #03: d.firstName[0] took half of an emoji, which broke the page's icon and its render.)
   const graphemes = (s) => { try { if (typeof Intl !== 'undefined' && Intl.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map((x) => x.segment); } catch (e) {} return Array.from(s); };
   const firstChar = (s) => { const g = graphemes(String(s || '').trim()); return g.find((x) => /[\p{L}\p{N}]/u.test(x)) || g[0] || ''; };
   const initials = (d) => (firstChar(d.firstName) + firstChar(d.lastName)).toUpperCase() || 'A';
-  const location = (d) => [d.city, d.state].filter(Boolean).join(', ');
+  const location = (d) => [d.city, d.state].map(trim).filter(Boolean).join(', ');
+  /** A copy of the data with stray spaces at the ends taken off (phone keyboards add one after every suggestion):
+   *  what a page shows. The Studio's boxes keep exactly what was typed. */
+  function tidy(d) {
+    const t = (v) => (typeof v === 'string' ? v.trim() : v);
+    const row = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, t(v)])) : t(x));
+    return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Array.isArray(v) ? v.map(row) : row(v)]));
+  }
 
   function heightLabel(inches) {
     if (!Number.isFinite(inches) || inches <= 0) return '';
@@ -260,7 +283,7 @@
   window.Athlesite = Object.assign(window.Athlesite || {}, {
     SPORTS, SECTIONS, DEFAULT_ORDER,
     createEmptyProfile, normalizeProfile,
-    sportOf, fullName, initials, location, heightLabel,
+    sportOf, fullName, initials, location, tidy, heightLabel,
     sectionHasContent, visibleSections, fullOrder, detailsOff, resultsSetup, RESULT_KEYS,
   });
 })();

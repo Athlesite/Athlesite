@@ -38,6 +38,8 @@ const TESTS = [
   ['studio-bar', drive('studio-bar.js', 'studio.html'), [DESK, [1024, 768], PHONE, [320, 568]]], // the white top bar: overlaps, steady middle, save status
   ['studio-safety', drive('studio-safety.js', 'studio.html'), [DESK, PHONE]], // v1.10: Astra's six must-fix findings + the Publish double click
   ['studio-moments', drive('studio-moments.js', 'studio.html'), [DESK, PHONE]], // a page going live; Undo/Redo show what came back
+  ['people', drive('people.js', 'studio.html'), [DESK, PHONE]], // an athlete pasting real-life text; a visitor with a weak signal, huge text or no fonts
+  ['studio-hardening', drive('studio-hardening.js', 'studio.html?ex=jordan-bell'), [DESK, PHONE]], // the 2026-12-23 sweep: odd files, photos, colors, small shapes
   ['studio-sweep', drive('studio-sweep.js', 'studio.html'), [DESK, PHONE]], // Codex's 2026-12-22 bug sweep, every finding replayed
   ['studio-styles', drive('studio-styles.js', 'studio.html'), [DESK, PHONE]],
   ['studio-login', drive('studio-login.js', 'studio.html?login=1'), [DESK, PHONE, [320, 568]]], // a returning athlete, by keyboard and by paste

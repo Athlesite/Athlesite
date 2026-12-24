@@ -12,7 +12,7 @@
  */
 (function () {
   const A = window.Athlesite;
-  const LOOKS = (A.LOOKS = A.LOOKS || {});
+  const LOOKS = (A.LOOKS = Object.setPrototypeOf(A.LOOKS || {}, null)); // looked up by a name from a file: only real looks answer
 
   // — helpers —
   /** A line of items ("Wide receiver / '27 / Northview") that wraps between items, never inside one;
@@ -196,6 +196,7 @@
   // — context passed to every renderer —
   /** A copy of the data with every URL passed through the allow-lists, so no template can forget. */
   function cleanData(raw, design) {
+    raw = A.tidy(raw);
     return Object.assign({}, raw, A.detailsOff(design) ? { heightIn: null, weightLb: null } : {}, {
       // A number kept from another sport never shows in one that has none (a swimmer's page said "No. 48", with no
       // field left to change it; Codex sweep #6). It stays saved, for if they switch back.
@@ -586,6 +587,8 @@
       p.muted = C.readableOn(p.muted, [p.bg, p.surface], p.ink);
       p.accentText = C.readableOn(p.accent, [p.bg, p.surface, C.mix(p.surface, p.accent, 0.12)], p.ink);
       if (C.contrast(p.onAccent, p.accent) < 4.5) p.onAccent = C.textOn(p.accent, p.dark ? p.bg : p.ink, p.dark ? p.ink : p.bg);
+      // A mid-tone color can sit between the page's own two: then plain black or white, one of which always reads.
+      if (C.contrast(p.onAccent, p.accent) < 4.5) p.onAccent = C.contrast('#000000', p.accent) >= C.contrast('#FFFFFF', p.accent) ? '#000000' : '#FFFFFF';
     }
     // The font pairing's settings ride along (they only use a fixed set of CSS variables).
     const typeVars = Object.entries(c.type.vars || {}).filter(([k]) => /^--[a-z-]+$/.test(k)).map(([k, v]) => `${k}:${v}`);
@@ -828,7 +831,7 @@ ${body}
     siteOf(url) {
       const u = safeLink(url);
       if (!u) return '';
-      const host = new URL(u).hostname.toLowerCase().replace(/^www./, '');
+      const host = new URL(u).hostname.toLowerCase().replace(/^www\./, '');
       const site = PROFILE_SITES.find(([, domain]) => host === domain || host.endsWith('.' + domain));
       return site ? site[0] : host;
     },

@@ -47,7 +47,7 @@
     if (!blob || blob.type !== 'image/webp') blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const ref = 'idb:' + id;
-    await tx('readwrite', (s) => s.put({ blob, w, h }, id));
+    try { await tx('readwrite', (s) => s.put({ blob, w, h }, id)); } catch (e) { throw new Error('storage'); } // the photo is fine; this device couldn't keep it
     urls.set(ref, URL.createObjectURL(blob));
     sizes.set(ref, { w, h });
     return { ref, w, h, small: Math.max(w, h) < SMALL };

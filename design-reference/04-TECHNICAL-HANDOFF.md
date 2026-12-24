@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.12`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `bc45340`. |
+| Latest approved frontend | tag **`design-v1.13`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `5d5410b`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -336,3 +336,12 @@ v1.10.
 - Hiding Details also hides height and weight: blank them at commit when `hidden` contains `details`.
 - Only `hidden` hides a section. Save `order` as `null` or complete.
 `tools/studio-login.js` and `tools/studio-account.js` check these.
+
+## 20. `design-v1.13`: a full sweep, then a pass as an athlete and as a visitor (2026-12-23)
+
+Every change is in `design-reference/CHANGES-v1.13.md`. Fixes only. No new saved fields or settings: match the design
+allow-list to v1.10. Worth checking in the connected Studio:
+- A photo or poster belongs to the page, and the video, it was picked for: check again after the upload finishes.
+- Clean half emoji and NUL characters out of text before saving, and trim text when publishing.
+- If a phone reloads the page during the email-code step, bring the athlete back to that step.
+`tools/studio-hardening.js` and `tools/people.js` reproduce these.
