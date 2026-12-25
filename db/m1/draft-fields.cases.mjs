@@ -22,7 +22,8 @@ const ID = "dQw4w9WgXcQ";
 const j = JSON.stringify;
 const repeat = (text, times) => j(text.repeat(times));
 
-export const DEFAULT_DESIGN = {
+/** The design as it was written before 07_design_settings.sql: no motion and no shade, which then mean their defaults. */
+export const DESIGN_BEFORE_07 = {
   look: "cinematic",
   palette: "",
   accent: "",
@@ -33,6 +34,14 @@ export const DEFAULT_DESIGN = {
   hidden: [],
   intro: true,
 };
+
+export const DEFAULT_DESIGN = {
+  ...DESIGN_BEFORE_07,
+  layout: { ...DESIGN_BEFORE_07.layout, shade: true },
+  motion: "full",
+};
+/** Every section once, as a saved order must be. */
+const FULL_ORDER = ["story", "film", "stats", "results", "custom", "milestones", "gallery", "nil", "details"];
 
 /** A complete, acceptable draft. Each case replaces one field of it. */
 export const BASE = {
@@ -328,7 +337,10 @@ const designs = [
   design({}),
   design({ look: "editorial", palette: "clay", type: "warm", accent: "#A1B2C3" }, { cover: "stacked", mirror: true }),
   design({ photo: "duotone", intro: false }, { stats: "ledger", gallery: "folio", film: "reel" }),
-  design({ order: ["film", "details"], hidden: ["nil"] }),
+  design({ order: FULL_ORDER, hidden: ["nil"] }),
+  design({ look: "highlight" }, { cover: "sideline" }),
+  design({ motion: "calm" }, { shade: false }),
+  design({ motion: "off" }),
   { ...design({ accent: "#a1b2c3" }), normalized: true },
   { field: "design_settings", json: "{}", normalized: true },
   badDesign(".look:unknown-look", { look: "nope" }),
@@ -348,6 +360,18 @@ const designs = [
   badDesign(".intro:not-a-boolean", { intro: null }),
   badDesign(".order:not-an-array", { order: "film" }),
   badDesign(".order[1]:duplicate-section", { order: ["film", "film"] }),
+  badDesign(".order:incomplete-order", { order: [] }),
+  badDesign(".order:incomplete-order", { order: ["film", "details"] }),
+  badDesign(".order:incomplete-order", { order: FULL_ORDER.slice(1) }),
+  badDesign(".order[9]:duplicate-section", { order: [...FULL_ORDER, "film"] }),
+  badDesign(".motion:unknown-motion", { motion: "" }),
+  badDesign(".motion:unknown-motion", { motion: "Calm" }),
+  badDesign(".motion:not-a-string", { motion: false }),
+  badDesign(".motion:not-a-string", { motion: null }),
+  badDesign(".layout.shade:not-a-boolean", {}, { shade: "false" }),
+  badDesign(".layout.shade:not-a-boolean", {}, { shade: null }),
+  badDesign(".layout.cover:unknown-cover", {}, { cover: "sideline" }),
+  badDesign(".shade:unknown-key", { shade: true }),
   badDesign(".hidden[0]:unknown-section", { hidden: ["nope"] }),
   badDesign(".hidden[0]:unknown-section", { hidden: [["film"]] }),
   badDesign(".hidden[0]:unknown-section", { hidden: [null] }),
@@ -358,6 +382,12 @@ const designs = [
     field: "design_settings",
     json: without(key),
     code: "design_settings:incomplete",
+  })),
+  ...[DESIGN_BEFORE_07, { ...DESIGN_BEFORE_07, motion: "calm" }, { ...DEFAULT_DESIGN, layout: DESIGN_BEFORE_07.layout }].map((value) => ({
+    field: "design_settings",
+    json: j(value),
+    code: "design_settings:incomplete",
+    storedBefore07: true,
   })),
   { field: "design_settings", json: '{"look":"editorial"}', code: "design_settings:incomplete" },
   {
@@ -408,3 +438,6 @@ export const INPUT_CASES = [
   { json: '{"slug ":"abc"}', code: "slug :unknown-field" },
   { json: j({ ["x".repeat(10_000)]: 1 }), code: `${"x".repeat(64)}:unknown-field` },
 ];
+
+/** What the suites of 01 to 06 send: the same draft with the design of before 07. */
+export const BASE_BEFORE_07 = { ...BASE, design_settings: DESIGN_BEFORE_07 };

@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { REFUSAL, bindOperation } from "./binding.mjs";
 import { KEY_STATE, createInventory, validateInventory } from "./checkpoints.mjs";
 import { runDeletion, MODE, PUBLIC_STATE, classifyPublicExposure } from "./orchestrator.mjs";
+import { report } from "./report.mjs";
 
 const UID = "11111111-1111-4111-8111-111111111111";
 const OTHER_UID = "22222222-2222-4222-8222-222222222222";
@@ -48,6 +49,8 @@ function harness(overrides = {}) {
     unpublishOk: true,
     sessionValid: true,
     sessionUid: UID,
+    // The project this tool is for: from before M1, and named so by the founder (see `run`).
+    fence: "not-installed",
     deleteIsNoOp: false,
     deleted: [],
     saved: null,
@@ -65,6 +68,12 @@ function harness(overrides = {}) {
       calls.push("validateSession");
       return state.sessionValid ? { authValidated: true, uid: state.sessionUid } : { authValidated: false };
     },
+    deletionFence: async () => {
+      calls.push("deletionFence");
+      return { state: state.fence };
+    },
+    // Nothing real provides this yet (PUB-002G). Here, so that the rest of the sequence stays tested.
+    cutoverExclusion: async () => ({ held: true }),
     unpublish: async () => {
       calls.push("unpublish");
       if (!state.unpublishOk) return { ok: false, status: 409 };
@@ -124,6 +133,16 @@ function harness(overrides = {}) {
       return { ok: true, result: await fn() };
     },
     prompt: async (question) => {
+      // Both are asked more than once. A list holds the answers in turn.
+      const next = (given, usual) => (Array.isArray(given) ? given.shift() : given) ?? usual;
+      if (/max\(version\)/.test(question)) {
+        calls.push("askLatestMigration");
+        return next(answers.latestMigration, "20261012000001");
+      }
+      if (/cutover/.test(question)) {
+        calls.push("askCutover");
+        return next(answers.cutover, "no");
+      }
       calls.push("prompt");
       if (/closed Athlesite/.test(question)) return answers.quiet ?? "yes";
       if (/Type exactly/.test(question)) return answers.phrase ?? `delete ${UID.slice(-6)}`;
@@ -146,7 +165,7 @@ function harness(overrides = {}) {
   return { ports, state, calls };
 }
 
-const run = (h, config = {}) => runDeletion({ environment: ENV, ports: h.ports, ...config });
+const run = (h, config = {}) => runDeletion({ environment: ENV, legacyProject: ENV, ports: h.ports, ...config });
 
 const unpublishedRow = { readOk: true, rowPresent: true, rowId: ROW, observedOwnerUid: UID, slug: SLUG, isPublished: false };
 const absentRow = { readOk: true, rowPresent: false, slug: SLUG };
@@ -255,12 +274,225 @@ describe("orchestrator — the intended path", () => {
     assert.equal(r.ok, true, `${r.refusal} ${r.detail ?? ""}`);
     assert.equal(r.checkpoint, "verified-complete");
     assert.equal(r.verdict.clean, true);
+    assert.equal(r.complete, true);
     assert.ok(!h2.calls.includes("readOwnRow"), "verify-public must not need an owner read");
     assert.ok(!h2.calls.includes("validateSession"), "verify-public must not validate a session");
   });
 });
 
 // ────────────────────────────── HIGH 7: fresh auth at destructive boundaries ──
+
+describe("orchestrator — only an authorized project from before private drafts (PUB-002)", () => {
+  const destructive = (h) => h.calls.filter((c) => /^(unpublish|deleteMedia|deleteProfileRow|prompt)/.test(c));
+  const OTHER_ENV = "fedcba9876543210";
+
+  /** Everything that must stop this tool, with nothing else wrong. */
+  const REASONS = [
+    ["M1, deletion open", { fence: "open" }, {}, REFUSAL.M1_CLEANUP_NOT_IMPLEMENTED],
+    ["M1, deletion not open", { fence: "closed" }, {}, REFUSAL.DELETION_NOT_OPENED],
+    ["an unclear answer", { fence: "unknown" }, {}, REFUSAL.DELETION_FENCE_UNKNOWN],
+    ["no answer", { fence: null }, {}, REFUSAL.DELETION_FENCE_UNKNOWN],
+    ["no authorization, whatever the API says", {}, { legacyProject: null }, REFUSAL.LEGACY_NOT_AUTHORIZED],
+    ["authorization for another project", {}, { legacyProject: OTHER_ENV }, REFUSAL.LEGACY_NOT_AUTHORIZED],
+    ...["20261012000002", "20261019000001", "20261008000003", "", "yes"].map((latestMigration) =>
+      [`latest migration "${latestMigration}"`, { answers: { latestMigration } }, {}, REFUSAL.LEGACY_NOT_AUTHORIZED]),
+    ...["yes", "", "maybe"].map((cutover) =>
+      [`"${cutover}" to whether a cutover is under way`, { answers: { cutover } }, {}, REFUSAL.CUTOVER_NOT_RULED_OUT]),
+  ];
+
+  for (const [name, overrides, config, refusal] of REASONS) {
+    test(`${name}: execute changes nothing and hands off nothing, from any checkpoint`, async () => {
+      for (const checkpoint of [null, "inventory-ready", "media-absent", "profile-absent"]) {
+        const h = harness({ ...overrides, ...(checkpoint && { row: checkpoint === "profile-absent" ? absentRow : unpublishedRow }) });
+        if (checkpoint) seed(h, checkpoint);
+        if (checkpoint === "media-absent" || checkpoint === "profile-absent") h.state.keys = [];
+        const r = await run(h, { mode: MODE.EXECUTE, ...(checkpoint ? { operationId: OP } : { slug: SLUG }), ...config });
+        assert.equal(r.refusal, refusal, `${checkpoint}`);
+        assert.equal(r.handoff, undefined);
+        assert.deepEqual(destructive(h), []);
+      }
+    });
+
+    // The founder may have deleted the Auth user anyway, or an earlier version may have said so.
+    test(`${name}: verify-public records and reports nothing as complete`, async () => {
+      for (const checkpoint of ["profile-absent", "auth-deletion-recorded", "verified-complete"]) {
+        const h = harness({ ...overrides, identity: null });
+        const before = clone(seed(h, checkpoint));
+        const r = await run(h, { mode: MODE.VERIFY_PUBLIC, operationId: OP, ...config });
+        assert.equal(r.ok, false, checkpoint);
+        assert.equal(r.refusal, refusal, checkpoint);
+        assert.match(r.detail, /NOT complete/);
+        assert.deepEqual(h.state.saved, before, "the record is as it was");
+        assert.deepEqual(destructive(h), []);
+      }
+    });
+
+    test(`${name}: verify-owner is never clean, and says what was not checked`, async () => {
+      const h = harness({ ...overrides, row: absentRow });
+      seed(h, "profile-absent");
+      h.state.keys = [];
+      const r = await run(h, { mode: MODE.VERIFY_OWNER, operationId: OP, ...config });
+      assert.equal(r.verdict.clean, false);
+      assert.equal(r.verdict.draftInvitationAndCopies, `NOT CHECKED (${refusal})`);
+    });
+  }
+
+  // PUB-002G. Asking twice narrows the gap and does not close it: a cutover can begin after the last
+  // answer and before the Auth user is removed by hand. Without something that prevents that, no.
+  for (const [name, exclusion] of [
+    ["nothing provides it", undefined], ["it is not held", { held: false }], ["it answers nothing", null], ["it only says yes", { held: "yes" }],
+  ]) {
+    test(`no proof that a cutover is kept out (${name}): no change, no handoff, no completion, whatever a founder says`, async () => {
+      const without = (h) => {
+        if (exclusion === undefined) delete h.ports.cutoverExclusion;
+        else h.ports.cutoverExclusion = async () => exclusion;
+        return h;
+      };
+      for (const checkpoint of [null, "inventory-ready", "media-absent", "profile-absent"]) {
+        const h = without(harness(checkpoint ? { row: checkpoint === "profile-absent" ? absentRow : unpublishedRow } : {}));
+        if (checkpoint) seed(h, checkpoint);
+        if (checkpoint === "media-absent" || checkpoint === "profile-absent") h.state.keys = [];
+        const r = await run(h, { mode: MODE.EXECUTE, ...(checkpoint && { operationId: OP }) });
+        assert.equal(r.refusal, REFUSAL.CUTOVER_NOT_EXCLUDED, `${checkpoint}`);
+        assert.equal(r.handoff, undefined);
+        assert.deepEqual(destructive(h), []);
+        assert.ok(!h.calls.includes("askCutover"), "an answer could not change this");
+      }
+      for (const checkpoint of ["profile-absent", "auth-deletion-recorded", "verified-complete"]) {
+        const h = without(harness({ identity: null }));
+        const before = clone(seed(h, checkpoint));
+        const r = await run(h, { mode: MODE.VERIFY_PUBLIC, operationId: OP });
+        assert.equal(r.refusal, REFUSAL.CUTOVER_NOT_EXCLUDED, checkpoint);
+        assert.match(r.detail, /NOT complete/);
+        assert.deepEqual(h.state.saved, before);
+      }
+      const plan = await run(without(harness()), { mode: MODE.PLAN });
+      assert.equal(plan.plan, true);
+      assert.ok(plan.steps.some((step) => step.startsWith("execute would be refused [CUTOVER_NOT_EXCLUDED]")));
+      // PUB-002G. An operation begun earlier is not told to go on either.
+      for (const checkpoint of ["inventory-ready", "media-absent", "profile-absent"]) {
+        const h = without(harness({ row: checkpoint === "profile-absent" ? absentRow : unpublishedRow }));
+        seed(h, checkpoint);
+        const resumed = await run(h, { mode: MODE.PLAN, operationId: OP });
+        assert.equal(resumed.plan, true, checkpoint);
+        // What the founder reads, not only what was logged.
+        const printed = [];
+        assert.equal(report(resumed, { print: (line) => printed.push(line), printError: (line) => printed.push(line) }), 0);
+        assert.match(printed.join("\n"), /execute would be refused \[CUTOVER_NOT_EXCLUDED\]/, checkpoint);
+        assert.doesNotMatch([...printed, ...resumed.steps].join("\n"), /re-run with (--mode )?execute/i, checkpoint);
+        assert.deepEqual(destructive(h), []);
+      }
+    });
+  }
+
+  test("the exclusion is asked for this project, and one lost during the run stops the next step", async () => {
+    const asked = [];
+    const h = harness();
+    h.ports.cutoverExclusion = async (project) => (asked.push(project), { held: !h.calls.includes("deleteProfileRow") });
+    const r = await run(h, { mode: MODE.EXECUTE });
+    assert.equal(r.refusal, REFUSAL.CUTOVER_NOT_EXCLUDED);
+    assert.equal(r.handoff, undefined);
+    assert.ok(asked.length > 1 && asked.every((project) => project === ENV));
+  });
+
+  test("a tool that cannot ask is refused, not trusted", async () => {
+    const h = harness();
+    delete h.ports.deletionFence;
+    assert.equal((await run(h, { mode: MODE.EXECUTE })).refusal, REFUSAL.DELETION_FENCE_UNKNOWN);
+  });
+
+  for (const [fence, refusal] of [["open", REFUSAL.M1_CLEANUP_NOT_IMPLEMENTED], ["unknown", REFUSAL.DELETION_FENCE_UNKNOWN]]) {
+    test(`a project whose answer turns to ${fence} part-way stops the next destructive step`, async () => {
+      const h = harness();
+      const { deleteMedia } = h.ports;
+      h.ports.deleteMedia = async (keys) => {
+        h.state.fence = fence;
+        return deleteMedia(keys);
+      };
+      assert.equal((await run(h, { mode: MODE.EXECUTE })).refusal, refusal);
+      assert.ok(!h.calls.includes("deleteProfileRow"));
+    });
+  }
+
+  // PUB-002E. What a founder said when the run began may no longer hold when it ends.
+  for (const [name, answers, refusal] of [
+    ["M1 was applied since", { latestMigration: ["20261012000001", "20261012000002"] }, REFUSAL.LEGACY_NOT_AUTHORIZED],
+    ["the project can no longer be read", { latestMigration: ["20261012000001", ""] }, REFUSAL.LEGACY_NOT_AUTHORIZED],
+    ["a cutover has begun", { cutover: ["no", "yes"] }, REFUSAL.CUTOVER_NOT_RULED_OUT],
+    ["nobody knows about a cutover", { cutover: ["no", ""] }, REFUSAL.CUTOVER_NOT_RULED_OUT],
+  ]) {
+    test(`${name}, while the API still answers as before: no handoff`, async () => {
+      for (const resumed of [false, true]) {
+        const h = harness({ answers: structuredClone(answers), ...(resumed && { row: absentRow }) });
+        if (resumed) {
+          seed(h, "profile-absent");
+          h.state.keys = [];
+        }
+        const r = await run(h, { mode: MODE.EXECUTE, ...(resumed && { operationId: OP }) });
+        assert.equal(r.refusal, refusal);
+        assert.equal(r.handoff, undefined);
+        assert.match(r.detail, /do NOT delete the Auth user.*NOT complete/);
+      }
+    });
+
+    test(`${name}, while the API still answers as before: not recorded as complete`, async () => {
+      const h = harness({ identity: null, answers: structuredClone(answers) });
+      seed(h, "auth-deletion-recorded");
+      const r = await run(h, { mode: MODE.VERIFY_PUBLIC, operationId: OP });
+      assert.equal(r.refusal, refusal);
+      assert.match(r.detail, /NOT complete/);
+      assert.equal(h.state.saved.checkpoint, "auth-deletion-recorded");
+      assert.equal(h.state.saved.finalVerification ?? null, null);
+    });
+  }
+
+  for (const [fence, refusal] of [["open", REFUSAL.M1_CLEANUP_NOT_IMPLEMENTED], ["unknown", REFUSAL.DELETION_FENCE_UNKNOWN]]) {
+    test(`a project whose answer turns to ${fence} during the last checks gets no handoff`, async () => {
+      const h = harness({ row: absentRow });
+      seed(h, "profile-absent");
+      h.state.keys = [];
+      const { publicProfileBySlug } = h.ports;
+      h.ports.publicProfileBySlug = async (slug) => {
+        h.state.fence = fence;
+        return publicProfileBySlug(slug);
+      };
+      const r = await run(h, { mode: MODE.EXECUTE, operationId: OP });
+      assert.equal(r.refusal, refusal);
+      assert.equal(r.handoff, undefined);
+    });
+  }
+
+  test("with all of them it works, asks at the start and before the handoff, and says what protects it", async () => {
+    const h = harness();
+    const r = await run(h, { mode: MODE.EXECUTE });
+    assert.equal(r.checkpoint, "profile-absent");
+    assert.match(r.handoff.resumeWith, new RegExp(`--legacy-project ${ENV}$`));
+    for (const question of ["askLatestMigration", "askCutover"]) {
+      assert.equal(h.calls.filter((c) => c === question).length, 2, question);
+      assert.ok(h.calls.indexOf(question) < h.calls.indexOf("unpublish"));
+      // Nothing is looked at after the second answer except what the API says of the project.
+      assert.ok(h.calls.lastIndexOf(question) > h.calls.findLastIndex((c) => /^(scan|persist|readOwnRow|publicProfileBySlug)/.test(c)));
+    }
+    assert.ok(r.steps.some((step) => /only the quiet window stops new writes/.test(step)));
+
+    const owner = harness({ row: absentRow });
+    seed(owner, "profile-absent");
+    owner.state.keys = [];
+    const verified = await run(owner, { mode: MODE.VERIFY_OWNER, operationId: OP });
+    assert.equal(verified.verdict.clean, true);
+    assert.equal(verified.complete, undefined, "the Auth user is still there");
+  });
+
+  test("plan says why execute would be refused, still plans, and asks nothing", async () => {
+    for (const [overrides, config] of [[{ fence: "closed" }, {}], [{ fence: "open" }, {}], [{}, { legacyProject: null }]]) {
+      const h = harness(overrides);
+      const r = await run(h, { mode: MODE.PLAN, ...config });
+      assert.equal(r.plan, true);
+      assert.ok(r.steps.some((step) => /^execute would be refused \[/.test(step)));
+      assert.ok(!h.calls.some((c) => /^(prompt|askLatestMigration)$/.test(c)));
+    }
+  });
+});
 
 describe("orchestrator — fresh auth validation at every destructive boundary (HIGH 7)", () => {
   test("a fresh session validation happens before the first mutation", async () => {
@@ -582,6 +814,70 @@ describe("orchestrator — public absence gates everywhere (HIGH 5)", () => {
     const r = await run(h, { mode: MODE.VERIFY_PUBLIC, operationId: OP });
     assert.equal(r.ok, false);
     assert.equal(r.refusal, REFUSAL.PUBLIC_STATE_UNKNOWN);
+  });
+
+  // PUB-002H. The page is looked at after the last question, so that a page that comes back while a
+  // founder is typing is seen.
+  for (const checkpoint of ["auth-deletion-recorded", "verified-complete"]) {
+    for (const question of [/max\(version\)/, /cutover/]) {
+      for (const [change, refusal] of [
+        [{ publicRows: [{ slug: SLUG }] }, REFUSAL.STILL_PUBLIC], [{ publicReachable: false }, REFUSAL.PUBLIC_STATE_UNKNOWN],
+      ]) {
+        test(`from ${checkpoint}, a page that turns ${refusal} during the last ${question.source} question is not complete`, async () => {
+          const h = harness({ identity: null });
+          seed(h, checkpoint);
+          const before = h.state.saved.finalVerification ?? null;
+          const { prompt } = h.ports;
+          const last = checkpoint === "verified-complete" ? 1 : 2;
+          let times = 0;
+          h.ports.prompt = async (text) => {
+            if (question.test(text) && (times += 1) === last) Object.assign(h.state, change);
+            return prompt(text);
+          };
+          const r = await run(h, { mode: MODE.VERIFY_PUBLIC, operationId: OP });
+          assert.equal(times, last);
+          assert.equal(r.refusal, refusal);
+          assert.notEqual(r.complete, true);
+          assert.deepEqual(h.state.saved.finalVerification ?? null, before);
+          if (checkpoint !== "verified-complete") assert.equal(h.state.saved.checkpoint, checkpoint);
+        });
+      }
+    }
+
+    test(`from ${checkpoint}, nothing is asked after the page is last looked at`, async () => {
+      const h = harness({ identity: null });
+      seed(h, checkpoint);
+      const r = await run(h, { mode: MODE.VERIFY_PUBLIC, operationId: OP });
+      assert.equal(r.complete, true);
+      const looked = h.calls.findLastIndex((c) => c.startsWith("publicProfileBySlug"));
+      assert.ok(looked > h.calls.findLastIndex((c) => /^(prompt|ask)/.test(c)));
+    });
+
+    // PUB-002I. Being signed in as the account contradicts its removal.
+    test(`execute at ${checkpoint} is refused, asks and records nothing, and is never complete`, async () => {
+      const h = harness({ row: absentRow });
+      const before = clone(seed(h, checkpoint));
+      h.state.keys = [];
+      const r = await run(h, { mode: MODE.EXECUTE, operationId: OP });
+      assert.equal(r.ok, false);
+      assert.equal(r.refusal, REFUSAL.REMOVED_ACCOUNT_SIGNED_IN);
+      assert.match(r.detail, /verify-public.*NOT complete/);
+      assert.notEqual(r.complete, true);
+      assert.deepEqual(h.state.saved, before);
+      assert.ok(!h.calls.some((c) => /^(prompt|ask|unpublish|deleteMedia|deleteProfileRow)/.test(c)));
+    });
+  }
+
+  test("no mode but verify-public is ever complete, from any checkpoint", async () => {
+    for (const mode of [MODE.PLAN, MODE.EXECUTE, MODE.VERIFY_OWNER]) {
+      for (const checkpoint of ["bound", "inventory-ready", "media-absent", "profile-absent", "auth-deletion-recorded", "verified-complete"]) {
+        const h = harness({ row: ["bound", "inventory-ready", "media-absent"].includes(checkpoint) ? unpublishedRow : absentRow });
+        seed(h, checkpoint, checkpoint === "bound" ? { keyStates: {} } : {});
+        if (!["bound", "inventory-ready"].includes(checkpoint)) h.state.keys = [];
+        const r = await run(h, { mode, operationId: OP });
+        assert.notEqual(r.complete, true, `${mode} ${checkpoint}`);
+      }
+    }
   });
 
   test("ABSENT after verified-complete is reported clean", async () => {
