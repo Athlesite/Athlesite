@@ -212,6 +212,24 @@ all reproduced: [`m1-publishing-review-75353c4.md`](m1-publishing-review-75353c4
 It covered only those four corrections. INV-005, D-SLUG-001 and NEW-NAME-001 are closed. Of FR1-PREFLIGHT-002 two low points are **open**, both about
 the read-only check and neither about access: [`m1-publishing-review-5f0304c.md`](m1-publishing-review-5f0304c.md).
 
+**Corrected on the local branch `claude/publish-rehearsal` only, not in pull request #54:**
+
+| Finding | What was done |
+| --- | --- |
+| FR1-PREFLIGHT-002-A an object under a name that M1 creates was not seen | Row 18 names it: functions by exact arguments, tables, indexes, types, columns, constraints and triggers. A test compares its list with what M1 really creates |
+| FR1-PREFLIGHT-002-B the check is stricter than `04` about a second function that only athletes may run, and did not say so | Said in the check and the README. A test shows the difference |
+
+### Proposed addition: asking what became of an attempt
+
+Section 7 of the specification tells the publisher to "look at the recorded state" after an uncertain answer, and gives it no table to
+look at. `db/m1/08_publication_status.sql` adds a function for it: `publication_status(p_owner, the five begin arguments)`, for the publisher role
+only, which does not exist. **It is one more thing that role may do, so both founders decide on it**, together with the role.
+
+An independent review of 2026-12-24 (REVISE) covered it, `07`, M3 and the check: [`publishing-recovery-review.md`](publishing-recovery-review.md). Its six findings
+were corrected on the same local branch. A second one of 2026-12-25 (REVISE) closed one and found the others incomplete. They are corrected again, and that is not reviewed. One question is left for the founders: a key that the browser
+makes for each try, given to `begin_publication`, would let the publisher tell two tries of one review apart. It changes `04`. Without it an athlete whose
+try left no trace has to change something on the page before trying again.
+
 ## 6. Expiry: when must an attempt still be valid?
 
 **Approved by both founders on 2026-12-22:**
@@ -239,7 +257,7 @@ The publisher's half of the contract, and the tests it needs, are in the specifi
 | A wait for a lock beyond expiry is refused | Built and tested on a real server, for the database half |
 | The publisher keeps its half | **Not built.** There is no publisher |
 | A concurrent sweep cannot remove a commit in progress | **Not testable yet.** There is no sweeper |
-| A lost answer and a retry give exactly one publication | The database half is tested: committing the same attempt again changes nothing. The publisher's half is not built |
+| A lost answer and a retry give exactly one publication | The database half is tested: committing the same attempt again changes nothing, and `08` (proposed) answers after a lost begin or commit. The publisher's half is not built |
 | The statement timeout, and how long COMMIT takes | Hosted (H3), not done |
 
 Publishing stays impossible: there is no publisher role and the switch is off.

@@ -305,7 +305,7 @@ Text is measured in characters; NUL and unpaired surrogates are refused. JSON si
 | `highlight_links` | array of exactly `{label, url}` strings, at most 16,384 bytes |
 | `recruiting_status` | `open`, `not_open` or `undecided` |
 | `nil_open` | boolean |
-| `design_settings` | object under 4,096 bytes matching `src/lib/design-settings.ts` (keys and per-look values). The database takes only the **complete** value, every key including every `layout` key, with the accent in upper case. The application turns `{}` (all defaults) and partial changes into that before sending |
+| `design_settings` | object under 4,096 bytes matching `src/lib/design-settings.ts` (keys and per-look values). The database takes only the **complete** value, every key including every `layout` key, with the accent in upper case. The application turns `{}` (all defaults) and partial changes into that before sending. With `07` (unaccepted): a value without `motion` or `layout.shade`, stored before they existed, is also taken, and `order` is null or names every section |
 
 **Highlight URL:** stored without surrounding whitespace, and either empty, `https://…`, or a
 YouTube form the profile page embeds (also without a scheme or with `http`), which is never used
