@@ -96,7 +96,8 @@ export async function startLocalPostgres(bin, { openSession, endingOf, settings,
     });
 
     const env = { ...clean, PGPASSWORD: password, PGCLIENTENCODING: "UTF8" };
-    const target = ["-h", "127.0.0.1", "-p", String(port), "-U", "postgres", "-d", "postgres"];
+    const targetFor = (user) => ["-h", "127.0.0.1", "-p", String(port), "-U", user, "-d", "postgres"];
+    const target = targetFor("postgres");
     const reported = run("psql", [...psqlOptions, ...target, "-c", "show data_directory"], { env });
     if (!samePath(reported, data)) throw new Error("connected to a server this test did not create");
 
@@ -106,8 +107,11 @@ export async function startLocalPostgres(bin, { openSession, endingOf, settings,
           env,
           input: sql,
         }),
-      connect: (limits) =>
-        openSession(program("psql"), [...psqlOptions, ...target], { env, windowsHide: true }, limits),
+      /** `login` is another role than the owner: { user, password }. */
+      connect: (limits, login) =>
+        openSession(program("psql"), [...psqlOptions, ...(login ? targetFor(login.user) : target)], {
+          env: login ? { ...env, PGPASSWORD: login.password } : env, windowsHide: true,
+        }, limits),
       endingOf: (pid, patience) => endingOf(() => readFileSync(join(folder, "log"), "utf8"), pid, patience),
       image: () => `none: ${version}, local throwaway cluster`,
       stop,

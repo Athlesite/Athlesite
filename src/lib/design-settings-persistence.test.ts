@@ -21,10 +21,11 @@ const CUSTOMIZED: DesignSettings = {
   accent: "#4A63E8",
   type: "warm",
   photo: "mono",
-  layout: { cover: "stacked", stats: "ledger", gallery: "folio", film: "reel", mirror: true },
-  order: ["story", "film"],
+  layout: { cover: "stacked", stats: "ledger", gallery: "folio", film: "reel", mirror: true, shade: false },
+  order: ["story", "film", "stats", "results", "custom", "milestones", "gallery", "nil", "details"],
   hidden: ["nil"],
   intro: false,
+  motion: "calm",
 };
 
 function accept(patch: unknown, current: DesignSettings = CUSTOMIZED): DesignSettings {

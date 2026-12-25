@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DESIGN_SETTINGS_VERSION } from "@/lib/design-settings";
 import { DRAFT_FIELD_NAMES } from "@/lib/draft-fields";
-import { BASE, DEFAULT_DESIGN, PRIVILEGED_KEYS } from "../db/m1/draft-fields.cases.mjs";
+import { BASE_BEFORE_07 as BASE, DESIGN_BEFORE_07 as DEFAULT_DESIGN, PRIVILEGED_KEYS } from "../db/m1/draft-fields.cases.mjs";
 
 /** The 11 migrations production has. Listed, so a guardian file is never picked up. */
 const BASE_MIGRATIONS = [
@@ -85,8 +85,18 @@ export const M1_SQL = ["01_draft_field_validation", "02_private_drafts", "03_res
 export const PUBLISHING_SQL = readFileSync("db/m1/04_publishing.sql", "utf8");
 /** Applied after PUBLISHING_SQL. */
 export const INVITATION_SQL = readFileSync("db/m1/05_end_unclaimed_invitation.sql", "utf8");
-/** Applied last. It leaves the project in the cutover that END_INSTALL then ends. */
+/** Applied after INVITATION_SQL. It leaves the project in the cutover that END_INSTALL then ends. */
 export const PROJECT_STATE_SQL = readFileSync("db/m1/06_project_state.sql", "utf8");
+/**
+ * Applied after PROJECT_STATE_SQL: the design settings of the approved Studio. It only replaces functions, so it can also go straight onto
+ * M1_SQL where publishing is not needed (never before PUBLISHING_SQL, which creates one of them). The suites of 01 to 06
+ * do not load it: they send the design of before it, which it must keep accepting.
+ */
+export const DESIGN_SQL = readFileSync("db/m1/07_design_settings.sql", "utf8");
+/** Applied after DESIGN_SQL, and only where publishing is: how the publisher asks what became of an attempt. */
+export const STATUS_SQL = readFileSync("db/m1/08_publication_status.sql", "utf8");
+/** Applied after STATUS_SQL: what the publisher may do with published photos, and cleanup, which is off. */
+export const CLEANUP_SQL = readFileSync("db/m1/09_photo_cleanup.sql", "utf8");
 export const END_INSTALL = "do $$ begin perform private.clear_cutover('m1-install'); end $$;";
 
 /**

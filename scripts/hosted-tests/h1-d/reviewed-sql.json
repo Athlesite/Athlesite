@@ -115,6 +115,56 @@
       }
     },
     {
+      "file": "db/m1/07_design_settings.sql",
+      "sha256": "2dc852c32f5593bd8917b0cd152597b8fb4157c3780ec68220a8942e09e8f173",
+      "review": {
+        "state": "pending",
+        "last": {
+          "by": "Codex, independent and read-only",
+          "date": "2026-12-24",
+          "verdict": "REVISE",
+          "sha256": "2dc852c32f5593bd8917b0cd152597b8fb4157c3780ec68220a8942e09e8f173"
+        },
+        "note": "No finding against it. Not accepted. Replaces three functions; touches no Storage, table, policy or grant"
+      }
+    },
+    {
+      "file": "db/m1/08_publication_status.sql",
+      "sha256": "e70fcb62a3ad8134264d623e71c6088de950b0a2320b6d5998b0d429e71a8efb",
+      "review": {
+        "state": "pending",
+        "last": {
+          "by": "Codex, independent and read-only",
+          "date": "2026-12-25",
+          "verdict": "REVISE",
+          "sha256": "ce966b157862296c8fb830a7de9c1e4f811f7e86975ff34ba6cda3a5cd768f9f"
+        },
+        "note": "Changed since, to answer that verdict. Not accepted. Adds one function that only reads and that nobody may run, and its name to private.unexpected_callers(). Touches no Storage, table, policy or grant"
+      }
+    },
+    {
+      "file": "db/m1/09_photo_cleanup.sql",
+      "sha256": "4067a96532a4926ec53f159125027798a37ce885de231522b2088903ab2496c2",
+      "review": {
+        "state": "pending",
+        "note": "Not accepted. One review by Claude on 2026-12-25 against b741a278, PASS WITH NOTES, changed since to answer it; a second check by Claude found that publisher_access_problems() missed some rights, corrected after it; a third found no material gap left. No Codex verdict. Adds a column and a trigger to published_media, two private tables, and functions that nobody may run, for the publisher's Storage policies and for cleanup, which is off. Reads storage.objects; changes no Storage object, policy or bucket"
+      }
+    },
+    {
+      "file": "db/m3/01_published_page.sql",
+      "sha256": "37db6a67472d927e180a09cafdaad9d023d696044a50ffaf4f5675f1b9ac0d89",
+      "review": {
+        "state": "pending",
+        "last": {
+          "by": "Codex, independent and read-only",
+          "date": "2026-12-25",
+          "verdict": "REVISE",
+          "sha256": "4dee09da90c463c6aca12f3f0b4026bc9dc093df68b59d9d105022c327ded1f7"
+        },
+        "note": "M3 candidate, not part of M1. Changed since, to answer that verdict. Not accepted. Adds two functions that only read; touches no Storage, table or policy"
+      }
+    },
+    {
       "file": "supabase/acceptance/30-concurrency-verify.sql",
       "sha256": "cae4ed86e1283da8ac0426c1d9d5fd8dcfb0120c99174524847ee8050a7e3fdb",
       "review": {
@@ -194,7 +244,10 @@
       "db/m1/03_reserve_studio_lab_slug.sql",
       "db/m1/04_publishing.sql",
       "db/m1/05_end_unclaimed_invitation.sql",
-      "db/m1/06_project_state.sql"
+      "db/m1/06_project_state.sql",
+      "db/m1/07_design_settings.sql",
+      "db/m1/08_publication_status.sql",
+      "db/m1/09_photo_cleanup.sql"
     ]
   }
 }

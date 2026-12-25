@@ -20,6 +20,22 @@ import {
   type DesignViolation,
   type LookId,
 } from "@/lib/design-settings";
+import { createHash } from "node:crypto";
+
+/**
+ * What the approved page renderer (design-v1.12) answers, as SHA-256 of its JSON. The renderer is not in this branch, so these
+ * were taken from its code at `e6d36ae`, where the same tests run it. They change only when the approved design does.
+ */
+const RENDERER = {
+  catalog: "cd1b53ca0080a5624e908f967241f5fd034cce0f169e9b8b3c4a93008a2c050f",
+  defaults: "fd76c1b63fb00e086d201944b721498bd5d5eb9626214a0abebac64ba7b9e09f",
+  completedOrders: "5f874c06bb5623f58a90bbc0764b22dbce8c65bc645742234911f151a850f639",
+};
+const sha256 = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const withSortedKeys = (value: unknown): unknown =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, inner]) => [key, withSortedKeys(inner)]))
+    : value;
 
 /**
  * The design-settings contract.
@@ -110,10 +126,11 @@ describe("deterministic defaults", () => {
       accent: "",
       type: "",
       photo: "",
-      layout: { cover: "", stats: "", gallery: "", film: "", mirror: false },
+      layout: { cover: "", stats: "", gallery: "", film: "", mirror: false, shade: true },
       order: null,
       hidden: [],
       intro: true,
+      motion: "full",
     });
   });
 
@@ -163,10 +180,11 @@ describe("valid settings for each supported look", () => {
       accent: "#4A63E8",
       type: "stadium",
       photo: "duotone",
-      layout: { cover: "block", stats: "ledger", gallery: "folio", film: "reel", mirror: true },
-      order: ["story", "film", "details"],
+      layout: { cover: "block", stats: "ledger", gallery: "folio", film: "reel", mirror: true, shade: false },
+      order: [...SECTION_KEYS].reverse(),
       hidden: ["gallery", "nil"],
       intro: false,
+      motion: "off",
     };
     assert.deepEqual(accept(input), input);
   });
@@ -383,24 +401,52 @@ describe("unsafe HTML, CSS and URL payloads cannot reach a stored accent", () =>
   });
 
   test("the serialized value contains only primitives, arrays and the layout object", () => {
-    const parsed = accept({ look: "editorial", accent: "#4A63E8", order: ["film"] });
+    const parsed = accept({ look: "editorial", accent: "#4A63E8", order: [...SECTION_KEYS] });
     const json = JSON.stringify(serializeDesignSettings(parsed));
     // Nothing reaches storage that could be a function, a URL or a style rule.
     assert.equal(/url\(|expression\(|<|javascript:/i.test(json), false, json);
   });
 });
 
+describe("motion and cover shade", () => {
+  test("every offered value is accepted, and nothing else", () => {
+    for (const motion of ["full", "calm", "off"]) assert.equal(accept({ motion }).motion, motion);
+    for (const shade of [true, false]) assert.equal(accept({ layout: { shade } }).layout.shade, shade);
+    for (const motion of ["", "Calm", "reduced"]) assert.deepEqual(violationsOf({ motion }), ["motion:unknown-motion"]);
+    for (const motion of [null, false, 1, ["calm"]]) assert.deepEqual(violationsOf({ motion }), ["motion:not-a-string"]);
+    for (const shade of [null, "false", 0, {}]) assert.deepEqual(violationsOf({ layout: { shade } }), ["layout.shade:not-a-boolean"]);
+    assert.deepEqual(violationsOf({ shade: true }), ["shade:unknown-key"], "shade belongs to the layout");
+    assert.deepEqual(violationsOf({ layout: { motion: "calm" } }), ["layout.motion:unknown-key"]);
+  });
+
+  test("Sideline is Highlight's first cover, and no other look's", () => {
+    assert.equal(LOOK_OPTIONS.highlight.covers[0], "sideline");
+    for (const look of LOOK_IDS.filter((id) => id !== "highlight")) {
+      assert.deepEqual(violationsOf({ look, layout: { cover: "sideline" } }), ["layout.cover:unknown-cover"], look);
+    }
+  });
+
+  test("the lists are the ones the approved renderer offers, in its order", () => {
+    const catalog = [...LOOK_IDS].sort().map((id) => [id, LOOK_OPTIONS[id].covers, LOOK_OPTIONS[id].palettes, LOOK_OPTIONS[id].types]);
+    assert.equal(sha256(catalog), RENDERER.catalog);
+    assert.equal(sha256(withSortedKeys(serializeDesignSettings(createDefaultDesignSettings()))), RENDERER.defaults, "same keys, same defaults");
+  });
+});
+
 describe("section ordering and hiding", () => {
-  test("a partial order is accepted — the renderer places the rest", () => {
-    assert.deepEqual(accept({ order: ["story", "film"] }).order, ["story", "film"]);
+  test("an order that leaves any section out is refused: only `hidden` hides", () => {
+    assert.deepEqual(violationsOf({ order: [] }), ["order:incomplete-order"]);
+    assert.deepEqual(violationsOf({ order: ["story", "film"] }), ["order:incomplete-order"]);
+    for (const left of SECTION_KEYS) {
+      assert.deepEqual(violationsOf({ order: SECTION_KEYS.filter((key) => key !== left) }), ["order:incomplete-order"], left);
+    }
   });
 
   test("the full order is accepted", () => {
     assert.deepEqual(accept({ order: [...SECTION_KEYS] }).order, [...SECTION_KEYS]);
   });
 
-  test("an empty order is accepted and is distinct from null", () => {
-    assert.deepEqual(accept({ order: [] }).order, []);
+  test("null, or no order at all, is the look's own order", () => {
     assert.equal(accept({ order: null }).order, null);
     assert.equal(accept({}).order, null);
   });
@@ -451,10 +497,11 @@ describe("backward compatibility — stored data always loads", () => {
       accent: "",
       type: "warm",
       photo: "",
-      layout: { cover: "", stats: "", gallery: "", film: "", mirror: false },
+      layout: { cover: "", stats: "", gallery: "", film: "", mirror: false, shade: true },
       order: null,
       hidden: [],
       intro: true,
+      motion: "full",
     });
   });
 
@@ -496,14 +543,46 @@ describe("backward compatibility — stored data always loads", () => {
   test("stored garbage in a section list is filtered, and duplicates collapse", () => {
     // normalize must not reject here — the page has to load.
     const loaded = normalizeDesignSettings({ order: ["film", "nope", "film", 3], hidden: ["nil", "nil"] });
-    assert.deepEqual(loaded.order, ["film"]);
+    assert.deepEqual(loaded.order, ["film", "stats", "results", "story", "custom", "milestones", "gallery", "nil", "details"]);
     assert.deepEqual(loaded.hidden, ["nil"]);
   });
 
   test("a stored non-array order becomes null, not an empty array", () => {
     assert.equal(normalizeDesignSettings({ order: "film" }).order, null);
     assert.equal(normalizeDesignSettings({ order: null }).order, null);
-    assert.deepEqual(normalizeDesignSettings({ order: [] }).order, []);
+    assert.deepEqual(normalizeDesignSettings({ order: [] }).order, [...SECTION_KEYS]);
+  });
+
+  test("a stored order that is missing sections is completed exactly as the page renderer completes it", () => {
+    // Every subset of the sections, in two different orders: 1,024 stored values.
+    const completed: unknown[] = [];
+    for (let mask = 0; mask < 2 ** SECTION_KEYS.length; mask += 1) {
+      const some = SECTION_KEYS.filter((_, i) => mask & (1 << i));
+      for (const order of [some, [...some].reverse()]) {
+        const loaded = normalizeDesignSettings({ order }).order;
+        completed.push(loaded);
+        assert.deepEqual([...(loaded ?? [])].sort(), [...SECTION_KEYS].sort());
+        assert.deepEqual(accept({ order: loaded }).order, loaded, "and what loads can be saved");
+      }
+    }
+    assert.equal(completed.length, 1024);
+    assert.equal(sha256(completed), RENDERER.completedOrders);
+  });
+
+  test("a value stored before motion and shade existed keeps its choices and gets their defaults", () => {
+    const loaded = normalizeDesignSettings({ look: "editorial", palette: "clay", layout: { mirror: true } });
+    assert.equal(loaded.palette, "clay");
+    assert.equal(loaded.layout.mirror, true);
+    assert.equal(loaded.layout.shade, true);
+    assert.equal(loaded.motion, "full");
+  });
+
+  test("stored garbage in motion or shade becomes the default, as the renderer does it", () => {
+    for (const value of ["", "Calm", "x", null, 0, 1, {}, [], false, true, "false"]) {
+      const loaded = normalizeDesignSettings({ motion: value, layout: { shade: value } });
+      assert.equal(loaded.motion, "full", JSON.stringify(value));
+      assert.equal(loaded.layout.shade, value !== false, JSON.stringify(value));
+    }
   });
 
   test("normalize never throws, on anything", () => {
@@ -529,8 +608,9 @@ describe("serialization and round-trip", () => {
       accent: "#5968C4",
       type: "classic",
       photo: "mono",
-      layout: { cover: "stacked", stats: "spotlight", gallery: "strip", film: "list", mirror: true },
-      order: ["story", "film", "gallery"],
+      layout: { cover: "stacked", stats: "spotlight", gallery: "strip", film: "list", mirror: true, shade: false },
+      motion: "off",
+      order: [...SECTION_KEYS].reverse(),
       hidden: ["nil"],
       intro: false,
     }),
@@ -563,6 +643,7 @@ describe("serialization and round-trip", () => {
       "order",
       "hidden",
       "intro",
+      "motion",
     ]);
     assert.deepEqual(Object.keys(json.layout as object), [
       "cover",
@@ -570,6 +651,7 @@ describe("serialization and round-trip", () => {
       "gallery",
       "film",
       "mirror",
+      "shade",
     ]);
   });
 
@@ -582,11 +664,11 @@ describe("serialization and round-trip", () => {
   });
 
   test("serialization copies the arrays rather than aliasing them", () => {
-    const settings = accept({ order: ["film"], hidden: ["nil"] });
+    const settings = accept({ order: [...SECTION_KEYS], hidden: ["nil"] });
     const json = serializeDesignSettings(settings);
     (json.order as string[]).push("stats");
     (json.hidden as string[]).push("stats");
-    assert.deepEqual(settings.order, ["film"]);
+    assert.deepEqual(settings.order, [...SECTION_KEYS]);
     assert.deepEqual(settings.hidden, ["nil"]);
   });
 
@@ -600,8 +682,10 @@ describe("serialization and round-trip", () => {
       { ...base, photo: "mono" },
       { ...base, layout: { ...base.layout, mirror: true } },
       { ...base, layout: { ...base.layout, stats: "ledger" } },
-      { ...base, order: [] },
-      { ...base, order: ["film"] },
+      { ...base, order: [...SECTION_KEYS] },
+      { ...base, order: [...SECTION_KEYS].reverse() },
+      { ...base, motion: "calm" },
+      { ...base, layout: { ...base.layout, shade: false } },
       { ...base, hidden: ["nil"] },
       { ...base, intro: false },
     ];
@@ -613,13 +697,13 @@ describe("serialization and round-trip", () => {
     }
   });
 
-  test("null order and empty order are distinguishable after a round trip", () => {
-    // They mean different things: "use the look's order" vs "show nothing".
+  test("no order and the default order are distinguishable after a round trip", () => {
+    // They mean different things: "use the look's order" vs "always this order".
     const nulled = accept({ order: null });
-    const emptied = accept({ order: [] });
-    assert.notEqual(designSettingsFingerprint(nulled), designSettingsFingerprint(emptied));
+    const chosen = accept({ order: [...SECTION_KEYS] });
+    assert.notEqual(designSettingsFingerprint(nulled), designSettingsFingerprint(chosen));
     assert.equal(normalizeDesignSettings(serializeDesignSettings(nulled)).order, null);
-    assert.deepEqual(normalizeDesignSettings(serializeDesignSettings(emptied)).order, []);
+    assert.deepEqual(normalizeDesignSettings(serializeDesignSettings(chosen)).order, [...SECTION_KEYS]);
   });
 });
 

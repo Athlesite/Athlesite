@@ -68,6 +68,9 @@ function literal(value) {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
+const withParameters = (statement, parameters) =>
+  statement.replace(/\$(\d+)/g, (_, n) => literal(parameters[Number(n) - 1]));
+
 const SEVERITY = /^(?:ERROR|FATAL|PANIC): {2}(?:(\w{5}): )?/;
 /** What verbose psql prints after a DETAIL. LOCATION always comes, and always last. */
 const AFTER_DETAIL =
@@ -193,14 +196,14 @@ export class Session {
     return result;
   }
 
-  /** A single statement whose rows are not needed, such as `set role`. */
-  async run(statement) {
-    await this.#send(statement);
+  /** A single statement whose rows are not needed, such as `set role`. $1-style only when parameters are given. */
+  async run(statement, parameters) {
+    await this.#send(parameters ? withParameters(statement, parameters) : statement);
   }
 
   /** A single SELECT, with $1-style parameters. Rows come back as plain objects. */
   async query(select, parameters = []) {
-    const statement = select.replace(/\$(\d+)/g, (_, n) => literal(parameters[Number(n) - 1]));
+    const statement = withParameters(select, parameters);
     const text = await this.#send(
       `select coalesce(json_agg(row_to_json(result)), '[]'::json) from (\n${statement}\n) as result`
     );
@@ -269,9 +272,10 @@ export async function startPostgres() {
         ],
         { input: sql }
       ),
-    connect: (limits) =>
+    /** `login` is another role than the owner. The container trusts it without its password. */
+    connect: (limits, login) =>
       new Session("docker", [
-        "exec", "-i", name, "psql", ...PSQL_OPTIONS, "-U", "postgres", "-d", "postgres",
+        "exec", "-i", name, "psql", ...PSQL_OPTIONS, "-U", login?.user ?? "postgres", "-d", "postgres",
       ], undefined, limits),
     endingOf: (pid, patience) => endingOf(() => {
       // PostgreSQL logs to stderr, which `docker` above does not return.

@@ -14,8 +14,8 @@ import { test, describe, before, beforeEach, after, afterEach } from "node:test"
 import assert from "node:assert/strict";
 import { MODE, runDeletion } from "./lifecycle/orchestrator.mjs";
 import {
-  actor, BASE_SQL, calls, END_INSTALL, fieldsFor, INVITATION_SQL, M1_SQL, privateDraftSuite, PROJECT_STATE_SQL,
-  PUBLISHING_SQL,
+  actor, BASE_SQL, calls, DESIGN_SQL, END_INSTALL, fieldsFor, INVITATION_SQL, M1_SQL, privateDraftSuite, PROJECT_STATE_SQL,
+  PUBLISHING_SQL, STATUS_SQL,
 } from "./m1-drafts-suite.mjs";
 import { publishCalls, publisher, publishingSuite } from "./m1-publishing-suite.mjs";
 import { RUN_POSTGRES_TESTS, startPostgres } from "./postgres-container.mjs";
@@ -42,7 +42,7 @@ const connect = (server) => {
   return { ...publisher(actor(plain(session))), close: () => session.close() };
 };
 const open = async () => {
-  const server = await start([...BASE_SQL, M1_SQL, PUBLISHING_SQL, INVITATION_SQL, PROJECT_STATE_SQL, END_INSTALL]);
+  const server = await start([...BASE_SQL, M1_SQL, PUBLISHING_SQL, INVITATION_SQL, PROJECT_STATE_SQL, DESIGN_SQL, STATUS_SQL, END_INSTALL]);
   const session = server.connect();
   return {
     ...plain(session),
@@ -87,7 +87,7 @@ describe("with an owner that is not a superuser, on PostgreSQL 17", { skip }, ()
       alter default privileges for role migration_owner in schema public
         grant all on functions to anon, authenticated, service_role;
     `]);
-    for (const sql of [...migrations, M1_SQL, PUBLISHING_SQL, INVITATION_SQL, PROJECT_STATE_SQL, END_INSTALL]) {
+    for (const sql of [...migrations, M1_SQL, PUBLISHING_SQL, INVITATION_SQL, PROJECT_STATE_SQL, DESIGN_SQL, STATUS_SQL, END_INSTALL]) {
       server.load(`set local role migration_owner;\n${sql}`);
     }
     db = connect(server);
@@ -331,7 +331,7 @@ describe("publishing races", { skip }, () => {
     assert.deepEqual(await state(), untouched);
     await db.run("drop role cli_login_postgres");
     server.load(PUBLISHING_SQL);
-    for (const sql of [INVITATION_SQL, PROJECT_STATE_SQL, END_INSTALL]) server.load(sql);
+    for (const sql of [INVITATION_SQL, PROJECT_STATE_SQL, DESIGN_SQL, STATUS_SQL, END_INSTALL]) server.load(sql);
     assert.equal((await state()).columns, untouched.columns + 6);
     await db.call(publishCalls.switchTo(true));
   });

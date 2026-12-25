@@ -12,6 +12,9 @@ founders approve the finished M1, and `20261012000002` is provisionally reserved
 | `04_publishing.sql` | The database half of publishing, switched off. **Unaccepted: all six independent reviews of 2026-12-22 asked for changes to this work** |
 | `05_end_unclaimed_invitation.sql` | Forward-only addition to `02`: opening an account deletion also ends an unclaimed invitation for the account's verified address, and keeps every address the account verifies shut out until every deletion that shut it out is closed. Replaces `private.open_account_deletion`, which now answers with two results. **Adds two triggers to Supabase's own `auth.users`**, for new and changed accounts. **Needs `06` after it**: until then no deletion can be opened. **Unaccepted: reviews asked for changes, and the latest have not been reviewed** |
 | `06_project_state.sql` | Forward-only addition: one durable row, `normal` or `cutover`. No deletion opens during a cutover, and no cutover starts while a deletion is open. **It cannot protect the first installation**: [`RUNBOOK-m1-first-install.md`](../../docs/ai/RUNBOOK-m1-first-install.md). **Unaccepted: its first review asked for changes, and the latest have not been reviewed** |
+| `07_design_settings.sql` | Forward-only correction to `01` and `04`: accepts the design settings the approved Studio saves (Highlight's Sideline cover, `motion`, `layout.shade`), refuses a section order that leaves a section out, and lets only `hidden` hide a section. Replaces three functions, adds nothing. **Unaccepted** |
+| `08_publication_status.sql` | Forward-only addition to `04`: `publication_status`, with which the publisher finds out what became of an attempt whose answer it lost. Read-only, and nobody may run it yet. **Unaccepted** |
+| `09_photo_cleanup.sql` | Forward-only addition to `04`: what the publisher may store and delete in the published bucket, and which photo copies nobody needs any more. Cleanup is **off**, and cannot be switched on without saying how long each kind of photo is kept, which is **not decided** ([options](../../docs/proposals/photo-retention-options.md)). It also answers what the publisher's role has too much or too little of. SQL deletes no photo. Nobody may run its functions yet. Runs last, and stops if row-level security could hide published photos from the owner. **Unaccepted.** Reviewed once by Claude, corrected since; no Codex verdict |
 | `draft-fields.cases.mjs` | Accept and reject cases used by both the application and the database |
 
 Who can open a deletion or start a cutover, and what holds against whom: [`m1-trust-boundary.md`](../../docs/proposals/m1-trust-boundary.md).
@@ -21,16 +24,19 @@ Tests: `scripts/m1-*.mjs`, part of `npm test`. The specification is
 
 ## Publishing (slice 4)
 
-**This does not make publishing work.** There is no publisher role, program, bucket, Storage policy or
-cleanup, and the switch is off. Decisions, open questions and what is still needed:
+**This does not make publishing work.** There is no publisher role, bucket or Storage policy here, and
+the switch is off. The publisher and cleanup programs run on one computer only: [`services/publisher`](../../services/publisher/README.md). Decisions, open questions and what is still needed:
 [`m1-publishing-amendments.md`](../../docs/proposals/m1-publishing-amendments.md).
 
 | Step | Who | Function |
 | --- | --- | --- |
 | 1. Record the exact draft, page and photo reviewed | Athlete, eligible | `begin_publication(draft id, draft revision, live id, live revision, photo SHA-256)` |
-| 2. Check the photo's bytes and copy them to the recorded place | Trusted publisher | Not built |
+| 2. Check the photo's bytes and copy them to the recorded place | Trusted publisher | `services/publisher`, local only |
 | 3. Publish that snapshot, or change nothing | Trusted publisher | `commit_publication(publication id, owner)`. **Nobody may run it yet** |
+| After a lost answer: ask what became of it | Trusted publisher | `publication_status(owner, the same five values as step 1)`. **Nobody may run it yet** |
+| Remove copies nobody needs | Trusted publisher | `sweep_owners`, `sweep_list`, `sweep_mark`; `sweep_report` only looks. **Off, and nobody may run them yet** |
 | Turn publishing on or off | Founder, SQL editor | `private.set_publishing(true or false)` |
+| Turn cleanup on or off | Founder, SQL editor | `private.set_media_cleanup(true or false, how long replaced, unpublished and withdrawn photos are kept, late-upload bound)` |
 
 | Error | Meaning |
 | --- | --- |
@@ -67,6 +73,12 @@ Things that may surprise:
   nothing (joiners, marks of direction, fillers) are not one by themselves. Beside a letter they are fine. A character that a font does
   not have is not noticed.
 - Committing the same attempt again is safe. It changes nothing and says whether it is still public.
+- **After a lost answer the publisher asks with the five reviewed values**, because the id may be what was lost. `committed` and `refused` are
+  final. `pending` and `unknown` do **not** mean that it failed: a commit or begin already sent may still arrive. So an attempt that expired is
+  `unknown` while the reviewed draft and page are unchanged, and so is a revision that does not exist yet: only one that has been passed is refused.
+  Any saved change to the reviewed draft settles it. When a step fails, the publisher asks for the status and reports that, not the failure. A pending attempt is finished
+  under its own id, never begun again. However it goes, one review is published once at most: a commit needs the live page to be at the
+  reviewed revision, and raises it.
 - **Nobody writes the live page, the publishing records, invitations or eligibility records directly**, except
   their owner (the SQL editor). An athlete may still delete their own draft and live page. `service_role` keeps
   reading the live page and eligibility records. `private.unexpected_writers()` lists everyone else who could write,
@@ -76,7 +88,7 @@ Things that may surprise:
   Because athletes and those two are held back only by row-level security, it also names any of them, or `anon`, if they
   skip it, a table where it is off, and any role that `anon` or `authenticated` belongs to.
 - **Who may run each publishing function is a list in `private.unexpected_callers()`**, which names everyone
-  else who can. `commit_publication` allows nobody yet. Adding the publisher there is part of approving it.
+  else who can. `commit_publication`, `publication_status` and the seven functions of `09` allow nobody yet. Adding the publisher there is part of approving it.
 - Both must be empty for `04`, `05` and `06` to apply and for publishing to be switched on. They do not see superusers, a
   function or view added later that writes with its owner's rights, or a grant made while publishing is on.
   A hosted project has platform roles that were not looked at. One of them may make `04` refuse; the founders
@@ -92,9 +104,9 @@ Things that may surprise:
 ### Check first on a hosted project
 
 **Not run on any hosted project yet, and it needs both founders' permission.** Only in the SQL editor of the disposable
-project, before `04` to `06` are tried there:
+project, before `01` to `09` are tried there:
 
-1. Run [`m1-hosted-role-check.sql`](../../docs/proposals/m1-hosted-role-check.sql). It only reads. Stop unless all 17 rows are ok, and
+1. Run [`m1-hosted-role-check.sql`](../../docs/proposals/m1-hosted-role-check.sql). It only reads. Stop unless all 21 rows are ok, and
    keep the answer.
 2. Run this too:
 
@@ -110,13 +122,15 @@ from pg_index i where i.indrelid = 'auth.users'::regclass and i.indisunique;
 | 6 | Storage's login has more than was seen in the review of pull request #54. Stop: `04` refuses it, and that is right |
 | 8, `cli_login_postgres` or another `cli_login_…` | Follow "A login of the Supabase CLI", below. It is never allowed |
 | 10 or 11 | Stop. Every athlete's pages would be open to others |
-| 12 | `05` cannot be applied at all |
+| 12 | The role may not use the schema `auth` (`found` says so), or may not add a trigger to `auth.users`. `05` cannot be applied at all |
 | 13, 15, 16 or 17 | Someone was given a right that M1 does not take away, or something is not the owner's. In 15 it can be a second function with a name M1 uses. `found` names them. Stop, and find out who gave it and why. Taking it away is a founders' decision |
 | 14 | Row-level security is off on a table that has it in every migration. Stop: somebody changed the database by hand. `04` refuses this only for `athlete_profiles`; the check is stricter |
+| 18 | Something is there under a name that M1 needs free. M1 would stop with "already exists" and change nothing. `found` names it. Stop, and find out who made it and why. Never remove it only to get past this row |
+| 19 | A function that M1 replaces is missing, somebody else's, or not as the migrations made it. M1 would stop. Somebody changed the database by hand: stop, and find out |
+| 20 | The role may not add a schema, or not use or add to `public` or an existing `private`, or `private` is somebody else's. `found` says which. M1 would stop, or that role could remove its parts |
 
-`04` asks for itself when it is applied, and the two differ in places. The check is stricter about row-level security, about the schema `private`, and
-about a second function with a name M1 uses, which it refuses even if only athletes may run it. **It does not see an object that already has exactly
-the name and arguments of one M1 creates**: `04` then stops with `42723` and changes nothing (open: [`m1-publishing-review-5f0304c.md`](../../docs/proposals/m1-publishing-review-5f0304c.md)). Only `supabase_storage_admin` was added to what it allows, by its exact name. That a
+`04` asks for itself when it is applied, and the two differ in places. The check is stricter, on purpose, about row-level security, about the schema `private`, and
+about a second function with a name M1 uses but other arguments, which it refuses even if only athletes may run it. `04` accepts that one. Only `supabase_storage_admin` was added to what it allows, by its exact name. That a
 hosted project has that membership comes from a founder's report and Supabase's public source, not from this check.
 
 #### A login of the Supabase CLI

@@ -7,13 +7,13 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import {
-  BASE_SQL, END_INSTALL, INVITATION_SQL, M1_SQL, privateDraftSuite, PROJECT_STATE_SQL, PUBLISHING_SQL,
+  BASE_SQL, DESIGN_SQL, END_INSTALL, INVITATION_SQL, M1_SQL, privateDraftSuite, PROJECT_STATE_SQL, PUBLISHING_SQL, STATUS_SQL,
 } from "./m1-drafts-suite.mjs";
 import { publishingSuite } from "./m1-publishing-suite.mjs";
 
 const open = async () => {
   const db = new PGlite();
-  for (const sql of [...BASE_SQL, M1_SQL, PUBLISHING_SQL, INVITATION_SQL, PROJECT_STATE_SQL, END_INSTALL]) await db.exec(sql);
+  for (const sql of [...BASE_SQL, M1_SQL, PUBLISHING_SQL, INVITATION_SQL, PROJECT_STATE_SQL, DESIGN_SQL, STATUS_SQL, END_INSTALL]) await db.exec(sql);
   return {
     query: (select, parameters) => db.query(select, parameters),
     run: (statement) => db.exec(statement),

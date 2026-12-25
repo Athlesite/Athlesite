@@ -1,5 +1,5 @@
 /**
- * Holds db/m1/01_draft_field_validation.sql to the same behavior as
+ * Holds db/m1/01_draft_field_validation.sql, as 03 and 07 correct it, to the same behavior as
  * src/lib/draft-fields.ts. The same checks run in two databases:
  *
  *  - m1-draft-fields-sql.test.mjs: PGlite, everywhere, with nothing to install;
@@ -23,8 +23,8 @@ import {
   PRIVILEGED_KEYS,
 } from "../db/m1/draft-fields.cases.mjs";
 
-// 01 is frozen; 03 is its forward-only correction (it reserves "studio-lab"), applied right after it, as in a real run.
-const SQL = ["01_draft_field_validation", "03_reserve_studio_lab_slug"].map((name) => readFileSync(`db/m1/${name}.sql`, "utf8")).join("\n");
+// 01 is frozen; 03 (it reserves "studio-lab") and 07 (the design settings) are its forward-only corrections.
+const SQL = ["01_draft_field_validation", "03_reserve_studio_lab_slug", "07_design_settings"].map((name) => readFileSync(`db/m1/${name}.sql`, "utf8")).join("\n");
 const CONTEXT = { ownerUserId: OWNER };
 
 /**
@@ -127,7 +127,8 @@ export function draftFieldSuite(open) {
           if (c.field !== "design_settings") {
             assert.equal(c.field in edit.changes, false, "the editor would send it");
           }
-          const expected = c.sqlCode ?? c.code;
+          // Only a value from before 07: the application writes it out in full, the database still takes it.
+          const expected = c.storedBefore07 ? null : (c.sqlCode ?? c.code);
           assert.equal(await sql(whole), expected);
           assert.equal(await sql(partial, { complete: false }), expected);
           return;
@@ -249,7 +250,19 @@ export function draftFieldSuite(open) {
       }
       for (const section of [...SECTION_KEYS, "x", "Film"]) {
         values.push({ ...DEFAULT_DESIGN, order: [section] }, { ...DEFAULT_DESIGN, hidden: [section] });
+        // A complete order with one section left out, repeated, or replaced.
+        const others = SECTION_KEYS.filter((key) => key !== section);
+        values.push(
+          { ...DEFAULT_DESIGN, order: others },
+          { ...DEFAULT_DESIGN, order: [...others, section] },
+          { ...DEFAULT_DESIGN, order: [...SECTION_KEYS, section] },
+          { ...DEFAULT_DESIGN, order: [...others.slice(1), others[1], section] },
+        );
       }
+      for (const value of ["", "full", "calm", "off", "Calm", "x", null, true, 1, [], {}]) {
+        values.push({ ...DEFAULT_DESIGN, motion: value }, { ...DEFAULT_DESIGN, layout: { ...DEFAULT_DESIGN.layout, shade: value } });
+      }
+      values.push({ ...DEFAULT_DESIGN, layout: { ...DEFAULT_DESIGN.layout, shade: false } }, { ...DEFAULT_DESIGN, order: [] });
       const database = await sqlAccepts("design_settings", values);
       const application = values.map((value) => appAccepts("design_settings", value));
       assert.deepEqual(database, application);
@@ -360,9 +373,11 @@ export function draftFieldSuite(open) {
       "draft_highlight_url_ok",
       "draft_reserved_slugs",
       "draft_section_list_violation",
+      // From 07. In a real run 04 creates it first.
+      "section_is_hidden",
     ];
 
-    test("eight functions and nothing else", async () => {
+    test("nine functions and nothing else", async () => {
       const { rows } = await db.query(`
         select
           (select array_agg(p.proname::text order by p.proname::text collate "C")

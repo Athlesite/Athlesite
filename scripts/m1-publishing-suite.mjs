@@ -11,6 +11,7 @@
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { SECTION_KEYS } from "@/lib/design-settings";
 import { DEFAULT_DESIGN } from "../db/m1/draft-fields.cases.mjs";
 import { actor, calls, closeRecordOnly, fieldsFor, openRecordOnly } from "./m1-drafts-suite.mjs";
 
@@ -371,6 +372,7 @@ export function publishingSuite(open) {
 
     const FILM = [{ label: "Hidden film", url: "https://example.com/hidden" }];
     const others = ["stats", "results", "custom", "milestones", "gallery", "nil", "details"];
+    const FULL_ORDER = [...SECTION_KEYS].reverse();
     // Height and weight are part of Details (founder decision, 2026-12-22).
     for (const [name, design, film, story, details] of [
       ["nothing hidden", {}, true, true, true],
@@ -380,11 +382,8 @@ export function publishingSuite(open) {
       ["details hidden", { hidden: ["details"] }, true, true, false],
       ["every other section hidden", { hidden: others }, true, true, false],
       ["all three hidden", { hidden: ["details", "film", "story"] }, false, false, false],
-      ["an order with all three", { order: ["details", "film", "story"] }, true, true, true],
-      ["details left out of the order", { order: ["film", "story"] }, true, true, false],
-      ["film left out of the order", { order: ["story", "details"] }, false, true, true],
-      ["only film in the order", { order: ["film"] }, true, false, false],
-      ["hidden and in the order", { order: ["film", "story", "details"], hidden: ["film", "details"] }, false, true, false],
+      ["a complete order", { order: FULL_ORDER }, true, true, true],
+      ["hidden and in the order", { order: FULL_ORDER, hidden: ["film", "details"] }, false, true, false],
     ]) {
       test(`the public page never carries a section it does not show: ${name}`, async () => {
         const { uid, slug } = await db.athleteWithDraft({
@@ -404,6 +403,29 @@ export function publishingSuite(open) {
         assert.equal(draft.bio, "Hidden story");
         assert.deepEqual(draft.highlight_links, FILM);
         assert.deepEqual([draft.height_in, draft.weight_lb], [71, 183]);
+      });
+    }
+
+    // 07_design_settings.sql: an order is null or complete. A section is left off a page by `hidden` alone, so an
+    // order that leaves one out is refused, never read as hiding it.
+    for (const [name, order] of [
+      ["details", ["film", "story"]],
+      ["film", ["story", "details"]],
+      ["everything but film", ["film"]],
+      ["the private sections", ["details", "film", "story"]],
+      ["every section", []],
+    ]) {
+      test(`an order that leaves out ${name} is refused everywhere, and publishes nothing`, async () => {
+        const { uid } = await db.athleteWithDraft({ bio: "Story", highlight_links: FILM, height_in: 71, weight_lb: 183 });
+        await db.publishDraft(uid);
+        const partial = { ...DEFAULT_DESIGN, order };
+        const why = "design_settings.order:incomplete-order";
+        await refused(uid, () => db.save(uid, { design_settings: partial }), "23514", why);
+        // One stored before the rule: the page stays as it is, with every section on it.
+        await db.run(`update public.athlete_profile_drafts set design_settings = '${JSON.stringify(partial)}' where owner_user_id = '${uid}'`);
+        await refused(uid, () => db.begin(uid), "23514", why);
+        const live = await db.liveOf(uid);
+        assert.deepEqual([live.bio, live.highlight_links, live.height_in, live.weight_lb], ["Story", FILM, 71, 183]);
       });
     }
 
@@ -439,7 +461,7 @@ export function publishingSuite(open) {
       const cases = [
         [null, true], [{}, true], [{ hidden: [] }, true], [{ hidden: null, order: null }, true],
         [{ hidden: "x", order: null }, true], [{ hidden: [], order: "film" }, true],
-        [{ hidden: [], order: null }, false],
+        [{ hidden: [], order: null }, false], [{ hidden: [], order: ["story"] }, false],
       ];
       for (const [design, hidden] of cases) {
         const value = design === null ? "null" : `'${JSON.stringify(design)}'::jsonb`;
