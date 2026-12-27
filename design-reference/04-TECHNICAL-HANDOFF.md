@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.13`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `5d5410b`. |
+| Latest approved frontend | tag **`design-v1.14`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `c39840e`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -345,3 +345,12 @@ allow-list to v1.10. Worth checking in the connected Studio:
 - Clean half emoji and NUL characters out of text before saving, and trim text when publishing.
 - If a phone reloads the page during the email-code step, bring the athlete back to that step.
 `tools/studio-hardening.js` and `tools/people.js` reproduce these.
+
+## 21. `design-v1.14`: Folio, after CFul's feedback (2026-12-27)
+
+Every change is in `design-reference/CHANGES-v1.14.md`. Only the Folio gallery layout changed. No new saved fields or
+settings: match the design allow-list to v1.10. The gallery isn't public yet, so visitors don't see this at launch.
+- The page never moves on its own, photos move up with the scroll, and an opened photo shows whole.
+- Port `overflow:clip` on `.folio-stage` as it is: with `hidden`, tabbing to a photo scrolls the stage out of place.
+- `35svh` in `showcase.css` and `step` in `site.js` are the same number.
+`tools/folio.js` checks these.

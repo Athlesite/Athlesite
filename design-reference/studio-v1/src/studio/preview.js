@@ -306,7 +306,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
         if (mode !== 'edit') return;
         if (a) e.preventDefault(); // while editing, links don't leave the page
         const pick = e.target.closest('[data-studio-pick]');
-        if (!pick) return;
+        if (!pick || e.target.closest('.folio-step')) return; // Folio's arrows move the photos, they don't open the editor
         const field = e.target.closest('[data-field]'), item = e.target.closest('[data-item]');
         onPick && onPick({ section: pick.dataset.studioPick, field: field ? field.dataset.field : null, item: item ? item.dataset.item : null });
       });

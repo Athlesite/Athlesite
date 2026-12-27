@@ -142,6 +142,9 @@
   }
 
   /** Poster for a film card: its own poster, else the first gallery photo, else none (a title card). */
+  /** Folio's previous / next arrows (site.js draws the same pair in the opened photo). */
+  const FOLIO_STEPS = [[-1, 'Previous', 'M15 5l-7 7 7 7'], [1, 'Next', 'M9 5l7 7-7 7']].map(([dir, name, d]) => `<button type="button" class="folio-step" data-dir="${dir}" aria-label="${name} photo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('');
+
   /** A gallery photo's or poster's focus point as object-position ('' = the middle). Numbers only. */
   function focusStyle(item) {
     if (!item || (typeof item.x !== 'number' && typeof item.y !== 'number')) return '';
@@ -526,7 +529,7 @@
 
     /**
      * Gallery, "Folio" (adapted from motionin's Folio): captions on one side, photos on the other,
-     * moving in opposite directions and meeting on the current one as the page scrolls; tap the
+     * both moving up as the page scrolls and meeting on the current one; tap the
      * current photo to open it large. A plain grid without JavaScript or with reduced motion.
      */
     galleryFolio(c) {
@@ -537,8 +540,8 @@
         <div class="folio" style="--n:${n}">
           <div class="folio-stage">
             <ol class="folio-titles" aria-hidden="true">${items.map((g, i) => `<li class="folio-row" data-i="${i}"><span class="folio-t">${esc(g.caption || `Photo ${no(i)}`)}</span><span class="folio-sub">${no(i)} / ${no(n - 1)}</span></li>`).join('')}</ol>
+            <div class="folio-bar"><p class="folio-count" aria-hidden="true"><span class="folio-at">01</span> / ${no(n - 1)}</p>${FOLIO_STEPS}</div><p class="sr-only folio-say" aria-live="polite"></p>
             <div class="folio-images">${items.map((g, i) => `<figure class="folio-slot" data-i="${i}"${c.h.item('gallery', g)}><button type="button" class="folio-open" data-i="${i}" aria-label="Open photo ${i + 1} of ${n}${g.caption ? ': ' + esc(g.caption) : ''}"><img${focusStyle(g)} src="${esc(g.src)}" decoding="async" alt="${esc(g.alt)}" loading="lazy"></button>${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('')}</div>
-            <p class="folio-count" aria-hidden="true"><span class="folio-at">01</span> / ${no(n - 1)}</p>
           </div>
         </div>
       </section>`;

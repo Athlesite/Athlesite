@@ -258,13 +258,13 @@ html[data-motion=off] .nav-sheet.is-open,html[data-motion=off] .nav-sheet.is-ope
 /* ── Photo treatments (design.photo) ─────────────────────────────────────────────
    Applied to every photo on the page. Duotone tints a black-and-white photo with the
    athlete's own accent color. */
-.photo-mono :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure) img{filter:grayscale(1) contrast(1.06)!important}
-.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure) img{filter:grayscale(1) contrast(1.15) brightness(1.04)!important}
-.photo-duotone :is(.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure){position:relative}
-.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure)::after{content:"";position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none}
+.photo-mono :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.06)!important}
+.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.15) brightness(1.04)!important}
+.photo-duotone :is(.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open){position:relative}
+.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame)::after{content:"";position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none}
 .photo-duotone :is(.film-play,.gallery-grid figcaption,.gv-strip figcaption,.gv-feature figcaption){z-index:1}
 /* A look that is black-and-white by default can still be shown in full color. */
-.photo-color :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure) img{filter:none!important}
+.photo-color :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:none!important}
 
 /* ── Shared stats variations (design.layout.stats) ───────────────────────────────
    Each look sets --vf (number font) and --vw (its weight) so these feel native. */

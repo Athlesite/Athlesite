@@ -851,39 +851,53 @@
     const stage = folio.querySelector('.folio-stage');
     const rows = [...folio.querySelectorAll('.folio-row')].map((el) => ({ el, sub: el.querySelector('.folio-sub') }));
     const slots = [...folio.querySelectorAll('.folio-slot')];
-    const at = folio.querySelector('.folio-at');
+    const at = folio.querySelector('.folio-at'), say = folio.querySelector('.folio-say');
+    const steps = [...folio.querySelectorAll('.folio-step')];
     const n = slots.length;
     if (n < 3) return;
     folio.classList.add('is-live');
-    const phone = matchMedia('(max-width: 767px)');
+    const stacked = matchMedia('(max-width: 767px), (max-aspect-ratio: 1/1)'); // the same query as showcase.css
     let top = 0, H = 1, step = 1, G = null;
     const measure = () => {
       H = stage.clientHeight || innerHeight;
       // The original's geometry: on desktop nine caption rows beside a photo 60% of the screen high;
-      // phones stack the captions over the photos, meeting at the middle of the screen.
-      G = phone.matches
-        ? { step: 0.55, slot: 0.1, mid: 0.45, img: 0.38, pitch: 0.42, imgMid: 0.19 }
-        : { step: 0.7, slot: 0.8 / 9, mid: 0.4, img: 0.6, pitch: 0.65, imgMid: 0.5 };
+      // narrow windows and tablets held upright stack the captions over the photos, meeting at the middle of the screen.
+      // step: how far the page scrolls per photo (showcase.css sets the section's height to match).
+      G = stacked.matches
+        ? { step: 0.3, slot: 0.1, mid: 0.4, img: 0.38, pitch: 0.42, imgMid: 0.19 }
+        : { step: 0.35, slot: 0.8 / 9, mid: 0.4, img: 0.6, pitch: 0.65, imgMid: 0.5 };
       step = H * G.step;
       top = folio.getBoundingClientRect().top + scrollY;
     };
     measure();
-    let pos = Math.max(0, Math.min(n - 1, (scrollY - top) / step)), active = -1, entered = false;
-    folio.goTo = (i) => scrollTo({ top: top + i * step, behavior: reduced ? 'auto' : 'smooth' });
+    // Where the scroll is, in photos. Each photo lingers a little at its middle and the change between two is
+    // quicker (v1.14), so stopping anywhere usually shows one photo. The page itself is never moved for anyone:
+    // it used to glide on to the nearest photo after a pause, which fought people who were still scrolling.
+    const where = () => {
+      const p = Math.max(0, Math.min(n - 1, (scrollY - top) / step)), k = Math.min(n - 2, Math.floor(p)), f = p - k;
+      return k + f * 0.35 + f * f * (3 - 2 * f) * 0.65;
+    };
+    let pos = where(), active = -1, entered = false, aim = null;
+    folio.goTo = (i, how) => scrollTo({ top: top + i * step, behavior: how || (reduced ? 'auto' : 'smooth') });
     folio.current = () => active;
     const ring = pointerRing(folio.querySelector('.folio-images'), 'View', 76);
     const kick = ticker((dt) => {
-      const target = Math.max(0, Math.min(n - 1, (scrollY - top) / step));
+      const target = where();
       pos = ease(pos, target, 0.14, dt);
       const a = Math.round(pos);
-      if (a !== active) { active = a; if (at) at.textContent = String(a + 1).padStart(2, '0'); slots.forEach((s, i) => s.classList.toggle('is-current', i === a)); }
+      if (a !== active) {
+        active = a;
+        if (at) at.textContent = String(a + 1).padStart(2, '0');
+        // Exactly one photo and one name are lit, also when the scroll stops between two.
+        slots.forEach((s, i) => s.classList.toggle('is-current', i === a));
+        rows.forEach((r, i) => r.el.classList.toggle('is-current', i === a));
+        steps.forEach((b) => b.setAttribute('aria-disabled', String(a + +b.dataset.dir < 0 || a + +b.dataset.dir >= n)));
+      }
       rows.forEach((r, i) => {
         const dist = Math.abs(i - pos);
-        const tc = Math.max(0, 1 - dist * 2), tt = Math.max(0, 1 - dist * 0.55), ts = Math.max(0, 1 - dist * 2.8);
+        const tt = Math.max(0, 1 - dist * 0.55);
         const y = (G.mid + (i - pos) * G.slot - G.slot / 2) * H;
         r.el.style.transform = `translate3d(0,${y.toFixed(2)}px,0) scale(${(0.9 + 0.1 * tt).toFixed(4)})`;
-        r.el.style.opacity = (0.3 + 0.7 * tc).toFixed(3);
-        if (r.sub) { r.sub.style.opacity = ts.toFixed(3); r.sub.style.transform = `translate3d(${((1 - ts) * -10).toFixed(1)}px,0,0)`; }
       });
       slots.forEach((s, i) => {
         const dist = Math.abs(i - pos);
@@ -891,7 +905,8 @@
         if (dist < 1) { const t = 1 - dist; o = 0.78 + 0.22 * t; k = 0.93 + 0.07 * t; }
         else if (dist < 2) { const t = 2 - dist; o = 0.18 + 0.6 * t; k = 0.84 + 0.09 * t; }
         else { o = 0.18; k = 0.84; }
-        const y = (G.imgMid - (i - pos) * G.pitch - G.img / 2) * H;
+        // Up with the scroll, like the names and the rest of the page (the original ran them down: it felt backwards).
+        const y = (G.imgMid + (i - pos) * G.pitch - G.img / 2) * H;
         s.style.transform = `translate3d(0,${y.toFixed(2)}px,0) scale(${k.toFixed(4)})`;
         s.style.opacity = o.toFixed(3);
       });
@@ -899,10 +914,34 @@
       return Math.abs(target - pos) > 0.0005 || ringMoving;
     });
     if (ring) ring.kick = kick;
+    /** Straight to a photo, no travel (keyboard focus, and the opened photo moving on behind its backdrop). */
+    folio.jump = (i) => { measure(); folio.goTo(i, 'instant'); pos = i; kick(); };
+    /** One photo on or back. Quick presses count from where the last one is heading, not from what's passing by. */
+    const move = (dir) => {
+      const now = performance.now(), from = aim && now - aim.t < 900 ? aim.i : active;
+      const i = Math.max(0, Math.min(n - 1, from + dir));
+      aim = { i, t: now };
+      measure();
+      folio.goTo(i);
+      if (say) say.textContent = `${rows[i].el.querySelector('.folio-t').textContent}, photo ${i + 1} of ${n}`;
+    };
+    ['wheel', 'touchmove'].forEach((e) => addEventListener(e, () => { aim = null; }, { passive: true }));
+    steps.forEach((b) => b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') !== 'true' || aim) move(+b.dataset.dir); }));
+    // Left and right arrow keys, only while the folio fills the screen and nothing else is using them.
+    addEventListener('keydown', (e) => {
+      const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!dir || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (root.classList.contains('folio-open') || document.querySelector('.nav-sheet.is-open') || e.target.closest('input,textarea,select,[contenteditable]')) return;
+      const r = stage.getBoundingClientRect();
+      if (r.top > H * 0.35 || r.bottom < H * 0.65) return;
+      e.preventDefault();
+      move(dir);
+    });
     addEventListener('resize', () => { measure(); kick(); });
     if (document.fonts) document.fonts.ready.then(() => { measure(); kick(); });
-    phone.addEventListener('change', () => { measure(); kick(); });
+    stacked.addEventListener('change', () => { measure(); kick(); });
     scrubbers.push(() => {
+      top = folio.getBoundingClientRect().top + scrollY; // anything above may have changed height since
       // A one-time arrival: captions and photos rise in as the folio first fills the screen.
       const r = stage.getBoundingClientRect();
       if (!entered && r.top < H * 0.5 && r.bottom > H * 0.5) {
@@ -915,92 +954,136 @@
     });
     // A caption that isn't the current one scrolls to it; the current one opens its photo.
     rows.forEach((r, i) => r.el.addEventListener('click', () => (i === active ? folio.open(i) : folio.goTo(i))));
-    // Keyboard: Tab onto a photo and the folio brings it to the middle (others sit off stage).
+    // Keyboard: Tab onto a photo and the folio brings it to the middle (others sit off stage). Not for a mouse
+    // press, which focuses too: that jumped the photo under the pointer and then opened it.
     folio.addEventListener('focusin', (e) => {
       const b = e.target.closest('.folio-open');
-      if (!b || root.classList.contains('folio-open')) return;
+      if (!b || root.classList.contains('folio-open') || !b.matches(':focus-visible')) return;
       const i = +b.dataset.i;
-      measure();
-      const go = () => scrollTo({ top: top + i * step, behavior: 'auto' });
-      go(); requestAnimationFrame(go);
-      pos = i; kick();
+      if (i === active) return;
+      const go = () => { [stage, b.closest('.folio-images')].forEach((el) => { el.scrollTop = 0; }); folio.jump(i); }; // (older browsers: undo a scroll inside)
+      go(); requestAnimationFrame(go); // after the browser's own scroll-to-focus
     });
-    settle(() => ({ top, step, n }));
     kick();
   }
 
-  /** Folio photos open large: the photo flies from the strip into place, and back on close. */
+  /**
+   * Folio photos open large and whole: the photo flies from its frame, uncropping on the way, and back on close.
+   * Arrows, the arrow keys and a sideways swipe go to the next photo without closing.
+   */
   function setupLightbox(folio) {
     const slots = [...folio.querySelectorAll('.folio-slot')];
     const titles = [...folio.querySelectorAll('.folio-t')];
-    const n = slots.length;
+    const n = slots.length, live = () => folio.classList.contains('is-live');
     let box = null;
     const T = (ms) => (reduced || calm ? 0 : ms);
-    folio.open = (i) => {
+    folio.open = (first) => {
       if (box) return;
-      const slot = slots[i], img = slot.querySelector('img'), opener = slot.querySelector('.folio-open');
-      const title = (titles[i] && titles[i].textContent) || `Photo ${i + 1}`;
-      const from = slot.getBoundingClientRect();
+      let i = first, turn = 0;
       box = document.createElement('div');
       box.className = 'folio-detail';
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
-      box.setAttribute('aria-label', title);
       box.innerHTML = `<div class="folio-detail-scrim"></div>
         <div class="folio-detail-copy"><button type="button" class="folio-detail-back"><span aria-hidden="true">←</span> Back</button>
-          <p class="folio-detail-no">${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}</p><h2></h2>${img.alt ? '<p class="folio-detail-alt"></p>' : ''}</div>
+          <div class="folio-detail-at"><p class="folio-detail-no"></p>${[...folio.querySelectorAll('.folio-step')].map((b) => b.outerHTML).join('')}</div>
+          <div class="folio-detail-words" aria-live="polite"><h2></h2><p class="folio-detail-alt"></p></div></div>
         <figure class="folio-detail-frame"><img alt=""></figure>
         <button type="button" class="folio-detail-close" aria-label="Close photo">×</button>`;
-      box.querySelector('h2').textContent = title;
-      if (img.alt) box.querySelector('.folio-detail-alt').textContent = img.alt;
-      const big = box.querySelector('.folio-detail-frame img');
-      big.src = img.currentSrc || img.src;
-      big.alt = img.alt;
+      const frame = box.querySelector('.folio-detail-frame'), big = frame.querySelector('img');
+      const words = box.querySelector('.folio-detail-words'), alt = words.querySelector('.folio-detail-alt');
+      const fill = () => {
+        const img = slots[i].querySelector('img'), title = (titles[i] && titles[i].textContent) || `Photo ${i + 1}`;
+        box.setAttribute('aria-label', title);
+        box.querySelector('.folio-detail-no').textContent = `${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`;
+        words.querySelector('h2').textContent = title;
+        alt.textContent = img.alt; alt.hidden = !img.alt;
+        box.querySelectorAll('.folio-step').forEach((b) => b.setAttribute('aria-disabled', String(i + +b.dataset.dir < 0 || i + +b.dataset.dir >= n)));
+        // The frame takes the photo's own shape, so all of it shows (an unreadable photo keeps the old 4:5).
+        box.style.setProperty('--r', img.naturalWidth ? (img.naturalWidth / img.naturalHeight).toFixed(4) : '.8');
+        big.src = img.currentSrc || img.src;
+        big.alt = img.alt;
+        slots.forEach((s, k) => { s.style.visibility = k === i ? 'hidden' : ''; });
+      };
+      /** The opened frame drawn exactly over the small one: same place, same crop. */
+      const small = () => {
+        const img = slots[i].querySelector('img'), a = img.getBoundingClientRect(), f = frame.getBoundingClientRect();
+        const w = img.naturalWidth || 4, h = img.naturalHeight || 5, s = Math.max(a.width / w, a.height / h), k = s * w / f.width;
+        const at = getComputedStyle(img).objectPosition.split(' ').map((v) => parseFloat(v) / 100), cutX = (s * w - a.width) * at[0], cutY = (s * h - a.height) * at[1];
+        const right = s * w - a.width - cutX, bottom = s * h - a.height - cutY;
+        return { transform: `translate(${a.left - cutX - f.left}px,${a.top - cutY - f.top}px) scale(${k})`, clipPath: `inset(${cutY / k}px ${right / k}px ${bottom / k}px ${cutX / k}px round ${16 / k}px)` };
+      };
+      const full = { transform: 'none', clipPath: 'inset(0px 0px 0px 0px round 16px)' };
+      fill();
       document.body.appendChild(box);
       root.classList.add('folio-open');
-      const frame = box.querySelector('.folio-detail-frame'), to = frame.getBoundingClientRect();
-      slot.style.visibility = 'hidden';
-      frame.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: T(950), easing: 'cubic-bezier(.16,1,.3,1)' });
+      frame.animate([small(), full], { duration: T(950), easing: 'cubic-bezier(.16,1,.3,1)' });
       box.querySelector('.folio-detail-scrim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: T(450), easing: 'ease-out' });
-      [...box.querySelectorAll('.folio-detail-copy>*,.folio-detail-close')].forEach((el, k) => el.animate(
+      const copy = () => [...box.querySelectorAll('.folio-detail-copy>*,.folio-detail-close')];
+      copy().forEach((el, k) => el.animate(
         [{ opacity: 0, transform: 'translateY(24px)', filter: 'blur(8px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }],
         { duration: T(900), delay: T(250 + k * 50), easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }));
+      const turnTo = async (dir) => {
+        const to = i + dir;
+        if (!box || box.closing || to < 0 || to >= n) return;
+        i = to;
+        const mine = ++turn, b = box, img = slots[i].querySelector('img');
+        img.loading = 'eager'; // photos further on may not have been fetched yet
+        if (!img.complete) await Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+        if (mine !== turn || box !== b || b.closing) return; // pressed again, or closed, while it loaded
+        // Behind the backdrop the page follows, so closing lands on the photo you ended on.
+        if (live()) folio.jump(i); else slots[i].scrollIntoView({ block: 'center', behavior: 'instant' });
+        fill();
+        box.scrollTop = 0;
+        [frame, words].forEach((el) => { el.getAnimations().forEach((x) => x.cancel()); el.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: T(320), easing: 'cubic-bezier(.16,1,.3,1)' }); });
+      };
       const close = () => {
         if (!box || box.closing) return;
         box.closing = true;
-        const b = box, now = frame.getBoundingClientRect(), back = slot.getBoundingClientRect();
-        [...b.querySelectorAll('.folio-detail-copy>*,.folio-detail-close')].forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(14px)' }], { duration: T(350), easing: 'ease-in', fill: 'forwards' }));
+        const b = box, slot = slots[i];
+        frame.getAnimations().forEach((x) => x.cancel());
+        copy().forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(14px)' }], { duration: T(350), easing: 'ease-in', fill: 'forwards' }));
         b.querySelector('.folio-detail-scrim').animate([{ opacity: 1 }, { opacity: 0 }], { duration: T(550), delay: T(250), easing: 'ease-in', fill: 'forwards' });
-        const fly = frame.animate([{ transform: 'none' }, { transform: `translate(${back.left - now.left}px,${back.top - now.top}px) scale(${back.width / now.width})` }], { duration: T(850), delay: T(50), easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+        const fly = frame.animate([full, small()], { duration: T(850), delay: T(50), easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
         fly.finished.then(() => {
-          slot.style.visibility = '';
+          slots.forEach((s) => { s.style.visibility = ''; });
           b.remove();
           if (box === b) box = null;
           root.classList.remove('folio-open');
-          opener.focus({ preventScroll: true });
+          slot.querySelector('.folio-open').focus({ preventScroll: true });
         });
       };
-      box.addEventListener('click', (e) => { if (e.target.closest('.folio-detail-back,.folio-detail-close,.folio-detail-scrim')) close(); });
+      box.addEventListener('click', (e) => {
+        const s = e.target.closest('.folio-step');
+        if (s) turnTo(+s.dataset.dir);
+        else if (e.target.closest('.folio-detail-back,.folio-detail-close,.folio-detail-scrim')) close();
+      });
       box.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') close();
+        const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (dir && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); turnTo(dir); }
         if (e.key === 'Tab') { // keep focus inside while it's open
           const f = [...box.querySelectorAll('button')], k = f.indexOf(document.activeElement);
           if (e.shiftKey && k <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
           else if (!e.shiftKey && k === f.length - 1) { e.preventDefault(); f[0].focus(); }
         }
       });
+      // One finger, clearly sideways, and not while the page is zoomed in (then a drag looks around the photo).
+      let sx = 0, sy = 0, swiping = false;
+      frame.addEventListener('touchstart', (e) => { swiping = e.touches.length === 1 && !(window.visualViewport && visualViewport.scale > 1.05); sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+      frame.addEventListener('touchend', (e) => {
+        if (!swiping || e.touches.length) return;
+        swiping = false;
+        const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.5) turnTo(dx < 0 ? 1 : -1);
+      }, { passive: true });
       box.querySelector('.folio-detail-close').focus({ preventScroll: true });
     };
-    slots.forEach((s, i) => {
-      const btn = s.querySelector('.folio-open');
-      btn.addEventListener('click', () => {
-        // In the moving folio, a photo that isn't the current one comes to the middle first.
-        if (folio.classList.contains('is-live') && folio.current() !== i) return folio.goTo(i);
-        folio.open(i);
-      });
-      // Keyboard: tabbing onto a photo brings it to the middle.
-      btn.addEventListener('focus', () => { if (folio.classList.contains('is-live') && folio.current() !== i && !box) folio.goTo(i); });
-    });
+    slots.forEach((s, i) => s.querySelector('.folio-open').addEventListener('click', () => {
+      // In the moving folio, a photo that isn't the current one comes to the middle first.
+      if (live() && folio.current() !== i) return folio.goTo(i);
+      folio.open(i);
+    }));
   }
 
   /** Wrap each word of an element's text in a span (spaces stay as text), returning the spans. */
@@ -1031,7 +1114,7 @@
 (() => {
   if (window.parent === window || !/[?&]embed=1\b/.test(location.search)) return;
   addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || document.querySelector('.nav-sheet.is-open')) return;
+    if (e.key !== 'Escape' || document.querySelector('.nav-sheet.is-open,.folio-detail')) return; // an opened photo closes first
     try { window.parent.postMessage({ athlesite: 'close-example' }, '*'); } catch (err) {}
   }, true);
 })();

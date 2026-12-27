@@ -96,56 +96,77 @@
 
 /* ───────── Folio ───────── */
 .folio{position:relative}
-.folio-titles,.folio-count{display:none}
+.folio-titles,.folio-bar{display:none}
 .folio-images{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:clamp(16px,2vw,28px);max-width:calc(var(--max) + var(--gutter) * 2);margin:0 auto;padding:0 var(--gutter)}
 .folio-slot{margin:0}
 .folio-open{display:block;width:100%;padding:0;border:0;background:none;border-radius:16px;overflow:hidden;cursor:zoom-in}
 .folio-open img{width:100%;aspect-ratio:4/5;object-fit:cover}
 .folio-slot figcaption{margin-top:10px;font:500 11px/1.5 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 
-/* Live: captions on the left move up, photos on the right move down; they meet on the current one. */
-.folio.is-live{height:calc((var(--n) - 1) * 70svh + 100svh)}
-.folio.is-live .folio-stage{position:sticky;top:0;height:100svh;overflow:hidden;background:var(--bg)}
+/* Live: captions on the left and photos on the right both move up as you scroll; they meet on the current one. */
+.folio.is-live{height:calc((var(--n) - 1) * 35svh + 100svh)} /* 35svh a photo: the same number as `step` in site.js */
+.folio.is-live .folio-stage{position:sticky;top:0;height:100svh;overflow:hidden;overflow:clip;background:var(--bg)} /* clip: focusing a photo below the screen must not scroll the stage itself */
 .folio.is-live .folio-titles{display:block;position:absolute;left:0;top:10svh;width:50%;height:80svh;margin:0;padding:0;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(transparent,#000 24px,#000 calc(100% - 24px),transparent)}
-.folio-row{position:absolute;left:var(--gutter);right:24px;top:0;height:calc(80svh / 9);display:flex;align-items:center;gap:18px;transform-origin:0 50%;will-change:transform,opacity;cursor:pointer}
-.folio-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--d-style,normal) var(--sc-w) calc(var(--d-scale,1) * clamp(24px,4.6svh,52px))/1.06 var(--sc-font);text-transform:var(--sc-case);letter-spacing:var(--sc-track);color:var(--ink)}
-.folio-sub{flex:none;font:500 10px/1 var(--mono);letter-spacing:.24em;color:var(--muted);opacity:0;will-change:opacity,transform}
+.folio-row{position:absolute;left:var(--gutter);right:24px;top:0;height:calc(80svh / 9);display:flex;align-items:center;gap:18px;transform-origin:0 50%;will-change:transform,opacity;cursor:pointer;opacity:.3;transition:opacity .28s var(--ease)}
+.folio-row.is-current{opacity:1}
+.folio-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--d-style,normal) var(--sc-w) calc(var(--d-scale,1) * clamp(24px,min(4.6svh,3.4vw),52px))/1.06 var(--sc-font);text-transform:var(--sc-case);letter-spacing:var(--sc-track);color:var(--ink)}
+.folio-sub{flex:none;font:500 10px/1 var(--mono);letter-spacing:.24em;color:var(--muted);opacity:0;transform:translateX(-10px);transition:opacity .28s var(--ease),transform .28s var(--ease)}
+.is-current .folio-sub{opacity:1;transform:none}
 .folio.is-live .folio-images{display:block;position:absolute;right:0;top:0;width:50%;height:100svh;max-width:none;margin:0;padding:0}
 .folio.is-live .folio-slot{position:absolute;left:50%;top:0;height:60svh;aspect-ratio:4/5;translate:-50% 0;will-change:transform,opacity}
-.folio.is-live .folio-open{height:100%}
+.folio.is-live .folio-open{height:100%;opacity:.72;transition:opacity .28s var(--ease)}
+.folio.is-live .is-current .folio-open{opacity:1}
 .folio.is-live .folio-open img{height:100%;aspect-ratio:auto}
 .folio.is-live .folio-slot figcaption{display:none}
-.folio.is-live .folio-count{display:block;position:absolute;left:var(--gutter);top:calc(10svh - 34px);z-index:2;font:500 11px/1 var(--mono);letter-spacing:.24em;color:var(--muted)}
+.folio.is-live .folio-bar{position:absolute;left:var(--gutter);bottom:max(calc(5svh - 22px),6px);z-index:2;display:flex;align-items:center;gap:8px}
+.folio-count,.folio-detail-no{font:500 11px/1 var(--mono);letter-spacing:.24em;color:var(--muted)}
+.folio-count{margin-right:10px}
+/* Previous / next: soft circles, no outlines, 44px. */
+.folio-step{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 10%,var(--bg));color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:background-color .16s,opacity .16s,transform .16s var(--ease)}
+.folio-step:active{transform:scale(.95)}
+.folio-step[aria-disabled=true]{opacity:.35;cursor:default;transform:none}
+@media (hover:hover) and (pointer:fine){.folio-step:not([aria-disabled=true]):hover{background:color-mix(in srgb,var(--ink) 18%,var(--bg))}}
 .folio.is-live .folio-at{color:var(--ink)}
-@media (max-width:767px){
-  .folio.is-live{height:calc((var(--n) - 1) * 55svh + 100svh)}
+@media (max-width:767px),(max-aspect-ratio:1/1){
+  .folio.is-live{height:calc((var(--n) - 1) * 30svh + 100svh)}
   .folio.is-live .folio-titles{top:0;width:100%;height:50svh}
   .folio-row{left:var(--gutter);right:var(--gutter);height:10svh;justify-content:center;transform-origin:50% 50%}
   .folio-t{font-size:calc(var(--d-scale,1) * clamp(18px,2.9svh,30px))}
   .folio-sub{display:none}
-  .folio.is-live .folio-images{left:0;width:100%;top:50svh;height:50svh;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 20px,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(transparent,#000 20px,#000 calc(100% - 20px),transparent)}
+  .folio.is-live .folio-images{left:0;width:100%;top:50svh;height:50svh;overflow:hidden;overflow:clip;-webkit-mask-image:linear-gradient(transparent,#000 20px,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(transparent,#000 20px,#000 calc(100% - 20px),transparent)}
   .folio.is-live .folio-slot{height:38svh}
-  .folio.is-live .folio-count{left:auto;right:var(--gutter);top:auto;bottom:16px}
+  .folio.is-live .folio-bar{left:auto;right:var(--gutter);bottom:16px}
+}
+/* Phones don't pin: two photos across (one across was about five screens for nine photos). An odd one out goes
+   first, full width, so the last row is never half empty. */
+@media (max-width:640px){
+  .folio:not(.is-live) .folio-images{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px}
+  .folio:not(.is-live) .folio-slot:first-child:nth-last-child(odd){grid-column:1/-1}
+  .folio:not(.is-live) figcaption{margin-top:8px;letter-spacing:.08em}
 }
 
-/* The photo, opened: it flies from the strip to full height (same 4:5 frame, so nothing re-crops). */
+/* The photo, opened: the whole photo in its own shape (--r, width over height), as big as fits. */
 html.folio-open{overflow:hidden}
-.folio-detail{position:fixed;inset:0;z-index:60;color:var(--ink)}
+.folio-detail{--w:min((100svh - 60px) * var(--r,.8),64vw);position:fixed;inset:0;z-index:60;color:var(--ink)}
 .folio-detail-scrim{position:absolute;inset:0;background:var(--bg)}
-.folio-detail-copy{position:absolute;left:0;top:0;bottom:0;right:calc(30px + (100svh - 60px) * .8 + 40px);display:flex;flex-direction:column;align-items:flex-start;gap:22px;padding:clamp(28px,5vw,64px)}
+.folio-detail-copy{position:absolute;left:0;top:0;bottom:0;right:calc(30px + var(--w) + 40px);display:flex;flex-direction:column;align-items:flex-start;gap:22px;padding:clamp(28px,5vw,64px)}
 .folio-detail-back{display:inline-flex;align-items:center;gap:10px;padding:11px 18px;border:1px solid var(--line);border-radius:999px;background:none;font:500 11px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
-.folio-detail-no{margin-top:auto;font:500 11px/1 var(--mono);letter-spacing:.24em;color:var(--muted)}
-.folio-detail h2{font:var(--d-style,normal) var(--sc-w) calc(var(--d-scale,1) * clamp(36px,6.5svh,76px))/1.02 var(--sc-font);text-transform:var(--sc-case);letter-spacing:var(--sc-track);text-wrap:balance}
+.folio-detail-at{display:flex;align-items:center;gap:8px;order:1} /* last on wide screens, so a long title never moves the arrows */
+.folio-detail-no{margin-right:10px}
+.folio-detail-words{display:grid;gap:22px;min-width:0;max-width:100%;margin-top:auto}
+.folio-detail h2{font:var(--d-style,normal) var(--sc-w) calc(var(--d-scale,1) * clamp(36px,6.5svh,76px))/1.02 var(--sc-font);text-transform:var(--sc-case);letter-spacing:var(--sc-track);text-wrap:balance;overflow-wrap:anywhere}
 .folio-detail-alt{max-width:44ch;font-size:17px;line-height:1.55;color:var(--muted)}
-.folio-detail-frame{position:absolute;top:30px;right:30px;bottom:30px;aspect-ratio:4/5;margin:0;border-radius:16px;overflow:hidden;transform-origin:0 0;will-change:transform}
+.folio-detail-frame{position:absolute;top:calc(50svh - var(--w) / var(--r,.8) / 2);right:30px;width:var(--w);aspect-ratio:var(--r,.8);margin:0;border-radius:16px;overflow:hidden;transform-origin:0 0;will-change:transform;touch-action:pan-y pinch-zoom}
 .folio-detail-frame img{width:100%;height:100%;object-fit:cover}
 .folio-detail-close{position:absolute;right:18px;top:18px;z-index:2;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:var(--ink);color:var(--bg);font-size:22px;line-height:1;cursor:pointer;box-shadow:0 8px 24px -8px rgba(0,0,0,.4)}
-@media (max-width:767px){
+/* Phones, and tablets held upright: words above, photo below, scrolling if it has to. */
+@media (max-width:767px),(max-aspect-ratio:1/1){
   .folio-detail{overflow-y:auto;overscroll-behavior:contain}
   .folio-detail-scrim{position:fixed}
   .folio-detail-copy{position:relative;right:auto;bottom:auto;padding:24px var(--gutter) 20px;gap:16px}
-  .folio-detail-no{margin-top:0}
-  .folio-detail-frame{position:relative;top:auto;right:auto;bottom:auto;width:calc(100% - var(--gutter) * 2);margin:0 var(--gutter) 40px}
+  .folio-detail-at{order:0}
+  .folio-detail-words{margin-top:0;gap:12px}
+  .folio-detail-frame{position:relative;top:auto;right:auto;width:min(100% - var(--gutter) * 2,76svh * var(--r,.8));margin:0 auto 40px}
   .folio-detail-close{position:fixed}
 }
 /* Touch screens: the Reel's dots are 22px; each takes taps 11px around it (44px). */
