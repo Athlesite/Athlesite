@@ -44,3 +44,6 @@ next-env.d.ts
 # supabase (local CLI state — never commit)
 supabase/.temp/
 supabase/.branches/
+
+# the Studio lab's local backend: its address, and the generated passwords of its two fictional athletes
+.studio-lab-local/

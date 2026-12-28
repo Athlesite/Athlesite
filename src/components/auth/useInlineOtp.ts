@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { sendEmailOtp, verifyEmailOtp, getCurrentUser } from "@/lib/supabase/auth";
+import { clearOtpMarker, readOtpMarker, writeOtpMarker } from "@/components/auth/otp-marker";
 import {
   otpReducer,
   initialOtpState,
@@ -44,7 +45,14 @@ export type InlineOtp = {
   sendStarted: boolean;
 };
 
-export function useInlineOtp(): InlineOtp {
+export type InlineOtpOptions = {
+  /** False for a returning athlete: a code is sent only to an address that has an account, and none is ever made. Default true. */
+  createAccount?: boolean;
+  /** Bring the code step back after a reload, under this name (otp-marker.ts). Left out: nothing is kept. */
+  remember?: string;
+};
+
+export function useInlineOtp({ createAccount = true, remember }: InlineOtpOptions = {}): InlineOtp {
   const [state, dispatch] = useReducer(otpReducer, initialOtpState);
   // Ticks once a second only while a cooldown is running, so the countdown
   // renders without a permanent interval.
@@ -65,13 +73,18 @@ export function useInlineOtp(): InlineOtp {
       } catch {
         email = null;
       }
-      if (!cancelled.current) dispatch({ type: "SESSION_CHECKED", email });
+      if (cancelled.current) return;
+      dispatch({ type: "SESSION_CHECKED", email });
+      if (!remember) return;
+      const marker = email === null ? readOtpMarker(remember) : null;
+      if (marker) dispatch({ type: "RESTORED", at: marker.at });
+      else clearOtpMarker(remember);
     })();
 
     return () => {
       cancelled.current = true;
     };
-  }, []);
+  }, [remember]);
 
   const resendIn = resendSecondsRemaining(state, now);
 
@@ -102,9 +115,12 @@ export function useInlineOtp(): InlineOtp {
   const sendCode = useCallback(async () => {
     dispatch({ type: "SEND_STARTED" });
     try {
-      const result = await sendEmailOtp(state.email);
+      // After a reload the account was already made by the first send; a different address typed now must not make another.
+      const result = await sendEmailOtp(state.email, { createAccount: createAccount && !state.restored });
       if (result.ok) {
-        dispatch({ type: "SEND_SUCCEEDED", at: Date.now() });
+        const at = Date.now();
+        if (remember) writeOtpMarker(remember, { at, newAccount: createAccount });
+        dispatch({ type: "SEND_SUCCEEDED", at });
       } else {
         dispatch({ type: "SEND_FAILED", message: result.message });
       }
@@ -115,13 +131,14 @@ export function useInlineOtp(): InlineOtp {
         message: "Couldn't send your code right now. Try again in a moment.",
       });
     }
-  }, [state.email]);
+  }, [state.email, state.restored, createAccount, remember]);
 
   const verifyCode = useCallback(async () => {
     dispatch({ type: "VERIFY_STARTED" });
     try {
       const result = await verifyEmailOtp(state.email, state.code);
       if (result.ok) {
+        if (remember) clearOtpMarker(remember);
         dispatch({ type: "VERIFY_SUCCEEDED", email: result.user.email ?? null });
       } else {
         dispatch({ type: "VERIFY_FAILED", message: result.message });
@@ -132,15 +149,17 @@ export function useInlineOtp(): InlineOtp {
         message: "Couldn't check that code right now. Try again in a moment.",
       });
     }
-  }, [state.email, state.code]);
+  }, [state.email, state.code, remember]);
 
   const changeEmail = useCallback(() => {
+    if (remember) clearOtpMarker(remember);
     dispatch({ type: "CHANGE_EMAIL" });
-  }, []);
+  }, [remember]);
 
   const reset = useCallback(() => {
+    if (remember) clearOtpMarker(remember);
     dispatch({ type: "RESET" });
-  }, []);
+  }, [remember]);
 
   return {
     state,

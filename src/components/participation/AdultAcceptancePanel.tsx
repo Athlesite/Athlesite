@@ -12,6 +12,12 @@ import { initializeAdultParticipation } from "@/lib/participation-repository";
 
 type AdultAcceptancePanelProps = {
   /**
+   * The one call this panel makes. Defaults to the app's own `initializeAdultParticipation`. The development Studio lab
+   * passes its own, bound to its local backend session, so the same statement and the same button are used there. It must
+   * be the same RPC and fail closed ("refused" on any error): nothing here decides eligibility, the database does.
+   */
+  initialize?: (attestationVersion: string, termsVersion: string, privacyVersion: string) => Promise<InitializeAdultParticipationResult>;
+  /**
    * Called once initialize_adult_participation returns. Never called from an
    * effect, a mount, or a session restore — only from this panel's own explicit
    * submit handler, which fires only after the athlete has clicked the button
@@ -30,7 +36,7 @@ type AdultAcceptancePanelProps = {
  * adulthood. The athlete must see this exact statement and press this exact
  * button.
  */
-export function AdultAcceptancePanel({ onResolved }: AdultAcceptancePanelProps) {
+export function AdultAcceptancePanel({ onResolved, initialize = initializeAdultParticipation }: AdultAcceptancePanelProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,7 +44,7 @@ export function AdultAcceptancePanel({ onResolved }: AdultAcceptancePanelProps) 
     setSubmitting(true);
     setError(null);
 
-    const result = await initializeAdultParticipation(
+    const result = await initialize(
       ATTESTATION_VERSION,
       TERMS_VERSION,
       PRIVACY_VERSION

@@ -49,6 +49,20 @@ function friendlyMessage(raw: string | undefined, fallback: string): string {
   return fallback;
 }
 
+type OtpClient = {
+  auth: {
+    signInWithOtp: (credentials: {
+      email: string;
+      options: { shouldCreateUser: boolean };
+    }) => Promise<{ error: { message?: string; code?: string } | null }>;
+  };
+};
+
+/** What Supabase says about an address without an account when it may not make one. */
+function isUnknownAccount(error: { message?: string; code?: string }): boolean {
+  return error.code === "otp_disabled" || /signups not allowed for otp/i.test(error.message ?? "");
+}
+
 /** Cheap client-side format check, so an obvious typo doesn't spend a send. */
 export function isLikelyEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -57,26 +71,36 @@ export function isLikelyEmail(value: string): boolean {
 /**
  * Sends a numeric login code to `email`.
  *
- * `shouldCreateUser` is left at its default of true and stated explicitly: an
- * athlete signing up for the first time is the normal case, not the exception.
+ * `createAccount` (Supabase's `shouldCreateUser`) is true unless told otherwise: onboarding asks
+ * for a code only after the age gate, and the account is made by that send. A returning athlete's
+ * sign-in passes false. Supabase then refuses an address it does not know, and that refusal is
+ * answered like a success: whether an address has an account is nobody else's business. The form's
+ * words say "if this email has an account".
  *
  * `emailRedirectTo` is deliberately NOT set. Passing it would put a clickable
  * confirmation link in the email, and clicking it would navigate away from
  * onboarding — the exact failure this flow is designed to avoid.
  */
-export async function sendEmailOtp(email: string): Promise<AuthResult> {
+export async function sendEmailOtp(
+  email: string,
+  { createAccount = true }: { createAccount?: boolean } = {},
+  createSupabaseClient: () => OtpClient = createClient
+): Promise<AuthResult> {
   const trimmed = email.trim();
 
   if (!isLikelyEmail(trimmed)) {
     return { ok: false, message: "That doesn't look like a valid email address." };
   }
 
-  const supabase = createClient();
+  const supabase = createSupabaseClient();
   const { error } = await supabase.auth.signInWithOtp({
     email: trimmed,
-    options: { shouldCreateUser: true },
+    options: { shouldCreateUser: createAccount },
   });
 
+  if (error && !createAccount && isUnknownAccount(error)) {
+    return { ok: true };
+  }
   if (error) {
     return {
       ok: false,

@@ -350,6 +350,9 @@ const RESERVED_SLUGS = new Set([
   "login",
   "signup",
   "onboarding",
+  // The development-only Studio lab (src/app/(dev)/studio-lab). A production server answers it with 404, so an athlete holding
+  // this name would be unreachable.
+  "studio-lab",
 
   // Guardian-First Participation: the bearer peek/redeem surface
   // (/guardian/participation) and anything else under the guardian root in

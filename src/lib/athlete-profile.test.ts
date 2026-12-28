@@ -70,6 +70,8 @@ describe("reserved root slugs", () => {
     "login",
     "signup",
     "onboarding",
+    // The development-only Studio lab route (a production server answers it with 404).
+    "studio-lab",
     // Added in Checkpoint 5D.3 for the root-slug move.
     "privacy",
     "terms",
@@ -99,6 +101,14 @@ describe("reserved root slugs", () => {
     for (const slug of ["get-started", "edit-profile", "athletes", "jordan-bell", "example"]) {
       assert.equal(isReservedSlug(slug), true, `${slug} must not have been dropped`);
     }
+  });
+
+  test("\"studio-lab\" cannot be claimed as an athlete URL: valid in form, refused only because it is reserved", () => {
+    assert.equal(isValidSlugFormat("studio-lab"), true, "the form is fine, so the reservation is what stops it");
+    assert.equal(isReservedSlug("studio-lab"), true);
+    // Only the exact name: a neighbour is an ordinary username.
+    assert.equal(isReservedSlug("studio-lab-fan"), false);
+    assert.equal(isReservedSlug("studio"), false);
   });
 
   test("an ordinary athlete username is still available", () => {

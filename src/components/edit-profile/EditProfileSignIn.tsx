@@ -10,7 +10,8 @@ import { useInlineOtp } from "@/components/auth/useInlineOtp";
 /**
  * The sign-in gate rendered by /edit-profile for a request with no session.
  *
- * Reuses the same OTP hook and form onboarding uses, unmodified. Onboarding's
+ * Reuses the same OTP hook and form onboarding uses. It also brings the code step back after a
+ * reload (otp-marker.ts), which onboarding does not. Onboarding's
  * hook deliberately never navigates, because it must not revoke the blob URLs
  * behind photo previews held in memory — that constraint does not apply here:
  * /edit-profile in this checkpoint holds no such state, so once
@@ -27,7 +28,7 @@ import { useInlineOtp } from "@/components/auth/useInlineOtp";
  */
 export function EditProfileSignIn() {
   const router = useRouter();
-  const otp = useInlineOtp();
+  const otp = useInlineOtp({ remember: "athlesite-otp-edit" });
 
   useEffect(() => {
     if (otp.authenticated) {

@@ -4,6 +4,7 @@ import { AthleteProfileView } from "./AthleteProfileView";
 import { getProfileBySlug, signMediaUrl } from "@/lib/profile-repository";
 import { getUser } from "@/lib/supabase/server";
 import { toAthleteProfileView } from "@/lib/athlete-profile";
+import { studioPilotOn } from "@/lib/studio-pilot";
 
 /**
  * Whether the current viewer owns this profile.
@@ -42,6 +43,7 @@ async function viewerOwnsProfile(ownerUserId: string): Promise<boolean> {
 export async function generateMetadata({
   params,
 }: PageProps<"/[slug]">): Promise<Metadata> {
+  if (studioPilotOn()) return { title: "Athlesite" };
   const { slug } = await params;
   const record = await getProfileBySlug(slug);
 
@@ -72,6 +74,9 @@ export async function generateMetadata({
 }
 
 export default async function AthleteProfilePage({ params }: PageProps<"/[slug]">) {
+  // With the Studio pilot on, the proxy sends every username to the page drawn from the combined public read. What still arrives
+  // here is no username at all, and this older page, with its older photo store, must not be a second way to an athlete.
+  if (studioPilotOn()) notFound();
   const { slug } = await params;
   const record = await getProfileBySlug(slug);
 

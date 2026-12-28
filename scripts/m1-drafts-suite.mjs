@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DESIGN_SETTINGS_VERSION } from "@/lib/design-settings";
 import { DRAFT_FIELD_NAMES } from "@/lib/draft-fields";
-import { BASE, DEFAULT_DESIGN, PRIVILEGED_KEYS } from "../db/m1/draft-fields.cases.mjs";
+import { BASE_BEFORE_07 as BASE, DESIGN_BEFORE_07 as DEFAULT_DESIGN, PRIVILEGED_KEYS } from "../db/m1/draft-fields.cases.mjs";
 
 /** The 11 migrations production has. Listed, so a guardian file is never picked up. */
 const BASE_MIGRATIONS = [
@@ -66,6 +66,11 @@ const PLATFORM = `
   grant all on storage.objects to anon, authenticated, service_role;
   create function storage.foldername(name text) returns text[] language sql immutable
     as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+
+  create schema supabase_migrations;
+  create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
+  insert into supabase_migrations.schema_migrations (version, name) values
+    ${BASE_MIGRATIONS.map((file) => `('${file.slice(0, 14)}', '${file.slice(15)}')`).join(", ")};
 `;
 
 /** Applied in order, each in its own transaction. */
@@ -73,9 +78,58 @@ export const BASE_SQL = [
   PLATFORM,
   ...BASE_MIGRATIONS.map((name) => readFileSync(`supabase/migrations/${name}.sql`, "utf8")),
 ];
-export const M1_SQL = ["01_draft_field_validation", "02_private_drafts"]
+export const M1_SQL = ["01_draft_field_validation", "02_private_drafts", "03_reserve_studio_lab_slug"]
   .map((name) => readFileSync(`db/m1/${name}.sql`, "utf8"))
   .join("\n");
+/** Applied after M1_SQL. Separate, because other suites build a database without publishing. */
+export const PUBLISHING_SQL = readFileSync("db/m1/04_publishing.sql", "utf8");
+/** Applied after PUBLISHING_SQL. */
+export const INVITATION_SQL = readFileSync("db/m1/05_end_unclaimed_invitation.sql", "utf8");
+/** Applied after INVITATION_SQL. It leaves the project in the cutover that END_INSTALL then ends. */
+export const PROJECT_STATE_SQL = readFileSync("db/m1/06_project_state.sql", "utf8");
+/**
+ * Applied after PROJECT_STATE_SQL: the design settings of the approved Studio. It only replaces functions, so it can also go straight onto
+ * M1_SQL where publishing is not needed (never before PUBLISHING_SQL, which creates one of them). The suites of 01 to 06
+ * do not load it: they send the design of before it, which it must keep accepting.
+ */
+export const DESIGN_SQL = readFileSync("db/m1/07_design_settings.sql", "utf8");
+/** Applied after DESIGN_SQL, and only where publishing is: how the publisher asks what became of an attempt. */
+export const STATUS_SQL = readFileSync("db/m1/08_publication_status.sql", "utf8");
+/** Applied after STATUS_SQL: what the publisher may do with published photos, and cleanup, which is off. */
+export const CLEANUP_SQL = readFileSync("db/m1/09_photo_cleanup.sql", "utf8");
+export const END_INSTALL = "do $$ begin perform private.clear_cutover('m1-install'); end $$;";
+
+/**
+ * TESTS ONLY: an open deletion and nothing else, so that a check of the record can be told from a
+ * check of the invitation, which open_account_deletion ends too. No product or founder path does
+ * this, and 06 refuses it from anyone who does not claim, as here, to be one of the functions of 05.
+ */
+export const openRecordOnly = (uid) => `do $$ begin
+  perform set_config('athlesite.account_deletion', 'change', true);
+  insert into public.account_deletions (owner_user_id) values ('${uid}')
+  on conflict (owner_user_id) do update set closed_at = null;
+  perform set_config('athlesite.account_deletion', '', true);
+end $$`;
+
+/**
+ * TESTS ONLY: records as closed, to see what follows once a deletion is finished. No function closes
+ * one yet, and 06 refuses every write that does. So this switches that one guard off for its own
+ * transaction, which only the owner of the table can do. It is not a procedure for anyone.
+ */
+export const closeRecordOnly = (where, set = "closed_at = clock_timestamp()") => `do $$
+declare
+  v_guarded boolean := exists (
+    select 1 from pg_trigger where tgrelid = 'public.account_deletions'::regclass and tgname = 'guard_account_deletion'
+  );
+begin
+  if v_guarded then
+    alter table public.account_deletions disable trigger guard_account_deletion;
+  end if;
+  update public.account_deletions set ${set} where ${where};
+  if v_guarded then
+    alter table public.account_deletions enable always trigger guard_account_deletion;
+  end if;
+end $$`;
 
 const VERSIONS = "'v1', 'v1', 'v1'";
 const json = (value) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
@@ -118,6 +172,11 @@ export function actor(session) {
     }
   }
   const callAs = (identity, expression) => as(identity, () => call(expression));
+  /** 'opened' or 'already_open': 02 answers with that alone, 05 with an object that holds it. */
+  const openDeletion = async (uid) => {
+    const answer = await call(`private.open_account_deletion('${uid}')`);
+    return answer.deletion ?? answer;
+  };
 
   async function user(email = `${randomUUID()}@example.com`, { confirmed = true } = {}) {
     const uid = randomUUID();
@@ -165,7 +224,7 @@ export function actor(session) {
     );
 
   return {
-    ...session, run: (sql) => session.run(sql), rows, call, as, callAs, user, invite,
+    ...session, run: (sql) => session.run(sql), rows, call, as, callAs, openDeletion, user, invite,
     athlete, athleteWithDraft, draftOf, liveOf, publish, publicPage,
   };
 }
@@ -655,8 +714,8 @@ export function privateDraftSuite(open) {
     test("opening one stops everything, and the fence outlives the account", async () => {
       const { uid, email, slug, draft } = await db.athleteWithDraft();
       await db.publish(uid);
-      assert.equal(await db.call(`private.open_account_deletion('${uid}')`), "opened");
-      assert.equal(await db.call(`private.open_account_deletion('${uid}')`), "already_open");
+      assert.equal(await db.openDeletion(uid), "opened");
+      assert.equal(await db.openDeletion(uid), "already_open");
       assert.deepEqual(await db.publicPage(slug), []);
       assert.equal(await db.callAs(uid, calls.status()), "revoked");
       await refused(db.callAs(uid, calls.save(draft, { bio: "x" })), "42501");
@@ -683,12 +742,12 @@ export function privateDraftSuite(open) {
     test("the open record is enough by itself", async () => {
       const waiting = await db.user();
       await db.invite(waiting.email);
-      assert.equal(await db.call(`private.open_account_deletion('${waiting.uid}')`), "opened");
+      assert.equal(await db.openDeletion(waiting.uid), "opened");
       assert.equal(await db.callAs(waiting.uid, calls.status()), "revoked");
       assert.equal(await db.callAs(waiting.uid, calls.attest()), "refused");
 
       const { uid, draft } = await db.athleteWithDraft();
-      await db.run(`insert into public.account_deletions (owner_user_id) values ('${uid}')`);
+      await db.run(openRecordOnly(uid));
       await refused(db.callAs(uid, calls.save(draft, { bio: "x" })), "42501");
       assert.equal(await db.callAs(uid, "public.participation_allows_retention()"), false);
       assert.equal(await db.callAs(uid, calls.accept("'v2', 'v2', 'v2'")), "refused");
@@ -698,11 +757,8 @@ export function privateDraftSuite(open) {
       const { uid, email } = await db.user();
       await db.invite(email);
       await db.call(`private.open_account_deletion('${uid}')`);
-      await db.run(
-        `update public.account_deletions set opened_at = '2000-01-01', closed_at = now()
-         where owner_user_id = '${uid}'`
-      );
-      assert.equal(await db.call(`private.open_account_deletion('${uid}')`), "opened");
+      await db.run(closeRecordOnly(`owner_user_id = '${uid}'`, "opened_at = '2000-01-01', closed_at = now()"));
+      assert.equal(await db.openDeletion(uid), "opened");
       // The wait for late uploads is counted from this time, so it must not be the old one.
       const [record] = await db.rows(
         `select closed_at, opened_at > now() - interval '1 hour' as recent
@@ -715,7 +771,7 @@ export function privateDraftSuite(open) {
     test("one can be opened after the Auth user is already gone", async () => {
       const { uid } = await db.athlete();
       await db.run(`delete from auth.users where id = '${uid}'`);
-      assert.equal(await db.call(`private.open_account_deletion('${uid}')`), "opened");
+      assert.equal(await db.openDeletion(uid), "opened");
     });
 
     test("an unknown or missing account is refused", async () => {
@@ -765,7 +821,8 @@ export function privateDraftSuite(open) {
       assert.equal(functions.filter(isPublic).length, CLIENT_FUNCTIONS.length * 3);
       for (const row of functions) {
         assert.equal(row.execute, isPublic(row) && row.role === "authenticated", `${row.role} ${row.name}`);
-        assert.equal(row.definer, isPublic(row), row.name);
+        // The second runs for whoever changes an address, and cannot be called: see the line above.
+        assert.equal(row.definer, isPublic(row) || row.name === "shut_out_changed_address", row.name);
         assert.deepEqual(row.config, ['search_path=""'], row.name);
       }
     });

@@ -129,6 +129,25 @@ describe("CLI adapter", () => {
     assert.ok(!/unknown argument/.test(r.stderr), r.stderr);
   });
 
+  // PUB-002.
+  test("--legacy-project takes a project's fingerprint and nothing else", async () => {
+    for (const value of [[], ["yes"], ["--mode"], ["ABCDEF0123456789"], ["abcdef012345678"]]) {
+      const r = await runCli(["--legacy-project", ...value], { ATHLESITE_ACCOUNT_DELETION: "1" });
+      assert.equal(r.code, 2, value.join());
+      assert.match(r.stderr, /needs the project's fingerprint/);
+    }
+    const r = await runCli(["--mode", "plan", "--legacy-project", "abcdef0123456789"], { ATHLESITE_ACCOUNT_DELETION: "1" }, 4000);
+    assert.ok(!/fingerprint, which|unknown argument/.test(r.stderr), r.stderr);
+  });
+
+  // PUB-002G. Providing it is a decision for both founders. This fails when somebody does.
+  test("the real tool provides nothing that keeps a cutover out, so it stays blocked", async () => {
+    const { readFileSync } = await import("node:fs");
+    const code = readFileSync(SCRIPT, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    assert.match(code, /deletionFence:/);
+    assert.doesNotMatch(code, /cutoverExclusion/);
+  });
+
   test("the diagnostic public-failure switch can only cause a refusal, never a deletion", async () => {
     // Asserted structurally: the switch appears exactly once, inside publicProfileBySlug, and its
     // only effect is to return an unreachable result. An unreachable public result has no path in

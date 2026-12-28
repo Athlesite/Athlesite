@@ -1,0 +1,130 @@
+/* The connected Studio: the cover shown while no draft may be shown, the conflict choice, and the cards on the cover. */
+.studio-root .draft-cover { max-width: 460px; margin: 14vh auto 0; padding: 0 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; text-align: left; }
+.studio-root .draft-cover h1 { font-size: 1.35rem; line-height: 1.2; margin: 0; }
+.studio-root .draft-cover p { margin: 0; line-height: 1.45; }
+.studio-root .draft-cover .btn { margin-top: 6px; }
+.studio-root .draft-cover .draft-cover-note { margin-top: 14px; font-size: 12.5px; opacity: 0.7; }
+/* The extra save actions sit beside "Details" with room between them (browser finding 4). */
+.studio-root .menu-wrap .link-btn + .link-btn { margin-left: 12px; }
+.studio-root .menu-wrap .link-btn { white-space: nowrap; }
+.studio-root .conflict { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 96; width: min(560px, calc(100vw - 24px)); padding: 16px; display: grid; gap: 10px; background: var(--panel, #fff); color: var(--ink, #111); border: 1px solid var(--line, #ccd); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
+.studio-root .conflict h2 { margin: 0; font-size: 1.05rem; }
+.studio-root .conflict p { margin: 0; }
+.studio-root .conflict-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.studio-root .conflict-choices .btn { display: grid; gap: 4px; justify-content: stretch; justify-items: start; align-content: start; text-align: left; height: auto; padding: 10px 12px; white-space: normal; }
+.studio-root .conflict-choices small { font-weight: 400; opacity: 0.8; }
+@media (max-width: 640px) { .studio-root .conflict-choices { grid-template-columns: 1fr; } }
+/* The cards that stand on the cover: sign-in, first draft, and the sign-out question. */
+.studio-card { position: static; align-self: stretch; width: auto; margin-top: 8px; padding: 16px; display: grid; gap: 8px; font: 13px/1.4 system-ui, sans-serif; color: #111; background: #fff; border: 1px solid #c9c4b8; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2); }
+.studio-card h2 { margin: 0; font-size: 1.05rem; } .studio-card h2 small { font-weight: 400; opacity: 0.65; margin-left: 4px; font-size: 12px; }
+.studio-card p { margin: 0; }
+.studio-card label { font-weight: 600; }
+.studio-card input { font: inherit; padding: 8px 10px; border: 1px solid #b9b3a4; border-radius: 8px; }
+.studio-card button { font: inherit; padding: 8px 12px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; }
+.studio-card button:disabled { opacity: 0.6; cursor: default; }
+.studio-card .studio-card-message { min-height: 1.2em; color: #a31d1d; }
+.studio-card.studio-confirm { position: fixed; z-index: 150; left: 50%; top: 120px; transform: translateX(-50%); width: min(380px, calc(100vw - 24px)); }
+
+/* — Shared Studio polish (Willy's review of the connected Studio). These stay valid whatever the phone layout becomes. — */
+/* The bio and every other multi-line field grow with their text (controls.tsx sets the height); a very long one scrolls at a cap
+   rather than pushing the rest of the section out of reach, and stays resizable by hand. */
+.studio-root .field textarea { max-height: min(75vh, 900px); overflow-y: auto; resize: vertical; }
+/* "On your page" is its own group: air above it, and a hairline, so it does not read as part of the field's hint above it. */
+.studio-root :is(.field, .list-field, .section-fields) + .block { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line-soft); }
+/* A section's fields: the approved editor's spacing, and its pairs share the row evenly. */
+.studio-root .section-fields { display: grid; gap: 12px; }
+.studio-root .private-note + .section-fields, .studio-root .coach-scope + .section-fields, .studio-root [data-testid=photo-control] + .section-fields { margin-top: 14px; }
+.studio-root .section-fields .field-row > .field.is-short { flex: 1 1 110px; max-width: none; }
+/* A refused field's message sits right under the box, in the interface font, and the box says so. */
+.studio-root .field .field-error { margin-top: 2px; }
+.studio-root .field.is-invalid > :is(input, textarea, select) { border-color: var(--danger); }
+/* A row with a note (Film): the fields use the whole card, and the note and the row's controls share the card's last line, the
+   controls at the end. Without this the controls fell below the note, at the card's left. */
+.studio-root .list-row:has(> .row-note) > .row-fields { grid-column: 1 / -1; }
+.studio-root .list-row:has(> .row-note) > .row-note { grid-column: 1; grid-row: 2; align-self: center; margin: 0; }
+.studio-root .list-row:has(> .row-note) > .row-tools { grid-column: 2; grid-row: 2; flex-direction: row; align-self: center; justify-self: end; }
+
+/* The sign-out question (outside the Studio's scope), in the Studio's design tokens, with the safe
+   choice primary and the destructive one quiet. Values are the Studio's own (studio.css :root). */
+.studio-confirm { --ink: #0b0b0f; --paper: #fbfaf7; --muted: #62656b; --line: #dad6ce; --blue: #2563eb; --danger: #b42318; font-family: Geist, system-ui, sans-serif; color: var(--ink); background: var(--paper); border-color: var(--line); }
+.studio-confirm h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
+.studio-confirm p { color: var(--ink); line-height: 1.45; }
+.studio-confirm .studio-confirm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
+.studio-confirm .studio-keep { min-height: 38px; padding: 0 18px; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; }
+.studio-confirm .studio-discard { min-height: 38px; padding: 0 10px; border-radius: 999px; background: none; color: var(--danger); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.studio-confirm button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .studio-confirm .studio-keep:hover { background: #1d4ed8; }
+  .studio-confirm .studio-discard:hover { background: #fdf0ee; }
+}
+
+/* — The phone dock (design-v1.10, studio.css "v1.9 phones: the dock"). Under 800px, the same line Willy's stylesheet draws, while a
+   draft is shown (the shell adds .has-dock only then). The v1.8 sheet is not changed: on a phone the tools are the whole screen
+   (My page, Design) or away (Preview), so the Peek/Split/Full heights are simply not offered. Not ported here: the own-cover card
+   on My page, the covers in Design, the reveal after setup and the one-time hint (later slices). — */
+.studio-root .dock, .studio-root .dock-peek { display: none; }
+@media (max-width: 799px) {
+  .studio-root.has-dock .sheet-tools, .studio-root.has-dock .tool-jump, .studio-root.has-dock #mode-slot { display: none !important; }
+  .studio-root.has-dock .panel .screen { padding-bottom: calc(112px + env(safe-area-inset-bottom)); scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); } /* anything scrolled into view (focus, keyboard) stops above the dock */
+  .studio-root.has-dock .panel { grid-template-rows: minmax(0, 1fr); height: calc(100dvh - var(--bar-h)); border-top: 0; border-radius: 0; box-shadow: none; }
+  .studio-root.has-dock .dock { display: flex; }
+  .studio-root .dock { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 60; align-items: center; padding: 5px; border-radius: 999px; background: #0B0B0F; box-shadow: 0 18px 34px -14px #0b0b0fa6, inset 0 0 0 1px #ffffff14; transform: translateX(-50%); transition: transform .22s cubic-bezier(.23, .8, .35, 1); }
+  .studio-root .dock.is-tucked, .studio-root .dock.is-away { transform: translate(-50%, calc(100% + 40px + env(safe-area-inset-bottom))); pointer-events: none; }
+  .studio-root .dock-word { position: relative; z-index: 2; min-width: 96px; height: 46px; padding: 0 18px; border: 0; border-radius: 999px; background: none; color: #ffffffc7; font: 600 15px/1 Geist, system-ui, sans-serif; letter-spacing: -.01em; white-space: nowrap; touch-action: manipulation; -webkit-user-select: none; user-select: none; transition: color .16s ease; }
+  .studio-root .dock-word[aria-current] { color: #0B0B0F; transition-delay: .06s; } /* turns dark as the pill arrives under it */
+  .studio-root .dock-word:focus-visible { outline: 2px solid #6ba7ff; outline-offset: -3px; }
+  .studio-root .dock-me { position: relative; z-index: 2; width: 46px; height: 46px; margin-left: 6px; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #111; box-shadow: 0 0 0 1px #ffffff4d; touch-action: manipulation; transition: box-shadow .12s, transform .12s; }
+  .studio-root .dock-me[aria-current] { box-shadow: 0 0 0 2px #0B0B0F, 0 0 0 4px #fffdf2; }
+  .studio-root .dock-me:focus-visible { outline: 2px solid #78b5fc; outline-offset: 5px; }
+  .studio-root .dock-me:active { transform: scale(.95); }
+  .studio-root .dock-me-art { position: absolute; left: 0; top: -8px; width: 46px; height: 62px; pointer-events: none; }
+  .studio-root .dock-spring { position: absolute; top: 5px; left: 0; z-index: 1; width: 0; height: 46px; transform-origin: 0 50%; pointer-events: none; }
+  .studio-root .dock-spring i, .studio-root .dock-spring b { position: absolute; left: 0; top: 0; height: 46px; background: #faf9f3; }
+  .studio-root .dock-spring i { width: 46px; border-radius: 50%; }
+  .studio-root .dock-spring b { width: 1px; transform-origin: 0 50%; }
+  /* A tucked dock leaves the tab order (it is inert), so a way back is always on screen: a handle at the bottom edge. */
+  .studio-root.has-dock .dock-peek { display: grid; place-items: center; position: fixed; left: 50%; bottom: env(safe-area-inset-bottom); z-index: 59; width: 112px; height: 44px; padding: 0; border: 0; background: none; transform: translateX(-50%); touch-action: manipulation; }
+  .studio-root .dock-peek span { width: 44px; height: 5px; border-radius: 999px; background: #0B0B0F; opacity: .55; }
+  .studio-root .dock-peek:focus-visible { outline: 2px solid #1747c9; outline-offset: -4px; border-radius: 12px; }
+}
+@media (max-width: 799px) and (prefers-reduced-motion: reduce) { .studio-root .dock { transition: none !important; } }
+.studio-root .dock.is-still, .studio-root .dock.is-still .dock-word { transition: none !important; } /* Calm and Off: everything just changes */
+@media (forced-colors: active) {
+  .studio-root .dock { border: 1px solid CanvasText; background: Canvas; }
+  .studio-root .dock-word { color: CanvasText; }
+  .studio-root .dock-word[aria-current], .studio-root .dock [aria-current] { outline: 2px solid Highlight; color: HighlightText; background: Highlight; forced-color-adjust: none; }
+  .studio-root .dock-spring { display: none; }
+  .studio-root .dock-peek span { background: CanvasText; opacity: 1; }
+}
+
+/* — My page's own cover card (design-v1.10, studio.css ".has-dock .me-card"): phones only, with the dock. It is not shown on computers,
+   where the look card stays as it was. On a phone the look itself is the Design tab's job, so the look card steps aside. — */
+.studio-root .me-card { display: none; }
+@media (max-width: 799px) {
+  .studio-root.has-dock .me-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: center; margin: 0 0 16px; }
+  .studio-root.has-dock .design-card { display: none; }
+  .studio-root .me-cover { position: relative; width: 112px; height: 150px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #111; box-shadow: 0 18px 30px -20px #0b0b0f99; touch-action: manipulation; transition: transform .12s; }
+  .studio-root .me-cover:active { transform: scale(.97); }
+  .studio-root .me-cover:focus-visible { outline: 2px solid #1747c9; outline-offset: 3px; }
+  .studio-root .me-art { position: absolute; inset: 0; pointer-events: none; }
+  .studio-root .me-text { display: grid; gap: 3px; min-width: 0; }
+  .studio-root .me-name { font-size: 19px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; overflow-wrap: anywhere; }
+  .studio-root .me-look { color: var(--muted); font-size: 13.5px; }
+  .studio-root .me-url { margin-top: 6px; font: 500 13px/1.3 "Geist Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+  .studio-root .me-note { color: var(--muted); font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .studio-root .me-cover { transition: none; } }
+.studio-root.still-tools .me-cover, .studio-root .panel.still-tools .me-cover { transition: none; }
+@media (forced-colors: active) { .studio-root .me-cover { outline: 1px solid CanvasText; } }
+
+/* — design-v1.10 touch targets and forced colors (studio.css "Astra v1.9 #10" and "#11"), the few rules this stylesheet lacked. — */
+@media (pointer: coarse) {
+  .studio-root :is(.swatch-list [role=radio], .panel .seg [role=radio], .btn-remix) { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  /* The selected look, font, color and choice stay visible when the system takes colors over (the ring and the fill are lost). */
+  .studio-root :is(.look-cards, .font-cards, .swatch-list, .seg) [role=radio][aria-checked=true] { outline: 3px solid Highlight; outline-offset: -3px; }
+}
+
+/* Undo and Redo name what came back where the page cannot show it (design-v1.11). Above the phone's dock. */
+.studio-root .restore-note:not(.sr-only) { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; margin: 0; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 999px; background: #0B0B0F; color: #fff; font: 500 13px/1.3 Geist, system-ui, sans-serif; text-align: center; pointer-events: none; }

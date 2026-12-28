@@ -496,6 +496,8 @@ export type DraftPatchResult =
       value: DraftFields;
       /** Edits that were not applied. The editor keeps these pending. */
       rejected: DraftViolation[];
+      /** Every refused field or control. `rejected` stops at a limit; this does not. */
+      rejectedPaths: string[];
     };
 
 /**
@@ -530,7 +532,9 @@ export function applyDraftPatch(
 
   const changes: Record<string, unknown> = {};
   const refused: DraftViolation[] = [];
+  const refusedPaths: string[] = [];
   const refuse = (field: string, code: DraftViolation["code"]) => {
+    refusedPaths.push(field);
     if (refused.length < MAX_VIOLATIONS) refused.push({ field, code });
   };
 
@@ -562,6 +566,7 @@ export function applyDraftPatch(
     changes: changes as Partial<DraftFields>,
     value: { ...base, ...(changes as Partial<DraftFields>) },
     rejected: refused,
+    rejectedPaths: refusedPaths,
   };
 }
 

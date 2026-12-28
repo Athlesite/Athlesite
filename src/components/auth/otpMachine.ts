@@ -47,10 +47,17 @@ export type OtpState = {
    * this, so it cannot be released by stepping back to the email field.
    */
   accountCreated: boolean;
+  /**
+   * The code step was brought back after a reload (otp-marker.ts). The address is not known then, so the form asks for it again
+   * beside the code.
+   */
+  restored: boolean;
 };
 
 export type OtpAction =
   | { type: "SESSION_CHECKED"; email: string | null }
+  /** A code was sent from this tab before it was reloaded. Only from the email step, and only after the session check. */
+  | { type: "RESTORED"; at: number }
   | { type: "EMAIL_CHANGED"; value: string }
   | { type: "CODE_CHANGED"; value: string }
   | { type: "SEND_STARTED" }
@@ -75,6 +82,7 @@ export const initialOtpState: OtpState = {
   signedInEmail: null,
   lastSentAt: null,
   accountCreated: false,
+  restored: false,
 };
 
 export function otpReducer(state: OtpState, action: OtpAction): OtpState {
@@ -90,6 +98,11 @@ export function otpReducer(state: OtpState, action: OtpAction): OtpState {
             accountCreated: true,
           }
         : { ...state, status: "collectingEmail" };
+
+    case "RESTORED":
+      return state.status === "collectingEmail" && state.lastSentAt === null
+        ? { ...state, status: "collectingCode", lastSentAt: action.at, accountCreated: true, restored: true }
+        : state;
 
     case "EMAIL_CHANGED":
       // Typing clears the previous error rather than leaving stale red text.
@@ -110,11 +123,12 @@ export function otpReducer(state: OtpState, action: OtpAction): OtpState {
         lastSentAt: action.at,
         // The send succeeded, so shouldCreateUser: true has created the account.
         accountCreated: true,
+        restored: false,
       };
 
     case "SEND_FAILED":
-      // Stay on the email field so the address can be corrected in place.
-      return { ...state, status: "collectingEmail", error: action.message };
+      // Stay on the email field so the address can be corrected in place. A restored code step keeps both of its fields.
+      return { ...state, status: state.restored ? "collectingCode" : "collectingEmail", error: action.message };
 
     case "VERIFY_STARTED":
       return { ...state, status: "verifying", error: null };
@@ -134,7 +148,7 @@ export function otpReducer(state: OtpState, action: OtpAction): OtpState {
 
     case "CHANGE_EMAIL":
       // Abandon the outstanding code and go back to the address field.
-      return { ...state, status: "collectingEmail", code: "", error: null, lastSentAt: null };
+      return { ...state, status: "collectingEmail", code: "", error: null, lastSentAt: null, restored: false };
 
     case "RESET":
       // Local input only. This cannot revoke a Supabase session that already exists,

@@ -16,7 +16,7 @@
  *
  * ── GATING ORDER ─────────────────────────────────────────────────────────────────
  *
- *   bind -> persist -> quiet window -> typed confirmation -> unpublish -> verify public
+ *   bind -> persist -> legacy project authorized -> quiet window -> typed confirmation -> unpublish -> verify public
  *   -> enumerate -> persist inventory -> delete media -> re-prove -> delete row -> re-prove
  *   -> re-prove again before handoff -> record manual Auth deletion -> record stale-token
  *   outcome -> resolve any residual capability -> verified-complete
@@ -25,6 +25,28 @@
  * to document: unpublish is inside the confirmed window like everything else. They are recorded in
  * the inventory against a **run id**, and every destructive phase requires the confirmations on file
  * to belong to the current run — a stored checkpoint is not a standing confirmation.
+ *
+ * ── ONLY A PROJECT FROM BEFORE PRIVATE DRAFTS (M1), AND ONLY WHEN TOLD SO ────────
+ *
+ * This tool knows one profile row and one bucket. On a project with M1 there are also a draft, two
+ * more buckets, records of publishing and an invitation, and nothing here removes or checks them.
+ * So there it changes nothing, hands off no Auth user, and never reports completion, even when the
+ * deletion is open in the database.
+ *
+ * It does its work only when all four hold (see `proveProjectIsLegacy`), asked again before every
+ * destructive step: the founder named this exact project on the command line; the API says M1 is not
+ * there; a cutover of the project is kept from starting; and the founder typed the project's latest
+ * migration, which must be the last one before M1. What the API says is never enough by itself.
+ *
+ * ── NOTHING KEEPS A CUTOVER FROM STARTING YET, SO THIS TOOL IS BLOCKED ───────────
+ *
+ * The Auth user is removed by hand, minutes or days after the handoff. However often this asks
+ * whether a cutover is under way, one can begin after the last answer, and then the account's draft
+ * and invitation are left behind with no deletion open. Only something that holds the cutover back
+ * from before the first change until after completion prevents that. It is outside this repository
+ * and needs both founders' approval; runbook section 6b says what it must do. Until then
+ * `ports.cutoverExclusion` has no real implementation, and `execute` and completion are refused.
+ * Do NOT provide one that asks a person: that is the question below, again.
  *
  * ── THE AUTHORITATIVE INVENTORY IS LOADED INSIDE THE LOCK ────────────────────────
  *
@@ -103,6 +125,18 @@ export const PUBLIC_STATE = {
 
 export const DELETE_BATCH_SIZE = 50;
 
+/** The last migration before M1. A project whose latest is any other is not the one this knows. */
+export const LAST_MIGRATION_BEFORE_M1 = "20261012000001";
+
+const LATEST_MIGRATION_QUESTION =
+  "You named this as a project from before private drafts. In ITS SQL editor, run\n" +
+  "    select max(version) from supabase_migrations.schema_migrations;\n" +
+  "  and type the result: ";
+
+const CUTOVER_QUESTION =
+  "Is a cutover of that project to private drafts (M1) under way, or could one begin before this " +
+  "account is finished? (yes/no): ";
+
 const QUIET_WINDOW_QUESTION =
   "Has the athlete confirmed they have closed Athlesite and will not edit during this " +
   "operation? This is a cooperative agreement, not an enforced lock. (yes/no): ";
@@ -150,9 +184,13 @@ function triState(answer) {
  * @param {string} config.environment     environment fingerprint (never the project URL)
  * @param {string|null} [config.operationId] resume an existing operation
  * @param {string|null} [config.slug]     informational hint only; identity is the bound uid
+ * @param {string|null} [config.legacyProject] the fingerprint of the project a founder says is from
+ *   before M1. Must equal `environment`, or nothing is changed and nothing is reported complete
  * @param {object} config.ports           every external effect, injected
  */
-export async function runDeletion({ mode = MODE.PLAN, environment, operationId = null, slug = null, ports }) {
+export async function runDeletion({
+  mode = MODE.PLAN, environment, operationId = null, slug = null, legacyProject = null, ports,
+}) {
   const steps = [];
   const log = (message) => {
     steps.push(message);
@@ -170,6 +208,9 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
   const runId = ports.newRunId();
 
   let inventory;
+
+  /** What the founder typed for the project's latest migration. Asked once a run, never stored. */
+  let founderConfirmed = false;
 
   /** Persists, and treats anything but a verified save as a hard stop. */
   const save = () => {
@@ -356,7 +397,78 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
         detail: "the profile slug changed after binding; re-bind a new operation",
       };
     }
-    return { ok: true, row: fresh, session };
+
+    const legacy = await proveProjectIsLegacy();
+    if (legacy.ok !== true) {
+      if (mode === MODE.EXECUTE) return legacy;
+      log(`execute would be refused [${legacy.refusal}]: ${legacy.detail}`);
+    }
+    return { ok: true, row: fresh, session, legacy };
+  }
+
+  /**
+   * Whether this is a project this tool can delete an account from completely: see the header. Part
+   * of the proof above, so it is asked again before every destructive step.
+   *
+   * There the database has no fence against new writes. The quiet window is the only protection.
+   *
+   * What a founder says is asked once at the start of a run, and with `askAgain` once more before the
+   * run hands off or completes: the project may have been changed since, and the API may not show it.
+   */
+  async function proveProjectIsLegacy({ askAgain = false } = {}) {
+    const refuse = (refusal, detail) => ({ ok: false, refusal, detail });
+    const state = (await ports.deletionFence?.(inventory.uid))?.state;
+    if (state === "open") {
+      return refuse(
+        REFUSAL.M1_CLEANUP_NOT_IMPLEMENTED,
+        "the deletion is open, but removing the draft, invitation, published copies and new buckets of a " +
+          "project with private drafts is not built. Do NOT delete the Auth user; see runbook section 6a"
+      );
+    }
+    if (state === "closed") {
+      return refuse(
+        REFUSAL.DELETION_NOT_OPENED,
+        "first run private.open_account_deletion for this exact uid in the SQL editor; see runbook section 6a"
+      );
+    }
+    if (state !== "not-installed") {
+      return refuse(REFUSAL.DELETION_FENCE_UNKNOWN, "could not establish what this project's database has");
+    }
+
+    if (legacyProject !== environment) {
+      return refuse(
+        REFUSAL.LEGACY_NOT_AUTHORIZED,
+        legacyProject === null
+          ? "the API shows no private drafts, which is not proof; a founder must name this project with --legacy-project"
+          : "--legacy-project names a different project than the one configured here"
+      );
+    }
+    // Before the questions: no answer to them could replace this.
+    if ((await ports.cutoverExclusion?.(environment))?.held !== true) {
+      return refuse(
+        REFUSAL.CUTOVER_NOT_EXCLUDED,
+        "nothing keeps a cutover of this project from starting before the Auth user is removed by hand, and " +
+          "asking is not enough; founders must first approve a way, see runbook section 6b"
+      );
+    }
+    if (mode !== MODE.PLAN && (askAgain || !founderConfirmed)) {
+      founderConfirmed = false;
+      if (askAgain) log("the project is checked once more, because it may have changed during this run");
+      const latest = String(await ports.prompt(LATEST_MIGRATION_QUESTION)).trim();
+      if (latest !== LAST_MIGRATION_BEFORE_M1) {
+        return refuse(
+          REFUSAL.LEGACY_NOT_AUTHORIZED,
+          `the latest migration must be ${LAST_MIGRATION_BEFORE_M1}, the last one before private drafts`
+        );
+      }
+      // Only a clear "no": not knowing is a reason to stop.
+      if (triState(await ports.prompt(CUTOVER_QUESTION)) !== false) {
+        return refuse(REFUSAL.CUTOVER_NOT_RULED_OUT, "no account is deleted while a cutover is under way or may begin");
+      }
+      founderConfirmed = true;
+    }
+    log("legacy project, by a founder's authorization: only the quiet window stops new writes");
+    return { ok: true };
   }
 
   async function checkPublic(slugToCheck) {
@@ -408,6 +520,13 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
     }
 
     if (mode === MODE.PLAN) {
+      // A resumed operation has not asked this in this run, and must not say more than a new one.
+      const legacy = await proveProjectIsLegacy();
+      if (legacy.ok !== true) {
+        // The same words as a new plan, which is how the report recognizes it.
+        log(`execute would be refused [${legacy.refusal}]: ${legacy.detail}`);
+        return { ok: true, checkpoint: inventory.checkpoint, inventory, steps, plan: true };
+      }
       log("PLAN: nothing was changed; re-run with execute to proceed");
       return { ok: true, checkpoint: inventory.checkpoint, inventory, steps, plan: true };
     }
@@ -426,8 +545,13 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       return phaseHandoff();
     }
 
-    // At or past auth-deletion-recorded there is nothing left that needs a session.
-    return verifyPublicly();
+    // At or past auth-deletion-recorded. This run is signed in as an account that is recorded as
+    // removed, so one of the two is wrong, and nothing may be concluded from here.
+    return stop(
+      REFUSAL.REMOVED_ACCOUNT_SIGNED_IN,
+      "the Auth user of this operation is recorded as deleted, and this run is signed in as it. Look in the " +
+        "dashboard whether exactly that user is gone; then use --mode verify-public. This operation is NOT complete"
+    );
   }
 
   /** bound -> inventory-ready. Confirmations first, then unpublish, then enumerate. */
@@ -771,6 +895,12 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       return stop(saved.refusal, "pre-handoff state could not be persisted — do NOT delete the Auth user");
     }
 
+    // Last, so that nothing is waited for between this and the handoff.
+    const legacy = await proveProjectIsLegacy({ askAgain: true });
+    if (legacy.ok !== true) {
+      return stop(legacy.refusal, `${legacy.detail}. If it is not deleted yet, do NOT delete the Auth user. This operation is NOT complete`);
+    }
+
     log("pre-handoff re-proof complete: row absent, namespace empty, public surface absent");
     return {
       ok: true,
@@ -780,7 +910,7 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       handoff: {
         uid: inventory.uid,
         operationId: inventory.operationId,
-        resumeWith: `--operation ${inventory.operationId} --mode verify-public`,
+        resumeWith: `--operation ${inventory.operationId} --mode verify-public --legacy-project ${environment}`,
       },
     };
   }
@@ -803,8 +933,11 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       ownerObjects: Array.isArray(scan?.keys) ? scan.keys.length : null,
       unresolvedInventoryEntries: unresolvedCount(),
       publicState: publicState.state,
+      draftInvitationAndCopies:
+        proven.legacy?.ok === true ? "none: a project from before them" : `NOT CHECKED (${proven.legacy?.refusal ?? proven.refusal})`,
       clean:
         proven.ok &&
+        proven.legacy.ok === true &&
         rowState.state === "absent" &&
         scan?.complete === true &&
         Array.isArray(scan.keys) &&
@@ -824,9 +957,12 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
    * transitions is (a) the inventory's environment fingerprint matching the environment being
    * operated on, checked at load, and (b) the founder typing the bound uid in full. This is the only
    * place that substitution is made.
+   *
+   * The only mode that may report completion. It rests on a look at the public page made after every
+   * question of this run, so that a page that came back while someone was typing is seen.
    */
   async function verifyPublicly() {
-    const publicState = await checkPublic(inventory.requestedSlugAtBindTime);
+    let publicState = await checkPublic(inventory.requestedSlugAtBindTime);
 
     if (checkpointIndex(inventory.checkpoint) < checkpointIndex("profile-absent")) {
       return {
@@ -843,14 +979,24 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       };
     }
 
+    // From here on this records the Auth deletion and completion, or repeats that it is complete.
+    // Where this tool cannot remove everything, none of that would be true.
+    const legacy = await proveProjectIsLegacy();
+    if (legacy.ok !== true) return stop(legacy.refusal, `${legacy.detail}. This operation is NOT complete`);
+
     // A fresh contradiction outranks a stored conclusion. An operation already recorded
     // verified-complete whose slug is public again is not complete, whatever the file says.
-    if (inventory.checkpoint === "verified-complete" && publicState.state !== PUBLIC_STATE.ABSENT) {
-      return stop(
-        publicState.state === PUBLIC_STATE.EXPOSED ? REFUSAL.STILL_PUBLIC : REFUSAL.PUBLIC_STATE_UNKNOWN,
-        `this operation is recorded verified-complete but the fresh public check says ${publicState.state} ` +
-          `(${publicState.reason}); a stored conclusion does not override current evidence`
-      );
+    let absentAfterLastQuestion = false;
+    if (inventory.checkpoint === "verified-complete") {
+      publicState = await checkPublic(inventory.requestedSlugAtBindTime);
+      if (publicState.state !== PUBLIC_STATE.ABSENT) {
+        return stop(
+          publicState.state === PUBLIC_STATE.EXPOSED ? REFUSAL.STILL_PUBLIC : REFUSAL.PUBLIC_STATE_UNKNOWN,
+          `this operation is recorded verified-complete but the fresh public check says ${publicState.state} ` +
+            `(${publicState.reason}); a stored conclusion does not override current evidence`
+        );
+      }
+      absentAfterLastQuestion = true;
     }
 
     const ownerProofRecorded = (inventory.evidence ?? []).some((e) => e.checkpoint === "profile-absent");
@@ -914,6 +1060,11 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
         return stop(REFUSAL.ABSENCE_UNPROVEN, "no founder attestation of the admin-side Storage/profile cross-check");
       }
 
+      const stillLegacy = await proveProjectIsLegacy({ askAgain: true });
+      if (stillLegacy.ok !== true) {
+        return stop(stillLegacy.refusal, `${stillLegacy.detail}. This operation is NOT complete`);
+      }
+
       // ── step 5: a REAL public request, issued now, after everything above ──
       //
       // The earlier `publicState` was read at the top of this run, before the stale-token questions
@@ -922,6 +1073,7 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       // probe object, a botched cleanup, or simply time passing can all change what the public
       // surface shows. So the check is re-issued, and `publicRecheckAt` is stamped only from this
       // request. It is never derived from a timestamp or carried over from the earlier read.
+      // Nothing may be asked between this and the end.
       const finalPublic = await checkPublic(inventory.requestedSlugAtBindTime);
       if (finalPublic.state !== PUBLIC_STATE.ABSENT) {
         return stop(
@@ -932,6 +1084,9 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       inventory.residualTokenTest = { ...inventory.residualTokenTest, publicRecheckAt: now() };
       const savedRecheck = save();
       if (savedRecheck.ok !== true) return stop(savedRecheck.refusal, savedRecheck.detail);
+
+      publicState = finalPublic;
+      absentAfterLastQuestion = true;
 
       const residual = residualTokenOutcomeSatisfied(inventory.residualTokenTest);
 
@@ -959,12 +1114,14 @@ export async function runDeletion({ mode = MODE.PLAN, environment, operationId =
       checkpoint: inventory.checkpoint,
       inventory,
       steps,
+      // The only result that may be reported as a complete deletion.
+      complete: absentAfterLastQuestion && inventory.checkpoint === "verified-complete",
       verdict: {
         publicState: publicState.state,
         ownerScopedFacts:
           "proven before Auth deletion and recorded; not reliably re-verifiable through this tool afterwards",
         residualOutcome: inventory.residualTokenTest === null ? "not recorded" : "recorded and resolved",
-        clean: inventory.checkpoint === "verified-complete",
+        clean: absentAfterLastQuestion && inventory.checkpoint === "verified-complete",
       },
     };
   }

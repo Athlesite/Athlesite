@@ -8,7 +8,8 @@
  * widening the 18-column public projection by a single field.
  *
  * Every allow-list below was read out of the approved design reference at
- * `origin/claude/studio-design-reference` (`d667cb0`), from the looks
+ * `origin/claude/studio-design-reference` (first `d667cb0`; Sideline, `shade`,
+ * `motion` and the complete-order rule from `design-v1.12`), from the looks
  * themselves — `design-reference/studio-v1/src/looks/*.js` (`types`, `covers`,
  * `palettes`), `src/profile.js` (the `design` object and its defaults),
  * `src/render.js` (the fallback rules and the accent format), and
@@ -46,6 +47,8 @@ export type PhotoTreatment = "" | "color" | "mono" | "duotone";
 export type StatsLayout = "" | "spotlight" | "ledger";
 export type GalleryLayout = "" | "strip" | "feature" | "folio";
 export type FilmLayout = "" | "list" | "reel";
+/** How much the page moves: `full`, soft fades only (`calm`), or nothing at all (`off`). */
+export type Motion = "full" | "calm" | "off";
 
 /**
  * Page sections, in the reference's own default order (`DEFAULT_ORDER` in
@@ -88,7 +91,7 @@ export const LOOK_OPTIONS = {
   highlight: {
     palettes: ["blaze", "volt", "electric", "crimson", "daylight"],
     types: ["scoreboard", "stadium", "arena"],
-    covers: ["number", "block", "center"],
+    covers: ["sideline", "number", "block", "center"],
   },
   portrait: {
     palettes: ["gallery", "bone", "charcoal"],
@@ -111,6 +114,7 @@ const PHOTO_TREATMENTS: readonly PhotoTreatment[] = ["", "color", "mono", "duoto
 const STATS_LAYOUTS: readonly StatsLayout[] = ["", "spotlight", "ledger"];
 const GALLERY_LAYOUTS: readonly GalleryLayout[] = ["", "strip", "feature", "folio"];
 const FILM_LAYOUTS: readonly FilmLayout[] = ["", "list", "reel"];
+const MOTIONS: readonly Motion[] = ["full", "calm", "off"];
 
 /**
  * A custom accent is a six-digit hex colour and nothing else.
@@ -125,7 +129,7 @@ const FILM_LAYOUTS: readonly FilmLayout[] = ["", "list", "reel"];
  */
 const ACCENT_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
-/** Layout variations. `cover` is per-look; the other three are shared across looks. */
+/** Layout variations. `cover` is per-look; the others are shared across looks. */
 export type DesignLayout = {
   /** A cover id from this look's `covers`, or `""` for the look's default. */
   cover: string;
@@ -134,6 +138,8 @@ export type DesignLayout = {
   film: FilmLayout;
   /** Flips the cover composition. */
   mirror: boolean;
+  /** Darkens the cover photo behind the words. On unless the athlete turned it off. */
+  shade: boolean;
 };
 
 export type DesignSettings = {
@@ -146,12 +152,17 @@ export type DesignSettings = {
   type: string;
   photo: PhotoTreatment;
   layout: DesignLayout;
-  /** `null` = use the look's own order. Otherwise a duplicate-free subset of SECTION_KEYS. */
+  /**
+   * `null` = use the look's own order. Otherwise every one of SECTION_KEYS, once. An order never
+   * hides anything: only `hidden` does. A shorter list is refused, because the renderer would show
+   * the missing sections anyway and the database would have to guess.
+   */
   order: SectionKey[] | null;
   /** Sections the athlete turned off. Duplicate-free subset of SECTION_KEYS. */
   hidden: SectionKey[];
   /** The look's opening animation. */
   intro: boolean;
+  motion: Motion;
 };
 
 /**
@@ -165,10 +176,11 @@ export function createDefaultDesignSettings(): DesignSettings {
     accent: "",
     type: "",
     photo: "",
-    layout: { cover: "", stats: "", gallery: "", film: "", mirror: false },
+    layout: { cover: "", stats: "", gallery: "", film: "", mirror: false, shade: true },
     order: null,
     hidden: [],
     intro: true,
+    motion: "full",
   };
 }
 
@@ -227,9 +239,11 @@ export type DesignViolation = {
     | "unknown-stats-layout"
     | "unknown-gallery-layout"
     | "unknown-film-layout"
+    | "unknown-motion"
     | "malformed-accent"
     | "unknown-section"
-    | "duplicate-section";
+    | "duplicate-section"
+    | "incomplete-order";
 };
 
 export type DesignParseResult =
@@ -246,9 +260,10 @@ const TOP_LEVEL_KEYS: readonly string[] = [
   "order",
   "hidden",
   "intro",
+  "motion",
 ];
 
-const LAYOUT_KEYS: readonly string[] = ["cover", "stats", "gallery", "film", "mirror"];
+const LAYOUT_KEYS: readonly string[] = ["cover", "stats", "gallery", "film", "mirror", "shade"];
 
 /** Own enumerable keys only — a prototype-borne key is not an input. */
 function ownKeys(value: object): string[] {
@@ -327,6 +342,13 @@ export function parseDesignSettings(input: unknown): DesignParseResult {
     else value.intro = input.intro;
   }
 
+  if (input.motion !== undefined) {
+    if (typeof input.motion !== "string") violations.push({ path: "motion", code: "not-a-string" });
+    else if (!MOTIONS.includes(input.motion as Motion)) {
+      violations.push({ path: "motion", code: "unknown-motion" });
+    } else value.motion = input.motion as Motion;
+  }
+
   if (input.layout !== undefined) {
     if (!isPlainObject(input.layout)) {
       violations.push({ path: "layout", code: "not-an-object" });
@@ -368,13 +390,19 @@ export function parseDesignSettings(input: unknown): DesignParseResult {
         if (typeof layout.mirror !== "boolean") violations.push({ path: "layout.mirror", code: "not-a-boolean" });
         else value.layout.mirror = layout.mirror;
       }
+
+      if (layout.shade !== undefined) {
+        if (typeof layout.shade !== "boolean") violations.push({ path: "layout.shade", code: "not-a-boolean" });
+        else value.layout.shade = layout.shade;
+      }
     }
   }
 
-  // `order` is nullable by contract: null means "use the look's own order".
+  // `order` is nullable by contract: null means "use the look's own order". Anything else names every section.
   if (input.order !== undefined && input.order !== null) {
     const parsed = parseSectionList(input.order, "order", violations);
-    if (parsed) value.order = parsed;
+    if (parsed && parsed.length < SECTION_KEYS.length) violations.push({ path: "order", code: "incomplete-order" });
+    else if (parsed) value.order = parsed;
   }
 
   if (input.hidden !== undefined) {
@@ -441,6 +469,25 @@ function normalizeSectionList(value: unknown): SectionKey[] {
 }
 
 /**
+ * A stored order with every section in it. One that is missing some (saved before a section existed)
+ * gets them where the approved renderer puts them (`normalizeProfile` in `src/profile.js`), so what
+ * loads is what the page already showed: NIL before the details, results after the stats, the rest at
+ * the end.
+ */
+function completeOrder(stored: readonly SectionKey[]): SectionKey[] {
+  let order = [...stored];
+  for (const key of SECTION_KEYS) {
+    if (order.includes(key)) continue;
+    const details = order.indexOf("details");
+    const stats = order.indexOf("stats");
+    if (key === "nil" && details >= 0) order.splice(details, 0, key);
+    else if (key === "results" && stats >= 0) order.splice(stats + 1, 0, key);
+    else order = [...order, key];
+  }
+  return order;
+}
+
+/**
  * Coerces anything already stored into complete, valid settings. Never throws.
  *
  * Reconciled field by field against the defaults rather than by object spread
@@ -466,7 +513,7 @@ export function normalizeDesignSettings(value: unknown): DesignSettings {
       ? value.accent.toUpperCase()
       : defaults.accent;
 
-  const order = Array.isArray(value.order) ? normalizeSectionList(value.order) : null;
+  const order = Array.isArray(value.order) ? completeOrder(normalizeSectionList(value.order)) : null;
 
   return {
     look,
@@ -480,10 +527,12 @@ export function normalizeDesignSettings(value: unknown): DesignSettings {
       gallery: pickString(rawLayout.gallery, GALLERY_LAYOUTS, defaults.layout.gallery) as GalleryLayout,
       film: pickString(rawLayout.film, FILM_LAYOUTS, defaults.layout.film) as FilmLayout,
       mirror: rawLayout.mirror === true,
+      shade: rawLayout.shade !== false,
     },
     order,
     hidden: normalizeSectionList(value.hidden),
     intro: value.intro !== false,
+    motion: pickString(value.motion, MOTIONS, defaults.motion) as Motion,
   };
 }
 
@@ -512,10 +561,12 @@ export function serializeDesignSettings(settings: DesignSettings): Record<string
       gallery: settings.layout.gallery,
       film: settings.layout.film,
       mirror: settings.layout.mirror,
+      shade: settings.layout.shade,
     },
     order: settings.order === null ? null : [...settings.order],
     hidden: [...settings.hidden],
     intro: settings.intro,
+    motion: settings.motion,
   };
 }
 

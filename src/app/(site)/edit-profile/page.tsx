@@ -10,6 +10,7 @@ import {
   getParticipationStatusServer,
 } from "@/lib/participation-repository.server";
 import { resolveEditProfileRoute } from "@/lib/participation";
+import { STUDIO_PATH, studioPilotOn } from "@/lib/studio-pilot";
 import { getUser } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -50,6 +51,9 @@ export const metadata: Metadata = {
  * change here rather than a re-implementation.
  */
 export default async function EditProfilePage() {
+  // The Studio does its own sign-in, and is the only editor while the pilot is on (studio-pilot.ts).
+  if (studioPilotOn()) redirect(STUDIO_PATH);
+
   const user = await getUser();
 
   if (!user) {

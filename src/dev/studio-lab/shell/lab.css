@@ -1,0 +1,21 @@
+/* The lab's own controls and account pill. Development only (shell-entry.tsx). */
+/* The mock controls: a small folded pill, off the Studio's own tools. Opened, they are a panel on the same side. */
+.lab-controls { position: fixed; z-index: 200; left: 8px; bottom: 8px; display: grid; gap: 6px; max-width: min(430px, calc(100vw - 16px)); font: 12px/1.35 system-ui, sans-serif; color: #111; }
+.lab-controls .lab-toggle { justify-self: start; padding: 4px 10px; font: inherit; border: 1px solid #8a7a2c; border-radius: 999px; background: #fffbe8; color: #111; cursor: pointer; }
+.lab-controls .lab-body { padding: 10px 12px; display: grid; gap: 6px; background: #fffbe8; border: 1px solid #c9b458; border-radius: 10px; max-height: 60vh; overflow: auto; }
+.lab-controls .lab-body[hidden] { display: none; }
+.lab-controls h2 { margin: 0; font-size: 12px; } .lab-controls h2 small { font-weight: 400; opacity: 0.7; margin-left: 4px; }
+.lab-controls .lab-line { margin: 0; }
+.lab-controls .lab-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.lab-controls button { font: inherit; padding: 4px 8px; border: 1px solid #8a7a2c; border-radius: 6px; background: #fff; color: #111; cursor: pointer; }
+.lab-controls .lab-toggle[aria-expanded="true"] { background: #111; color: #fff; }
+.lab-controls button[aria-pressed="true"] { background: #111; color: #fff; }
+/* On narrow screens the Studio's tools sheet owns the bottom and the Next.js badge the bottom-left: the pill goes to the
+   top-left under the bar, and an opened panel drops down from there. */
+@media (max-width: 900px) {
+  .lab-controls { left: 8px; right: auto; bottom: auto; top: 58px; }
+}
+
+.lab-account { display: flex; gap: 6px; align-items: center; }
+.lab-account .lab-toggle { cursor: default; }
+.lab-account button.lab-toggle { cursor: pointer; }

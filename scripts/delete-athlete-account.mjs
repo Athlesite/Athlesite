@@ -36,7 +36,23 @@
  * Only verified absence. A 200 from a delete call, a failed signing attempt, an empty list from
  * an unauthorised reader, and a failed `getUser()` are all explicitly NOT evidence.
  *
+ * ── NOT FOR A PROJECT WITH PRIVATE DRAFTS (db/m1) ────────────────────────────────
+ *
+ * There an account also has a draft, an invitation, records of publishing and photos in two more
+ * buckets. This tool removes and checks none of them, so there it changes nothing, hands off no Auth
+ * user and never reports completion. A founder still opens the deletion first, which stops every
+ * write for that athlete: docs/ai/RUNBOOK-deletion.md, section 6a.
+ *
+ * It works only on a project from before M1, and only when a founder says so with --legacy-project.
+ * The API not showing M1 is checked too, but is never enough.
+ *
+ * BLOCKED THERE TOO, for now: nothing keeps a cutover to M1 from starting before the Auth user is
+ * removed by hand. `plan` still works, and `verify-owner` reports; `execute` and `verify-public` are
+ * refused with CUTOVER_NOT_EXCLUDED until both founders approve a way: runbook, section 6b.
+ *
  * ── COOPERATIVE QUIET WINDOW (a limitation, not a guarantee) ─────────────────────
+ *
+ * On such a project the database has no fence against new writes, and this is all there is.
  *
  * Unpublishing does not install a write barrier. Another tab, a stale edit form, or a second
  * session can still save or upload mid-operation. The tool detects that by re-scanning before
@@ -56,8 +72,13 @@
  *   Options:
  *     --slug <slug>       informational target hint; identity is bound to uid, not slug
  *     --operation <id>    resume an existing operation (required for verify-public)
+ *     --legacy-project <fingerprint>
+ *                         required for execute, verify-owner and verify-public: a founder's statement
+ *                         that this exact project is from before private drafts. `plan` prints the
+ *                         fingerprint of the configured project. The run then asks for the
+ *                         project's latest migration, read in its SQL editor
  *     --work-dir <path>   override the founder-only inventory directory
- *     --full-keys         print every discovered object key in full, untruncated. The live
+ *     --full-keys        print every discovered object key in full, untruncated. The live
  *                         acceptance cases that verify enumeration completeness cannot be judged
  *                         from a shortened sample. Keys only — never signed URLs, never tokens.
  *
@@ -98,6 +119,8 @@ import { enumerateOwnerNamespace, makeStorageLister } from "./lifecycle/enumerat
 import { sendDeletionOtp, verifyDeletionOtp, confirmIdentity } from "./lifecycle/reauth.mjs";
 import { runDeletion, MODE } from "./lifecycle/orchestrator.mjs";
 import { unpublishOwnProfile } from "./lifecycle/unpublish.mjs";
+import { readDeletionFence } from "./lifecycle/deletion-fence.mjs";
+import { report } from "./lifecycle/report.mjs";
 import { readHiddenLine, readVisibleLine } from "./lifecycle/terminal.mjs";
 
 const BUCKET = "athlete-media";
@@ -124,6 +147,13 @@ function parseArgs(argv) {
     else if (a === "--mode") args.mode = argv[++i];
     else if (a === "--work-dir") args.workDir = argv[++i];
     else if (a === "--full-keys") args.fullKeys = true;
+    else if (a === "--legacy-project") {
+      args.legacyProject = argv[++i];
+      if (!/^[0-9a-f]{16}$/.test(args.legacyProject ?? "")) {
+        console.error("  --legacy-project needs the project's fingerprint, which --mode plan prints");
+        process.exit(2);
+      }
+    }
     else {
       console.error(`  unknown argument: ${a}`);
       process.exit(2);
@@ -279,6 +309,12 @@ function buildPorts({ token, identity, workDir, rl }) {
 
     unpublish: (uid) => unpublishOwnProfile({ api, token, uid }),
 
+    deletionFence: () => readDeletionFence({ api, token }),
+
+    // NO `cutoverExclusion`, on purpose: nothing keeps a cutover from starting while an account is
+    // deleted, so the orchestrator refuses to change or complete anything. See its header, and
+    // runbook section 6b for what founders must approve first.
+
     /**
      * Anonymous public lookup. Deliberately sends no Authorization beyond the publishable key,
      * because the question is what an ordinary visitor can see.
@@ -427,76 +463,14 @@ async function main() {
       environment,
       operationId: args.operation ?? null,
       slug: args.slug ?? null,
+      legacyProject: args.legacyProject ?? null,
       ports: buildPorts({ token, identity, workDir, rl }),
     });
 
-    return report(result);
+    return report(result, { fullKeys: args.fullKeys });
   } finally {
     rl.close();
   }
-}
-
-
-/** Turns the orchestrator's structured result into output and an exit code. */
-function report(result) {
-  if (result.ok !== true) {
-    console.error(`\n  STOP [${result.refusal}]${result.detail ? ` ${result.detail}` : ""}`);
-    if (result.heldBy) console.error(`  another operation holds the lock: ${result.heldBy}`);
-    console.error("  Nothing further was attempted. See docs/ai/RUNBOOK-deletion.md.\n");
-    return 1;
-  }
-
-  if (result.plan) {
-    console.log("\n  ── PLAN (nothing was changed) ──");
-    console.log(`  operation      : ${result.inventory.operationId}`);
-    console.log(`  bound uid      : ...${result.inventory.uid.slice(-6)}`);
-    const objects = result.objects ?? [];
-    console.log(`  objects found  : ${objects.length}`);
-    if (args.fullKeys) {
-      // Complete and unabbreviated. Enumeration completeness cannot be judged from a sample, and
-      // the acceptance matrix has cases that turn on exactly which keys were discovered.
-      console.log("  full key list  :");
-      for (const key of objects) console.log(`    ${key}`);
-    } else {
-      for (const key of objects.slice(0, 20)) console.log(`    - ...${key.slice(-28)}`);
-      if (objects.length > 20) {
-        console.log(`    ... and ${objects.length - 20} more — re-run with --full-keys to list them all`);
-      }
-    }
-    console.log("\n  Re-run with --mode execute to perform the deletion.\n");
-    return 0;
-  }
-
-  if (result.verdict) {
-    console.log("\n  ── VERIFICATION (no mutations) ──");
-    for (const [k, v] of Object.entries(result.verdict)) console.log(`  ${k.padEnd(18)}: ${v}`);
-    console.log("");
-  }
-
-  if (result.handoff) printAuthHandoff(result.handoff);
-
-  if (result.checkpoint === "verified-complete") {
-    console.log("  Operation is verified complete. The inventory may now be discarded.\n");
-  }
-  return 0;
-}
-
-function printAuthHandoff(handoff) {
-  console.log("\n  ════════════════ MANUAL AUTH HANDOFF ════════════════");
-  console.log("  Athlete media and profile row are deleted and absence is verified.");
-  console.log("  This tool does NOT delete Auth users. Complete the operation manually:\n");
-  console.log("    1. Open the Supabase dashboard for the ATHLETE project (never Ops).");
-  console.log("    2. Authentication -> Users.");
-  console.log(`    3. Delete EXACTLY this user id:\n\n         ${handoff.uid}\n`);
-  console.log("    4. Confirm no other user was affected.");
-  console.log(`    5. Re-run:  ${handoff.resumeWith}\n`);
-  console.log("  That final run needs NO athlete session, which is the point: the account will be");
-  console.log("  gone, so requesting an OTP for it would fail by design.\n");
-  console.log("  Residual-credential caveat: an access token issued before deletion stays");
-  console.log("  signature-valid until it expires, and any signed media URL already handed out");
-  console.log("  stays valid for its TTL. The row and objects are gone, so such a token can read");
-  console.log("  nothing — but do not describe deletion as instantly revoking every credential.");
-  console.log("  ═════════════════════════════════════════════════════\n");
 }
 
 let code = 1;
@@ -505,7 +479,7 @@ try {
 } catch (err) {
   // Sanitised: provider and runtime messages can embed the project host.
   console.error(`\n  INTERNAL_ERROR (${err?.name ?? "Error"}) — diagnostics suppressed by policy.`);
-  console.error("  No further steps were attempted.\n");
+  console.error("  No further steps were attempted. NOT COMPLETE.\n");
   code = 1;
 }
 // The single exit point. Locks are released inside `withLock`'s finally, which has already run
