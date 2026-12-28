@@ -1,0 +1,58 @@
+/* The Studio's top bar as design-v1.12 has it (`studio-v1/src/studio/studio.css`, the white bar of v1.11), for the
+   connected shell. `studio.css` is generated from the design-v1.8 sheet and is not edited, so this file loads after it and
+   replaces its bar rules. Not ported: the File menu (saving a page to a file is the prototype's own). */
+
+/* Three columns: the middle is centred on the window and does not move when the name or the save status changes. */
+.studio-root .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;padding:0 16px;background:#fff}
+.studio-root .bar .brand{display:flex;align-items:center;gap:11px;min-width:0}
+.studio-root .bar .brand-tile{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:var(--ink)}
+.studio-root .bar .brand-tile img{width:27px;height:auto}
+.studio-root .bar .brand-id{display:grid;gap:4px;min-width:0}
+.studio-root .bar .brand-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:17px}
+.studio-root .bar .menu-wrap{display:flex;align-items:center;gap:8px;min-width:0}
+.studio-root .bar .menu-wrap .link-btn{flex:none;font-size:12px;line-height:14px;white-space:nowrap}
+.studio-root .bar .save-state{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 12px/14px Geist,system-ui,sans-serif;letter-spacing:0;gap:6px}
+.studio-root .bar .save-state::before{flex:none}
+
+.studio-root .bar-mid{position:relative;display:flex;flex:none;gap:8px}
+.studio-root .bar-end{justify-content:flex-end;gap:4px}
+.studio-root .bar .btn-publish{margin-left:10px}
+.studio-root .bar #mode-slot [role=radio]{min-width:78px}
+.studio-root .bar .seg-icons [role=radio]{display:grid;place-items:center;min-width:36px;padding:7px 9px}
+.studio-root .bar .seg-icons svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* Play the opening belongs to Preview. It sits outside the centred pair, so showing it moves nothing. */
+.studio-root .bar #play{position:absolute;left:calc(100% + 8px);top:50%;margin-top:-19px;height:38px;white-space:nowrap;opacity:0;visibility:hidden;transform:translateX(-6px);transition:opacity .2s var(--ease),transform .28s var(--spring),visibility 0s .2s}
+.studio-root.is-visitor .bar #play{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+
+@media (max-width:1180px){
+  .studio-root .bar #play{width:38px;padding:0}
+  /* A problem reads in its short, honest words rather than as a cut-off sentence. The sentence stays for screen readers. */
+  .studio-root .bar .save-state[data-state=error]{font-size:0}
+  .studio-root .bar .save-state[data-state=error]::after{content:attr(data-short);font-size:12px}
+}
+@media (max-width:999px){.studio-root .bar .test-pick{display:none}}
+
+/* Phones: the dock holds Edit, Design and Preview, so the middle goes and the name is on My page. */
+@media (max-width:799px){
+  .studio-root .bar{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:0 12px}
+  .studio-root .bar .brand{gap:9px}
+  .studio-root .bar .brand-tile{width:34px;height:34px;border-radius:10px}
+  .studio-root .bar .brand-tile img{width:25px}
+  .studio-root .bar-mid,.studio-root .bar .brand-name{display:none}
+  .studio-root .bar-end{gap:0}
+  .studio-root .bar :is(#undo,#redo){min-width:44px;min-height:44px}
+  .studio-root .bar .btn-publish{margin-left:4px;min-height:44px;font-size:13px;padding:0 10px}
+  .studio-root .bar .link-btn{min-height:44px}
+  /* The status in short words beside the logo: the words the app gave it (a mock is never called plainly saved). */
+  .studio-root .bar .save-state,.studio-root .bar .save-state[data-state=error]{position:static;border:0;padding:0;min-height:0;background:none;font-size:0}
+  .studio-root .bar .save-state::after{content:attr(data-short);font-size:12px;line-height:14px}
+}
+@media (max-width:375px){
+  .studio-root .bar{gap:4px;padding:0 8px}
+  .studio-root .bar .brand{gap:7px}
+  .studio-root .bar .btn-publish{padding-inline:7px}
+  .studio-root .bar .menu-wrap{gap:4px}
+}
+@media (prefers-reduced-motion:reduce){.studio-root .bar #play{transition:none}}
+@media (forced-colors:active){.studio-root .bar .brand-tile{border:1px solid CanvasText}}
