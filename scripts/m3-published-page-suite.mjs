@@ -6,6 +6,7 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { LOOK_OPTIONS, normalizeDesignSettings, parseDesignSettings, SECTION_KEYS } from "@/lib/design-settings";
 import { readPublishedPageAnswer } from "@/lib/published-page";
+import { normalizeStudioProfile, publicStudioView, renderStudioPage } from "@/lib/studio-render/index";
 import { DEFAULT_DESIGN, DESIGN_BEFORE_07 } from "../db/m1/draft-fields.cases.mjs";
 import { actor, calls, fieldsFor } from "./m1-drafts-suite.mjs";
 import { publishCalls, publisher } from "./m1-publishing-suite.mjs";
@@ -139,15 +140,18 @@ export function publishedPageSuite(open) {
     }
   });
 
-  // That the approved renderer draws the same page from both is tested where the renderer is: claude/publish-rehearsal, same name.
-  test("the public design is exactly the part of the whole design a visitor may know, in every look", async () => {
+  test("a page drawn from the public design is the page the whole design draws, in every look", async () => {
+    const data = { firstName: "Test", lastName: "Athlete", sport: "basketball", position: "Guard", classYear: "2027", city: "Austin", state: "TX", heightIn: 71, weightLb: 183, bio: "One.\n\nTwo.", highlightLinks: FILM };
+    const drawWith = (words) => (value) => renderStudioPage(publicStudioView(normalizeStudioProfile({ data: words, design: value })), { intro: "never" });
     let compared = 0;
     for (const look of Object.keys(LOOK_OPTIONS)) for (const order of [null, reversed]) for (const hidden of [[], ["details"], ["nil", "stats"], ["details", "gallery"], ["story", "film"], ["film"]]) {
       const whole = design({ look, order, hidden }, { stats: "ledger", gallery: "folio" });
       // As a commit stores them: a hidden section's words are not there.
-      const row = { bio: hidden.includes("story") ? "" : "One.\n\nTwo.", highlight_links: hidden.includes("film") ? [] : FILM, city: "Austin", state: "TX", height_in: 71, weight_lb: 183 };
+      const words = { ...data, bio: hidden.includes("story") ? "" : data.bio, highlightLinks: hidden.includes("film") ? [] : FILM };
+      const row = { bio: words.bio, highlight_links: words.highlightLinks, city: data.city, state: data.state, height_in: 71, weight_lb: 183 };
+      const draw = drawWith(words);
       const [{ part }] = await db.rows("select private.public_design($1::text::jsonb, $2::text::jsonb) as part", [JSON.stringify(whole), JSON.stringify(row)]);
-      assert.deepEqual(part, expected(whole, row), JSON.stringify({ look, order, hidden }));
+      assert.equal(draw(part), draw(whole), JSON.stringify({ look, order, hidden }));
       compared += 1;
     }
     assert.equal(compared, 60);

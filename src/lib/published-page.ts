@@ -1,6 +1,6 @@
 /**
- * The application's side of the public page read (`public.get_published_page`, db/m3). NOT CONNECTED to any real
- * route: only the development lab uses it. Pure, apart from the two calls it is given.
+ * The application's side of the public page read (`public.get_published_page`, db/m3). Used for
+ * `/{username}` while the pilot switch is on (studio-pilot.ts), and by the development lab. Pure, apart from the two calls it is given.
  *
  * Fails closed. An answer that is not exactly the shape this file knows is no page at all: another contract number, a
  * column too many or too few, a design the design contract refuses, another athlete's username.

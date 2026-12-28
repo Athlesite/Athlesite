@@ -532,7 +532,7 @@ describe("slugs follow the existing profile rules", () => {
   });
 
   test("reserved names are refused", () => {
-    for (const candidate of ["admin", "guardian", "edit-profile", "privacy", "jordan-bell", "www"]) {
+    for (const candidate of ["admin", "guardian", "edit-profile", "privacy", "jordan-bell", "www", "studio-lab"]) {
       assert.ok(isReservedSlug(candidate));
       // "www" happens to be long enough to pass the format rule.
       rejects("slug", candidate, "slug:reserved-slug");

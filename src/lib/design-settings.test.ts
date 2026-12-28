@@ -20,22 +20,7 @@ import {
   type DesignViolation,
   type LookId,
 } from "@/lib/design-settings";
-import { createHash } from "node:crypto";
-
-/**
- * What the approved page renderer (design-v1.12) answers, as SHA-256 of its JSON. The renderer is not in this branch, so these
- * were taken from its code at `e6d36ae`, where the same tests run it. They change only when the approved design does.
- */
-const RENDERER = {
-  catalog: "cd1b53ca0080a5624e908f967241f5fd034cce0f169e9b8b3c4a93008a2c050f",
-  defaults: "fd76c1b63fb00e086d201944b721498bd5d5eb9626214a0abebac64ba7b9e09f",
-  completedOrders: "5f874c06bb5623f58a90bbc0764b22dbce8c65bc645742234911f151a850f639",
-};
-const sha256 = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const withSortedKeys = (value: unknown): unknown =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, inner]) => [key, withSortedKeys(inner)]))
-    : value;
+import { lookCatalog, normalizeStudioProfile } from "@/lib/studio-render/index";
 
 /**
  * The design-settings contract.
@@ -427,9 +412,14 @@ describe("motion and cover shade", () => {
   });
 
   test("the lists are the ones the approved renderer offers, in its order", () => {
-    const catalog = [...LOOK_IDS].sort().map((id) => [id, LOOK_OPTIONS[id].covers, LOOK_OPTIONS[id].palettes, LOOK_OPTIONS[id].types]);
-    assert.equal(sha256(catalog), RENDERER.catalog);
-    assert.equal(sha256(withSortedKeys(serializeDesignSettings(createDefaultDesignSettings()))), RENDERER.defaults, "same keys, same defaults");
+    for (const look of lookCatalog()) {
+      const options = LOOK_OPTIONS[look.id];
+      assert.deepEqual([...options.covers], look.covers.map((c) => c.id), look.id);
+      assert.deepEqual([...options.palettes], look.palettes.map((p) => p.id), look.id);
+      assert.deepEqual([...options.types], look.types.map((t) => t.id), look.id);
+    }
+    const { design } = normalizeStudioProfile({});
+    assert.deepEqual(serializeDesignSettings(createDefaultDesignSettings()), design, "same keys, same defaults");
   });
 });
 
@@ -555,18 +545,15 @@ describe("backward compatibility — stored data always loads", () => {
 
   test("a stored order that is missing sections is completed exactly as the page renderer completes it", () => {
     // Every subset of the sections, in two different orders: 1,024 stored values.
-    const completed: unknown[] = [];
     for (let mask = 0; mask < 2 ** SECTION_KEYS.length; mask += 1) {
       const some = SECTION_KEYS.filter((_, i) => mask & (1 << i));
       for (const order of [some, [...some].reverse()]) {
         const loaded = normalizeDesignSettings({ order }).order;
-        completed.push(loaded);
+        assert.deepEqual(loaded, normalizeStudioProfile({ data: {}, design: { order } }).design.order, order.join());
         assert.deepEqual([...(loaded ?? [])].sort(), [...SECTION_KEYS].sort());
         assert.deepEqual(accept({ order: loaded }).order, loaded, "and what loads can be saved");
       }
     }
-    assert.equal(completed.length, 1024);
-    assert.equal(sha256(completed), RENDERER.completedOrders);
   });
 
   test("a value stored before motion and shade existed keeps its choices and gets their defaults", () => {
@@ -579,9 +566,11 @@ describe("backward compatibility — stored data always loads", () => {
 
   test("stored garbage in motion or shade becomes the default, as the renderer does it", () => {
     for (const value of ["", "Calm", "x", null, 0, 1, {}, [], false, true, "false"]) {
-      const loaded = normalizeDesignSettings({ motion: value, layout: { shade: value } });
-      assert.equal(loaded.motion, "full", JSON.stringify(value));
-      assert.equal(loaded.layout.shade, value !== false, JSON.stringify(value));
+      const design = { motion: value, layout: { shade: value } };
+      const page = normalizeStudioProfile({ data: {}, design }).design as { motion: string; layout: { shade: boolean } };
+      const loaded = normalizeDesignSettings(design);
+      assert.equal(loaded.motion, page.motion, JSON.stringify(value));
+      assert.equal(loaded.layout.shade, page.layout.shade, JSON.stringify(value));
     }
   });
 

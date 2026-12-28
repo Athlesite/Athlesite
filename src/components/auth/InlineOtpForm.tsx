@@ -18,7 +18,19 @@ import type { InlineOtp } from "@/components/auth/useInlineOtp";
  * digit count in the copy. The live project issues 8-digit codes and the length
  * is a dashboard setting that can change without a deploy.
  */
-export function InlineOtpForm({ otp }: { otp: InlineOtp }) {
+export function InlineOtpForm({
+  otp,
+  title = "Save your Athlesite",
+  note = "We'll email you a code to confirm it's you. This is how you get back in to edit your profile later.",
+  returning = false,
+}: {
+  otp: InlineOtp;
+  /** The email step's heading and the sentence under it. */
+  title?: string;
+  note?: string;
+  /** A returning athlete: the words never say whether the address has an account. */
+  returning?: boolean;
+}) {
   const emailId = useId();
   const codeId = useId();
   const errorId = useId();
@@ -41,15 +53,34 @@ export function InlineOtpForm({ otp }: { otp: InlineOtp }) {
             Enter the code we emailed you
           </label>
           <p className="mt-1 text-xs text-muted-foreground">
-            Sent to {maskEmail(state.email)}. It may take a minute — check spam too.
+            {state.restored
+              ? "Type the same email and the newest code we sent you."
+              : returning
+                ? `If ${maskEmail(state.email)} has an Athlesite account, a code is on its way. It may take a minute — check spam too.`
+                : `Sent to ${maskEmail(state.email)}. It may take a minute — check spam too.`}
           </p>
+          {state.restored ? (
+            <input
+              aria-label="Your email"
+              value={state.email}
+              onChange={(event) => otp.setEmail(event.target.value)}
+              disabled={busy}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="you@example.com"
+              className="mt-3 w-full rounded-lg border border-border bg-background px-4 py-3 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-accent disabled:opacity-60"
+            />
+          ) : null}
           <div className="mt-3 flex flex-col gap-3 sm:flex-row">
             <input
               id={codeId}
               value={state.code}
               onChange={(event) => otp.setCode(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && state.code && !busy) {
+                if (event.key === "Enter" && state.code && state.email && !busy) {
                   event.preventDefault();
                   void otp.verifyCode();
                 }
@@ -68,7 +99,7 @@ export function InlineOtpForm({ otp }: { otp: InlineOtp }) {
             <Button
               type="button"
               onClick={() => void otp.verifyCode()}
-              disabled={busy || !state.code.trim()}
+              disabled={busy || !state.code.trim() || !state.email.trim()}
               className="shrink-0"
             >
               {state.status === "verifying" ? "Checking…" : "Verify"}
@@ -87,7 +118,7 @@ export function InlineOtpForm({ otp }: { otp: InlineOtp }) {
             <button
               type="button"
               onClick={() => void otp.sendCode()}
-              disabled={busy || resendIn > 0}
+              disabled={busy || resendIn > 0 || !state.email.trim()}
               className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50 disabled:no-underline"
             >
               {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
@@ -97,11 +128,10 @@ export function InlineOtpForm({ otp }: { otp: InlineOtp }) {
       ) : (
         <>
           <label htmlFor={emailId} className="block text-sm font-medium text-foreground">
-            Save your Athlesite
+            {title}
           </label>
           <p className="mt-1 text-xs text-muted-foreground">
-            We&apos;ll email you a code to confirm it&apos;s you. This is how you get back in
-            to edit your profile later.
+            {note}
           </p>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row">
             <input
@@ -118,6 +148,8 @@ export function InlineOtpForm({ otp }: { otp: InlineOtp }) {
               type="email"
               inputMode="email"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="you@example.com"
               aria-invalid={Boolean(state.error)}
               aria-describedby={state.error ? errorId : undefined}

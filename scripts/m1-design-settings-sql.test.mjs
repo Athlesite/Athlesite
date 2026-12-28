@@ -1,13 +1,14 @@
 /**
  * db/m1/07_design_settings.sql over every other M1 file, in PGlite: PostgreSQL 17 compiled to WebAssembly.
  * What it accepts is compared with the application in m1-draft-fields-suite.mjs, which also runs on a real
- * PostgreSQL 17 server. Here: that it changes three functions and nothing else, and that what publishing keeps
- * is what the application's design contract says. The Studio's own Preview is not in this branch.
+ * PostgreSQL 17 server. Here: that it changes three functions and nothing else, and that what a published
+ * page shows is what the Studio's Preview shows.
  */
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { normalizeDesignSettings, SECTION_KEYS, serializeDesignSettings } from "@/lib/design-settings";
+import { editorOrder, hiddenOf, normalizeForEditing } from "@/lib/studio-render/sections";
 import { DEFAULT_DESIGN, DESIGN_BEFORE_07 } from "../db/m1/draft-fields.cases.mjs";
 import {
   actor, BASE_SQL, DESIGN_SQL, END_INSTALL, INVITATION_SQL, M1_SQL, privateDraftSuite, PROJECT_STATE_SQL, PUBLISHING_SQL,
@@ -66,7 +67,7 @@ test("it replaces three functions and changes nothing else", async () => {
   }
 });
 
-describe("what the application loads as visible is what publishing keeps", () => {
+describe("what Preview shows is what publishing keeps", () => {
   let db;
   let close;
   before(async () => {
@@ -87,12 +88,12 @@ describe("what the application loads as visible is what publishing keeps", () =>
         "select jsonb_object_agg(s, private.section_is_hidden($1::text::jsonb, s)) as rows from unnest($2::text[]) as s",
         [JSON.stringify(design), [...SECTION_KEYS]]
       ).then(([row]) => row);
-      // The application, from the stored value, as it loads it: every section is placed, and only the hidden ones are left out.
-      const loaded = normalizeDesignSettings(design);
-      if (order !== null) assert.deepEqual([...loaded.order].sort(), [...SECTION_KEYS].sort(), "no section is ever lost");
-      assert.deepEqual([...loaded.hidden].sort(), [...hidden].sort());
+      // The Studio, from the stored value, as it opens it: every section is placed, and hidden ones are left out.
+      const profile = normalizeForEditing({ data: {}, design: normalizeDesignSettings(design) });
+      const placed = editorOrder(profile, []);
+      assert.deepEqual([...placed].sort(), [...SECTION_KEYS].sort(), "no section is ever lost");
       for (const section of SECTION_KEYS) {
-        assert.equal(rows[section], loaded.hidden.includes(section), `${section} in ${JSON.stringify({ order, hidden })}`);
+        assert.equal(rows[section], hiddenOf(profile).includes(section), `${section} in ${JSON.stringify({ order, hidden })}`);
         compared += 1;
       }
     }
