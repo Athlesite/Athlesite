@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
+import { STUDIO_PATH, studioPilotOn } from "@/lib/studio-pilot";
 import { getUser } from "@/lib/supabase/server";
 import { getOwnProfile } from "@/lib/profile-repository";
 
@@ -34,6 +35,9 @@ export const metadata: Metadata = {
  * hydrate from; now the form is unconditionally empty.
  */
 export default async function GetStartedPage() {
+  // With the pilot on, a first page is started in the Studio, after the same age question.
+  if (studioPilotOn()) redirect(`${STUDIO_PATH}?start=new`);
+
   const user = await getUser();
   if (user) {
     const existing = await getOwnProfile(user.id);
