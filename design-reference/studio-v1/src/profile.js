@@ -275,6 +275,24 @@
    *  (both founders, 2026-12-22). Only `hidden` hides: a section missing from a saved order is put back (above). */
   const detailsOff = (design) => design.hidden.includes('details');
 
+  /** v1.15, both founders 2026-12-28: everything an athlete adds is public, and hiding a section hides everything they
+   *  typed in it, everywhere: the section, the cover, cards, the printed sheet and the public data itself. What is
+   *  typed under Cover (name, sport, school, number, headline, photo) has no eye; leaving it empty keeps it off. */
+  const HIDES = {
+    film: ['highlightLinks'], stats: ['stats'], results: ['results', 'resultsTitle', 'resultColumns'], story: ['bio'], custom: ['custom'],
+    milestones: ['milestones'], gallery: ['gallery'],
+    nil: ['nilOpen', 'nilContact', 'nilInterests', 'nilOffers', 'nilAudience', 'nilPartners', 'nilContactRole'],
+    details: ['city', 'state', 'heightIn', 'weightLb', 'gpa', 'intendedMajor', 'sportDetails', 'profileLinks', 'social', 'recruitingStatus', 'committedTo',
+      'transferPortal', 'draftEligible', 'division', 'conference', 'recruitingContact', 'recruitingNotes'],
+  };
+  /** The data with every hidden section's own fields back to empty. */
+  function withoutHidden(d, design) {
+    const off = (design.hidden || []).flatMap((k) => HIDES[k] || []);
+    if (!off.length) return d;
+    const empty = createEmptyProfile().data;
+    return Object.assign({}, d, Object.fromEntries(off.map((k) => [k, empty[k]])));
+  }
+
   /** Sections a visitor will see, in order. lookOrder is used until the athlete rearranges. */
   function visibleSections(profile, lookOrder = DEFAULT_ORDER) {
     return fullOrder(profile, lookOrder).filter((k) => !profile.design.hidden.includes(k) && sectionHasContent(k, profile.data));
@@ -284,6 +302,6 @@
     SPORTS, SECTIONS, DEFAULT_ORDER,
     createEmptyProfile, normalizeProfile,
     sportOf, fullName, initials, location, tidy, heightLabel,
-    sectionHasContent, visibleSections, fullOrder, detailsOff, resultsSetup, RESULT_KEYS,
+    sectionHasContent, visibleSections, fullOrder, detailsOff, withoutHidden, HIDES, resultsSetup, RESULT_KEYS,
   });
 })();

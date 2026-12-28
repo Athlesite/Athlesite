@@ -5,8 +5,8 @@ editor, and the athlete pages they make. For CFul (and anyone porting it) to see
 designed and to plan the backend against it.
 
 **Start here: open `index.html` in a browser** (double-click it; no install, no server). It walks the
-flow in order and shows each of the 15 example pages three ways: the full design, **published today**
-(only the product's public fields), and **as a minor's page**.
+flow in order and shows each example page three ways: the full design, **as published**
+(the agreed public fields), and **as a minor's page**.
 
 **This is a design reference, not production code.** Nothing here is wired to Supabase, and nothing in
 this folder is served by the Next.js app (it serves `public/` and `src/app/` only).
@@ -29,7 +29,7 @@ this folder is served by the Next.js app (it serves `public/` and `src/app/` onl
 
 | | |
 | --- | --- |
-| Studio lab | `athlesite-design` @ `c39840e` (local design repo, 2026-12-27) |
+| Studio lab | `athlesite-design` @ `537a40c` (local design repo, 2026-12-28) |
 | Homepage | same lab commit (the homepage chat's commits through `c48d461`) |
 | Product compared against | `main` @ `ef04553` (2026-10-14) |
 
@@ -41,10 +41,10 @@ lab, not this copy.
 - Everything about visibility, sign-up order, storage and publishing is a **proposal for the two
   founders**, following CFul's porting responses (2026-11-10). It authorizes no migrations, RLS or
   Storage changes, auth changes or deployment.
-- The 15 athletes are **fictional**. Some sections they show (stats, NIL, gallery, contact, socials)
-  are not approved for public pages; the "Published today" view shows what is.
+- The athletes are **fictional**. Their galleries and contact are not approved for public pages; the "As published"
+  view shows what is. The product's own public read still returns less (see `02-VISIBILITY-MATRIX.md`).
 - Example photos are from Pexels, credited in `studio-v1/PHOTO-CREDITS.md`.
-- The Reel and Folio motion is adapted from motionin; its licence must be confirmed before shipping.
+- The Folio motion (a gallery layout) is adapted from motionin; its licence must be confirmed before shipping.
 
 ## Running the lab's tests (optional)
 

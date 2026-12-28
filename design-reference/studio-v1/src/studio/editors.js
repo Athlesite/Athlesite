@@ -17,10 +17,11 @@
   // What a published page can't show yet (public-view.js: the product's public fields). The editor says so
   // where the athlete types it, not only at Publish, so nobody adds a coach's email expecting it to be seen.
   const isPrivate = (field) => !!A.PUBLIC_FIELDS && !A.PUBLIC_FIELDS.includes(field);
-  const PRIVATE_TAG = '<span class="sec-lock" title="Only you can see this for now. It isn’t on published pages yet.">Private</span>';
-  /** A titled block of controls. lock: everything in it is private for now. */
+  const PRIVATE_TAG = '<span class="sec-lock" title="Published pages don’t show this yet. Only you can see it.">Not public yet</span>';
+  const NEVER_TAG = '<span class="sec-lock is-never" title="Your page never shows this.">Stays private</span>';
+  /** A titled block of controls. lock: true = not public yet, 'never' = no page ever shows it. */
   function group(title, hint, controls, lock) {
-    const el = h(`<section class="block"><header><h3>${esc(title)}${lock ? PRIVATE_TAG : ''}</h3>${hint ? `<p>${esc(hint)}</p>` : ''}</header><div class="block-body"></div></section>`);
+    const el = h(`<section class="block"><header><h3>${esc(title)}${lock === 'never' ? NEVER_TAG : lock ? PRIVATE_TAG : ''}</h3>${hint ? `<p>${esc(hint)}</p>` : ''}</header><div class="block-body"></div></section>`);
     const body = el.querySelector('.block-body');
     controls.forEach((c) => body.appendChild(c.el));
     return { el, sync: (p, ch) => controls.forEach((c) => c.sync && c.sync(p, ch)) };
@@ -126,7 +127,7 @@
     return { el, input, setText: (t) => (el.querySelector('span').textContent = t) };
   }
   /** Drop photos onto an area. */
-  function dropZone(area, onFiles, { one = false, turn } = {}) {
+  function dropZone(area, onFiles, { one = false, turn, onStart } = {}) {
     area.addEventListener('dragover', (e) => { if ([...e.dataTransfer.items].some((i) => i.kind === 'file')) { e.preventDefault(); area.classList.add('is-drop'); } });
     area.addEventListener('dragleave', () => area.classList.remove('is-drop'));
     area.addEventListener('drop', (e) => {
@@ -134,9 +135,58 @@
       const files = [...e.dataTransfer.files];
       if (files.some((f) => S.files && S.files.looksLikePageFile(f))) return; // a page file dropped here opens like anywhere else (app.js)
       e.preventDefault();
-      if (files.length) take(files, onFiles, { one, turn });
+      if (!files.length) return;
+      const at = onStart ? onStart() : undefined;
+      take(files, (list) => onFiles(list, at), { one, turn });
     });
   }
+
+  // — Where a photo ends up. The buttons, the drop areas, the page itself and paste (drops.js) all come through here. —
+  const GALLERY_MAX = 24;
+  const coverTurn = { n: 0 }; // every way to pick a cover fills the same place: the last pick wins
+  function setCover(r) {
+    if (!r) return false;
+    store.commit((p) => { p.data.heroPhotoUrl = r.ref; p.data.heroPhotoPositionX = r.fit ? r.fit.x : 0.5; p.data.heroPhotoPositionY = r.fit ? r.fit.y : 0.35; p.data.heroPhotoZoom = 1; }, { kind: 'content', key: null });
+    S.announce && S.announce('Cover photo added and fitted. Tap the photo to choose what stays in frame.');
+    return true;
+  }
+  function addToGallery(photos) {
+    const fit = photos.slice(0, Math.max(0, GALLERY_MAX - store.get().data.gallery.length)), over = photos.length - fit.length;
+    if (fit.length) store.commit((p) => { fit.forEach((r) => p.data.gallery.push({ src: r.ref, alt: '', caption: '', ...(r.fit || {}) })); }, { kind: 'content', key: null });
+    if (over && S.toast) S.toast(`Your gallery holds ${GALLERY_MAX} photos, so ${over} ${over === 1 ? 'wasn’t' : 'weren’t'} added.`, { error: true });
+    else if (fit.length && S.announce) S.announce(`${fit.length} photo${fit.length > 1 ? 's' : ''} added`);
+    return over ? 0 : fit.length;
+  }
+  // The poster goes to the video it was picked for, wherever that row is by then (rows can be moved or removed).
+  const plainVideo = (v) => JSON.stringify([v.label || '', v.url || '']);
+  function findVideo(was, i) {
+    const all = store.get().data.highlightLinks, same = (v) => v && plainVideo(v) === plainVideo(was);
+    if (same(all[i])) return i;
+    const at = all.findIndex(same);
+    return at >= 0 ? at : was.url ? all.findIndex((v) => v.url === was.url) : -1;
+  }
+  function setPoster(r, was, i) {
+    if (!r) return false;
+    const at = was ? findVideo(was, i) : -1;
+    if (at < 0) { if (S.toast) S.toast('That video changed before the poster was ready, so it wasn’t added.', { error: true }); return false; }
+    // The old picture's focus point means nothing on a new one.
+    store.commit((p) => { const v = p.data.highlightLinks[at]; v.poster = r.ref; delete v.x; delete v.y; Object.assign(v, r.fit || {}); }, { kind: 'content', key: null });
+    return true;
+  }
+  const toCover = (files, done) => take(files.slice(0, 1), (list) => { if (setCover(list[0]) && done) done(); }, { one: true, turn: coverTurn });
+  const toGallery = (files, done) => take(files, (list) => { const n = addToGallery(list); if (n && done) done(n); });
+  const toPoster = (files, i, done) => { const was = structuredClone(store.get().data.highlightLinks[i]); return take(files.slice(0, 1), (list) => { if (setPoster(list[0], was, i) && done) done(); }); };
+  /** A photo dropped on a gallery photo takes its place and keeps its caption; found again by the photo it replaces. */
+  const swapGallery = (files, i, done) => {
+    const was = store.get().data.gallery[i].src;
+    return take(files.slice(0, 1), (list) => {
+      if (!list[0]) return;
+      const g = store.get().data.gallery, at = g[i] && g[i].src === was ? i : g.findIndex((x) => x.src === was);
+      if (at < 0) { if (S.toast) S.toast('That photo was removed before the new one was ready, so nothing changed.', { error: true }); return; }
+      store.commit((p) => { const x = p.data.gallery[at]; x.src = list[0].ref; x.alt = ''; delete x.x; delete x.y; Object.assign(x, list[0].fit || {}); }, { kind: 'content', key: null });
+      if (done) done();
+    });
+  };
 
   /**
    * The cover photo: upload, then tap or drag on it to choose what stays in frame, zoom, and see the
@@ -198,18 +248,19 @@
         document.fonts.ready.then(() => { A.fitCards && A.fitCards(linkBox); A.fitShare && A.fitShare(linkBox); });
       }
     };
-    const setPhoto = (r) => {
-      if (!r) return;
-      store.commit((p) => { p.data.heroPhotoUrl = r.ref; p.data.heroPhotoPositionX = 0.5; p.data.heroPhotoPositionY = 0.35; p.data.heroPhotoZoom = 1; }, { kind: 'content', key: null });
-      S.announce && S.announce('Cover photo added. Tap the photo to choose what stays in frame.');
-    };
-    const turn = { n: 0 }; // the button and the drop area fill the same place: the last pick wins
-    const up = fileButton('Upload a photo', false, (list) => setPhoto(list[0]), turn);
+    const up = fileButton('Upload a photo', false, (list) => setCover(list[0]), coverTurn);
     const remove = h('<button type="button" class="btn">Remove</button>');
     remove.addEventListener('click', () => store.commit((p) => { p.data.heroPhotoUrl = ''; }, { kind: 'content', key: null }));
-    buttons.append(up.el, remove);
+    // Back to where the athlete was found, for whoever moved it and wants that again.
+    const refit = h('<button type="button" class="btn refit" hidden>Fit it for me</button>');
+    refit.addEventListener('click', () => {
+      const f = P().fitOf(store.get().data.heroPhotoUrl); if (!f) return;
+      store.commit((p) => { p.data.heroPhotoPositionX = f.x; p.data.heroPhotoPositionY = f.y; p.data.heroPhotoZoom = 1; }, { kind: 'content', key: null });
+      S.announce && S.announce('Photo fitted.'); (up.input || stage).focus({ preventScroll: true });
+    });
+    buttons.append(up.el, refit, remove);
     coverWarn = warn;
-    dropZone(el, (list) => setPhoto(list[0]), { one: true, turn });
+    dropZone(el, (list) => setCover(list[0]), { one: true, turn: coverTurn });
 
     // Focus point: where you tap is what the page keeps in view at every screen shape.
     const focusAt = (e) => {
@@ -241,6 +292,8 @@
         empty.hidden = has;
         remove.hidden = !has;
         up.setText(has ? 'Replace photo' : 'Upload a photo');
+        const f = has && P().fitOf(d.heroPhotoUrl), near = (a, b) => Math.abs(a - b) < 0.02;
+        refit.hidden = !f || (near(f.x, d.heroPhotoPositionX) && near(f.y, d.heroPhotoPositionY) && d.heroPhotoZoom === 1);
         if (!has) { warn.hidden = true; return; }
         if (src && stageImg.getAttribute('src') !== src) stageImg.src = src; // only the editor's own photo (the shots below render their own)
         const x = d.heroPhotoPositionX * 100, y = d.heroPhotoPositionY * 100;
@@ -326,38 +379,21 @@
       each: (row, g) => { const img = row.querySelector('.row-thumb img'), src = P().url(g.src); if (src && img.getAttribute('src') !== src) img.src = src; },
       rowNote: (g) => (P().sizeOf(g.src) && Math.max(P().sizeOf(g.src).w, P().sizeOf(g.src).h) < P().SMALL ? 'Small photo: it may look soft when shown large.' : ''),
     });
-    const MAX = 24;
-    const addAll = (photos) => {
-      const fit = photos.slice(0, Math.max(0, MAX - store.get().data.gallery.length)), over = photos.length - fit.length;
-      if (fit.length) store.commit((p) => { fit.forEach((r) => p.data.gallery.push({ src: r.ref, alt: '', caption: '' })); }, { kind: 'content', key: null });
-      if (over && S.toast) S.toast(`Your gallery holds ${MAX} photos, so ${over} ${over === 1 ? 'wasn’t' : 'weren’t'} added.`, { error: true });
-      else if (fit.length && S.announce) S.announce(`${fit.length} photo${fit.length > 1 ? 's' : ''} added`);
-    };
-    const add = fileButton('Add photos', true, addAll);
+    const MAX = GALLERY_MAX;
+    const add = fileButton('Add photos', true, addToGallery);
     const fullNote = h(`<p class="hint" hidden>That’s ${MAX} photos, the most a gallery holds. Remove one to add another.</p>`);
     const wrap = h('<div class="gallery-edit"></div>');
     wrap.append(add.el, fullNote, list.el);
-    dropZone(wrap, addAll);
+    dropZone(wrap, addToGallery);
     return { el: wrap, sync: (p, ch) => { const full = p.data.gallery.length >= MAX; add.el.hidden = full; fullNote.hidden = !full; list.sync(p, ch); } };
   }
 
   /** Optional poster for one video (else the page uses a gallery photo or the cover). */
   function posterControl(row, i) {
     const box = h('<div class="poster-ctl"><span class="row-thumb"><img alt=""></span><span class="poster-label">Poster</span></div>');
-    // The poster goes to the video it was picked for, wherever that row is by then (rows can be moved or removed).
-    const plain = (v) => JSON.stringify([v.label || '', v.url || '']);
-    const find = (was) => {
-      const all = store.get().data.highlightLinks, same = (v) => v && plain(v) === plain(was);
-      if (same(all[i])) return i;
-      const at = all.findIndex(same);
-      return at >= 0 ? at : was.url ? all.findIndex((v) => v.url === was.url) : -1;
-    };
-    const pick = fileButton('Add a poster', false, (list, was) => {
-      if (!list[0]) return;
-      const at = was ? find(was) : -1;
-      if (at < 0) { if (S.toast) S.toast('That video changed before the poster was ready, so it wasn’t added.', { error: true }); return; }
-      store.commit((p) => { p.data.highlightLinks[at].poster = list[0].ref; }, { kind: 'content', key: null });
-    }, undefined, () => structuredClone(store.get().data.highlightLinks[i]));
+    const was = () => structuredClone(store.get().data.highlightLinks[i]), turn = { n: 0 };
+    const pick = fileButton('Add a poster', false, (list, v) => setPoster(list[0], v, i), turn, was);
+    dropZone(row, (list, v) => setPoster(list[0], v, i), { one: true, turn, onStart: was }); // anywhere on the video's row
     const clear = h('<button type="button" class="btn btn-quiet">Remove poster</button>');
     clear.addEventListener('click', () => store.commit((p) => { delete p.data.highlightLinks[i].poster; }, { kind: 'content', key: null }));
     box.append(pick.el, clear);
@@ -372,7 +408,7 @@
     const college = A.LEVELS.college.details;
     const opts = (key) => [{ id: '', label: 'Choose…' }, ...college.find((x) => x.key === key).options.map((o) => ({ id: o, label: o }))];
     return [
-      group('Cover photo', 'Tap or drag on the photo to choose what stays in frame on every screen.', [coverPhoto(),
+      group('Cover photo', 'We keep you in frame on every screen. Not right? Tap or drag on the photo to choose.', [coverPhoto(),
         T({ label: 'Describe the photo (for screen readers)', path: 'data.heroPhotoAlt', max: 140, placeholder: 'Me before my last game of the season' })]),
       group('Name and sport', '', [
         row([
@@ -408,7 +444,7 @@
 
   // ———————————————————————————— Film ————————————————————————————
   function film() {
-    return [group('Your videos', 'Put the video you want watched first at the top. The Reel layout stays in Studio.', [
+    return [group('Your videos', 'The first one is featured, next to your initials. Put the video you want watched first at the top.', [
       F.List({
         path: 'data.highlightLinks', field: 'film', itemName: 'Video', addLabel: 'Add a video', max: 8, ignore: ['x', 'y'],
         empty: 'No videos yet. Paste a Hudl, YouTube or Vimeo link to add one.',
@@ -442,12 +478,12 @@
         },
       }),
     ]),
-    group('Poster focus', 'For videos with a poster: tap what should stay in frame. The Reel shows posters tall, like a phone; the list shows them wide.', [
+    group('Poster focus', 'For videos with a poster: tap what should stay in frame. Your first video shows its poster wide; the others are smaller.', [
       focusPicker({
         key: 'poster-focus',
         items: (p) => p.data.highlightLinks.map((v, i) => ({ i, src: v.poster || '', label: v.label || `Video ${i + 1}` })),
         get: (p, i) => p.data.highlightLinks[i],
-        crops: [{ cls: 'crop-916', label: 'Reel' }, { cls: 'crop-169', label: 'Wide' }],
+        crops: [{ cls: 'crop-213', label: 'First' }, { cls: 'crop-155', label: 'Others' }],
       }),
     ])];
   }
@@ -574,10 +610,10 @@
         }),
         F.Chips({ label: 'Brands you’ve worked with (optional)', path: 'data.nilPartners', placeholder: 'A brand or business' }),
       ])),
-      when((p) => p.data.nilOpen, group('Inquiries', '', [
+      when((p) => p.data.nilOpen, group('Inquiries', 'Your page never shows this. It’s for the message button that’s planned.', [
         choice({ label: 'Who handles them', path: 'data.nilContactRole', wrap: true, options: [{ id: '', label: 'Me' }, { id: 'parent', label: 'Parent or guardian' }, { id: 'agent', label: 'Agent' }, { id: 'school', label: 'School' }] }),
-        T({ label: 'Where they go', path: 'data.nilContact', max: 120, spell: false, placeholder: 'Email or a link', note: (p, v) => (!v.trim() ? 'Empty: brands use your main contact (Details & contact).' : A.links.isEmail(v) ? 'Brands get an email with “NIL inquiry” and your name in the subject.' : linkNote(v, 'site')) }),
-      ])),
+        T({ label: 'Where they go', path: 'data.nilContact', max: 120, spell: false, placeholder: 'Email or a link', note: (p, v) => (v.trim() ? 'Saved. Only you can see it.' : 'Empty: your main contact (Details & contact).') }),
+      ], 'never')),
     ];
   }
 
@@ -653,13 +689,12 @@
         when((p) => p.data.level === 'college', toggle({ label: 'In the transfer portal', path: 'data.transferPortal' })),
         when((p) => p.data.level === 'college' && (!A.DRAFT_SPORTS || A.DRAFT_SPORTS.has(p.data.sport)), toggle({ label: 'Draft eligible', path: 'data.draftEligible' })),
         when((p) => p.data.level === 'college', row([Sel({ label: 'Division', path: 'data.division', options: divisionOpts }), T({ label: 'Conference', path: 'data.conference', max: 40, placeholder: 'Big Ten' })])),
-        note('Your recruiting status and commitment stay private.'),
       ], isPrivate('recruitingStatus')),
-      group('Contact', isPrivate('recruitingContact') ? 'Published pages don’t show contact details yet. Yours is saved here for when they can.' : 'The Contact buttons on your page use this.', [
-        T({ label: 'How coaches reach you', path: 'data.recruitingContact', field: 'contact', max: 120, spell: false, placeholder: 'Email, or a link like your recruiting form', note: (p, v) => (!v.trim() ? (isPrivate('recruitingContact') ? '' : 'Empty: your page has no Contact button.') : A.links.isEmail(v) ? (isPrivate('recruitingContact') ? 'Saved. Only you can see it for now.' : 'Coaches get an email with your name in the subject.') : linkNote(v, 'site')) }),
-      ], isPrivate('recruitingContact')),
+      group('Contact', 'Your page never shows this. A message button is planned, so coaches can write to you without seeing your email or phone.', [
+        T({ label: 'How coaches reach you', path: 'data.recruitingContact', field: 'contact', max: 120, spell: false, placeholder: 'Email, or a link like your recruiting form', note: (p, v) => (v.trim() ? 'Saved. Only you can see it.' : '') }),
+      ], 'never'),
       group('About you', '', [
-        when((p) => A.detailsOff(p.design), note('Details is hidden, so your height and weight are off your whole page, cover included.')),
+        when((p) => A.detailsOff(p.design), note('Details is hidden, so nothing on this screen shows anywhere on your page, cover included.')),
         row([T({ label: 'Hometown', path: 'data.city', max: 40, placeholder: 'Columbus' }), T({ label: 'State', path: 'data.state', max: 20, short: true, placeholder: 'OH' })]),
         row([
           Sel({ label: 'Height: feet', path: 'data.heightIn', short: true, options: ft, read: feet, write: (p, v) => setHeight(p, v, inches(p)) }),
@@ -682,7 +717,7 @@
   function gallery() {
     return [
       group('Your photos', 'Drop photos here or add them. Your first photos lead. Uploads are resized for the web and kept on this device for now.', [galleryPhotos()]),
-      group('What stays in frame', 'Pick a photo, then tap what matters most. Layouts crop photos differently, tall on phones and wide on computers; this keeps your subject in every one.', [
+      group('What stays in frame', 'We find you in each photo. Not right? Pick one and tap what matters most. Layouts crop photos differently, tall on phones and wide on computers.', [
         focusPicker({
           key: 'gallery-focus',
           items: (p) => p.data.gallery.map((g, i) => ({ i, src: g.src, label: g.caption || `Photo ${i + 1}` })),
@@ -695,7 +730,7 @@
 
   S.editors = { cover, film, stats, results, story, custom, milestones, gallery, nil, details };
   /** Photo pickers, shared with the first run. */
-  S.photoInput = { readFiles, fileButton, dropZone };
+  S.photoInput = { readFiles, fileButton, dropZone, toCover, toGallery, toPoster, swapGallery, GALLERY_MAX };
   /** Page element (data-field) → the panel field that edits it. */
   S.fieldFor = { name: 'name', tagline: 'tagline', bio: 'bio', number: 'number', heroPhoto: 'heroPhoto' };
 })();

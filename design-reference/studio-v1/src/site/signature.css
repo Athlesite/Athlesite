@@ -1,0 +1,229 @@
+/*
+ * Film "Signature": Astra's Refined Signature (explorations/astra-film/refined-signature-handoff), v1.15. Loaded after
+ * base.css and the look, only on pages with a Film section. Astra's values are kept as drawn; added to them:
+ *   - the athlete's font pairing: its weight, style and size step (--d-weight, --d-style, --d-scale). A look's own
+ *     pairing sets none of them, so there every size is exactly Astra's;
+ *   - rows without a link (the editor's unfinished rows, the invented examples): same design, no arrow, no hover;
+ *   - the duotone photo setting under the play buttons.
+ */
+#film{--face:var(--display);--wt:var(--d-weight,400);--fs:var(--d-style,normal);--sz:var(--d-scale,1);--case:uppercase;--track:0em;--round:5px;--lh:1.08;--big:calc(var(--sz)*clamp(36px,3.7vw,64px));--mid:calc(var(--sz)*clamp(23px,2.1vw,38px));--sm:calc(var(--sz)*clamp(20px,1.9vw,32px));--rule:color-mix(in srgb,var(--ink) 24%,var(--bg));--tone:var(--accent);--opposite:var(--on-accent);background:var(--bg);color:var(--ink);padding-block:clamp(30px,3.2vw,60px);scroll-margin-top:0}
+#film:focus{outline:none}
+#film .wrap{display:block}
+.af .strip{display:flex;align-items:baseline;justify-content:space-between;gap:18px;margin-bottom:clamp(22px,2vw,34px)}
+.af h2,.af .work{font:var(--fs) var(--wt) var(--big)/var(--lh) var(--face);letter-spacing:var(--track);text-transform:var(--case);overflow-wrap:anywhere;text-wrap:pretty}
+.af h2{font-size:calc(var(--sz)*clamp(52px,6.2vw,106px));line-height:.99;margin:0}
+.af .strip>span,.af .star,.af .rank{font:500 12px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase}
+.af .strip>span,.af .rank{color:var(--muted)}
+.af .star{display:flex;align-items:center;gap:9px;color:var(--accent-text)}
+.af .star:before{content:'';width:22px;height:2px;background:currentColor}
+.af .works,.af .others{display:grid;min-width:0}
+.af .take{display:flex;position:relative;min-height:56px;min-width:0;scroll-margin-block:85px 15px;isolation:isolate}
+.af .take:focus-visible{outline:3px solid var(--accent-text);outline-offset:5px;z-index:2}
+.af .work{font-size:var(--sm);display:block;min-width:0}
+.af .words{min-width:0;display:grid;gap:10px;align-content:center;justify-items:start;flex:1}
+.af .destination{display:inline-flex;align-items:center;gap:6px;font:500 14px/1.4 var(--sans);letter-spacing:-.015em;color:var(--ink);overflow-wrap:anywhere}
+.af .exit{width:1em;height:1em;flex:none}
+.af .launch{display:grid;place-items:center;width:62px;aspect-ratio:1;flex:none;border-radius:50%;background:#fff;color:#101114}
+.af .triangle{width:38%;height:38%}
+.af .signature{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(28px,5vw,88px);align-items:start}
+.af .signature .hero-take{flex-direction:column;gap:24px}
+.af .signature .hero-take .work{font-size:var(--big);text-wrap:balance}
+.af .signature .hero-take.verbose .work{font-size:var(--mid)}
+.af .signature .hero-take .destination{margin-top:4px;font-size:16px}
+.af .art{display:block;position:relative;overflow:hidden;background:var(--tone);color:var(--opposite);aspect-ratio:2.13;width:100%;border-radius:var(--round)}
+.af .print,.af .art img{position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
+.af .print{fill:currentColor;font:var(--fs) var(--wt) 290px/1 var(--face);text-anchor:middle;letter-spacing:-.015em}
+.af .art .launch{position:absolute;top:50%;left:8%;translate:0 -50%;width:clamp(58px,15%,105px);box-shadow:0 4px 24px #0002}
+.af .others{border-top:1px solid var(--rule)}
+.af .others .take{gap:clamp(15px,1.65vw,28px);align-items:center;border-bottom:1px solid var(--rule);padding-block:clamp(20px,2vw,38px)}
+.af .others .take>img{width:21%;aspect-ratio:1.45;object-fit:cover;border-radius:var(--round)}
+.af .others .take>.exit{width:23px;height:23px}
+.af .others .destination svg{display:none}
+.af .others .destination{color:var(--muted)}
+.af .signature.n1{display:block}
+.af .signature.n1 .hero-take{flex-direction:row;align-items:center;gap:5%}
+.af .signature.n1 .art{width:47%}
+.af .signature.n1 .hero-take .words{gap:20px}
+.af .signature.n8 .others .take{padding-block:15px}
+.look-highlight #film{--wt:var(--d-weight,900);--round:0px;--lh:1.02;--big:calc(var(--sz)*clamp(42px,4.6vw,70px));--sm:calc(var(--sz)*clamp(24px,2.4vw,38px));--mid:calc(var(--sz)*clamp(32px,3vw,47px))}
+.look-highlight .af .strip{border-block:3px solid var(--ink);padding-block:9px;align-items:center}
+.look-highlight .af .strip h2{font-size:calc(var(--sz)*clamp(45px,5.2vw,82px))}
+.look-highlight .af .art .launch{border-radius:0;transform:skewX(-8deg)}
+:is(.look-editorial,.look-portrait) #film{--face:var(--serif);--case:none;--track:-.024em;--lh:1.07;--round:0px;--sm:calc(var(--sz)*clamp(29px,2.6vw,46px));--big:calc(var(--sz)*clamp(43px,4.6vw,76px));--mid:calc(var(--sz)*clamp(34px,3.2vw,52px))}
+:is(.look-editorial,.look-portrait) .af .print{font-size:265px;font-style:italic}
+.look-editorial .af .strip{border-top:1px solid var(--ink);padding-top:17px}
+.look-editorial .af .strip h2{font-style:italic}
+.look-portrait #film{--max:1080px;--tone:#282621;--opposite:#fffcf5;--lh:1.12;--wt:var(--d-weight,500)}
+.look-portrait .af .strip{justify-content:center;align-items:center;flex-direction:column;gap:12px;margin-bottom:34px}
+.look-portrait .af .strip h2{font-size:calc(var(--sz)*clamp(46px,5vw,84px));font-style:italic}
+.look-portrait .af .art img,.look-portrait .af .take img{filter:grayscale(1)}
+.look-portrait .af .others .take{padding-block:23px}
+.look-portrait .af .print{color:#dfbd8d}
+.look-prospect #film{--face:var(--sans);--wt:620;--case:none;--track:-.04em;--lh:1.14;--big:clamp(30px,3vw,49px);--mid:clamp(22px,2vw,34px);--sm:clamp(19px,1.6vw,27px);--round:10px}
+.look-prospect .af .strip{border-top:3px solid var(--tone);padding-top:16px}
+.look-prospect .af .strip h2{font-size:clamp(32px,3vw,52px)}
+.look-prospect .af .print{font-size:220px;font-weight:750}
+.look-prospect .af .others .take{padding-block:20px}
+@media(max-width:1050px){
+ .af .others .take{padding-block:18px;gap:13px}
+ .af .others .take:has(img) .rank{display:none}
+ .af .others .take>.exit{width:18px;height:18px}
+}
+@media(max-width:700px){
+ #film{padding-block:24px 40px;--gutter:clamp(17px,5vw,28px)}
+ .af .strip,.look-portrait .af .strip{flex-direction:row;justify-content:space-between;align-items:center;gap:10px;margin-bottom:20px}
+ .af .strip h2,.look-portrait .af .strip h2{font-size:calc(var(--sz)*43px)}
+ .af .strip>span{font-size:11px}
+ .af .signature,.af .signature.n1{display:block}
+ .af .signature .hero-take,.af .signature.n1 .hero-take{flex-direction:column;align-items:stretch;gap:18px}
+ .af .signature.n1 .art{width:100%}
+ .af .signature .hero-take .words,.af .signature.n1 .hero-take .words{gap:8px}
+ .af .signature .hero-take .work{font-size:min(var(--sz)*9vw,var(--big))}
+ .af .signature .hero-take.verbose .work{font-size:min(var(--sz)*7.2vw,var(--mid))}
+ .af .signature .hero-take .destination{margin-top:2px;font-size:14px}
+ .af .others{margin-top:21px}
+ .af .signature .art{aspect-ratio:2.58}
+ .af .signature .art .launch{width:clamp(48px,14vw,65px)}
+ .af .signature .art:has(img){aspect-ratio:2.24}
+ #film .others .take{padding-block:16px}
+ .af .others .words{gap:5px}
+ .af .others .work{--row:min(var(--sz)*6.4vw,var(--sm))}
+ .af .others .take>img{width:22%;aspect-ratio:1.1}
+ .af .star{font-size:11px}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html:not([data-motion]) .af :is(.exit,.launch,.print,.art img){transition:transform .28s cubic-bezier(.2,.7,.2,1)}
+ html:not([data-motion]) .af a.take:hover .exit{transform:translate(2px,-2px)}
+ html:not([data-motion]) .af a.take:hover :is(.print,.art img){transform:scale(1.025)}
+ html:not([data-motion]) .af a.take:hover .launch{transform:scale(1.06)}
+}
+@media(forced-colors:active){.af .take{border:1px solid LinkText}}
+
+.af .destination .verb{margin-right:-.2em}
+
+@media(max-width:360px){
+ .af .signature .art{aspect-ratio:2.8}
+ .af .strip{margin-bottom:15px}
+ #film .others .take{padding-block:13px}
+ .af .signature .hero-take{gap:14px}
+ .af .others{margin-top:16px}
+}
+
+@media(prefers-reduced-motion:reduce){
+ #film *,#film *::before,#film *::after{animation:none!important;transition:none!important}
+}
+
+
+/* Refined only. The whole link stays active while its artwork settles. */
+#film.v2 .art{isolation:isolate;border-radius:var(--round)}
+#film.v2 .print{font-size:calc(var(--mk)*302px);pointer-events:none}
+#film.v2 .art .launch{width:clamp(54px,13%,84px);box-shadow:0 2px 10px #0001}
+#film.v2 .byline{position:absolute;left:5%;bottom:7%;font:550 clamp(10px,.8vw,13px)/1.2 var(--mono);letter-spacing:.14em;text-transform:uppercase}
+#film.v2 .art:has(img) .byline{display:none}
+#film.v2 .art:has(img) .print{visibility:hidden}
+#film.v2 .seal{position:absolute;right:4%;bottom:6%;font:var(--wt) 40px/1 var(--face);color:white;text-shadow:0 1px 9px #000b}
+.look-cinematic #film.v2 .art{border-radius:4px}
+.look-editorial #film.v2 .art{outline:1px solid color-mix(in srgb,var(--opposite) 53%,transparent);outline-offset:-9px}
+.look-editorial #film.v2 .print{font-size:calc(var(--mk)*183px)}
+.look-editorial #film.v2 .byline{font:italic 400 calc(var(--sz)*clamp(18px,1.7vw,26px))/1.1 var(--serif);letter-spacing:0;text-transform:none}
+.look-portrait #film.v2 .art{background:#211e1c}
+.look-portrait #film.v2 .print{font-size:calc(var(--mk)*262px);font-weight:400}
+.look-portrait #film.v2 .byline{color:#f0d1a2}
+.look-portrait #film.v2 .art .launch{background:#faecd6}
+.look-highlight #film.v2 .print{font-size:calc(var(--mk)*311px);letter-spacing:-.04em}
+.look-highlight #film.v2 .byline{font:var(--fs) var(--d-weight,800) max(11px,calc(var(--sz)*clamp(17px,1.5vw,25px)))/1 var(--display);letter-spacing:.02em}
+.look-prospect #film.v2 .print{font-size:201px;font-weight:850;letter-spacing:-.075em}
+.look-prospect #film.v2 .byline{bottom:23%;left:7%}
+#film.v2 .others .take{gap:clamp(14px,1.5vw,25px);padding-inline:2px 8px}
+#film.v2 .others .take>.exit{width:20px;height:20px;color:var(--muted)}
+#film.v2 .cue{width:clamp(38px,3.6vw,58px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;flex:none;position:relative;isolation:isolate;background:color-mix(in srgb,var(--accent) 14%,var(--bg));color:var(--accent-text)}
+#film.v2 .cue::before{content:'';position:absolute;inset:0;z-index:-1;opacity:0;background:var(--accent);border-radius:inherit}
+#film.v2 .cue svg{width:38%;height:38%}
+#film.v2 .still{position:relative;overflow:hidden;border-radius:var(--round);width:22%;aspect-ratio:1.55}
+#film.v2 .still img{position:absolute;width:100%;height:100%;object-fit:cover}
+#film.v2 .still .cue{position:absolute;left:50%;top:50%;translate:-50% -50%;width:34px;background:#08090cc9;color:#fff}
+.look-highlight #film.v2 .cue{border-radius:0;transform:skewX(-8deg)}
+.look-prospect #film.v2 .cue{border-radius:9px}
+:is(.look-editorial,.look-portrait) #film.v2 .cue{background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 60%,var(--bg))}
+#film.v2 .others .words{gap:8px}
+#film.v2 .others a.take:is(:hover,:focus-visible)>.exit{color:var(--accent-text)}
+#film.v2 .others a.take:is(:hover,:focus-visible) .cue{color:var(--on-accent)}
+#film.v2 .others a.take:is(:hover,:focus-visible) .cue::before{opacity:1}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html:not([data-motion]) #film.v2 .cue::before{transition:opacity .2s}
+ html:not([data-motion]) #film.v2 .stamp,html:not([data-motion]) #film.v2 .cue svg{transform-box:fill-box;transform-origin:center}
+ html:not([data-motion]) #film.v2 .cue svg{transition:transform .22s}
+ html:not([data-motion]) #film.v2 a.take:hover .cue svg{transform:scale(1.13)}
+ html:not([data-motion]) #film.v2 a.hero-take:hover .print{transform:none}
+}
+@media(max-width:900px){
+ #film.v2 .others .take{gap:12px;padding-inline:0 3px}
+ #film.v2 .others .take>.exit{width:17px;height:17px}
+ #film.v2 .still{aspect-ratio:1.2}
+ #film.v2 .still .cue{width:28px}
+ #film.v2 .byline{font-size:10px;letter-spacing:.085em}
+ .look-editorial #film.v2 .byline{font-size:calc(var(--sz)*16px);bottom:10%}
+ .look-highlight #film.v2 .byline{font-size:max(10px,calc(var(--sz)*14px))}
+ #film.v2 .art .launch{width:clamp(46px,13%,56px)}
+ #film.v2 .others .words{gap:5px}
+ #film.v2 .cue{width:35px}
+ #film.v2 .seal{font-size:28px}
+}
+@media(max-width:480px){
+ .look-editorial #film.v2 .art{outline-offset:-5px}
+ #film.v2 .byline{left:6%;bottom:8%}
+ .look-prospect #film.v2 .byline{bottom:19%;left:5%}
+ #film.v2 .others .take{gap:12px}
+ #film.v2 .others .work{--row:min(var(--sz)*6.1vw,var(--sm))}
+}
+@media(max-width:360px){#film.v2 .others .take{gap:10px}#film.v2 .cue{width:31px}.look-prospect #film.v2 .byline{font-size:9px}}
+@media(forced-colors:active){#film.v2 .cue{outline:1px solid LinkText}}
+
+@media(max-width:700px){
+ .look-highlight #film.v2 .others .work{--row:min(var(--sz)*5.65vw,var(--sz)*23px)}
+ #film.v2 .others .words{gap:6px}
+ #film.v2 .byline{max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+#film.v2 .art:has(img) .seal{background:#121417ce;color:#fff;font-size:24px;padding:6px 8px;border-radius:3px}
+.look-portrait #film.v2 .seal,.look-editorial #film.v2 .seal{font-style:italic}
+
+@media(prefers-reduced-motion:no-preference){
+ #film.v2 .before-entry .stamp{opacity:.35}
+ #film.v2 .before-entry .impression{opacity:.08}
+}
+
+
+#film.v2 .still:not(:has(img)){display:contents}
+#film.v2 .art:not(:has(img)) .seal{display:none}
+
+/* The duotone tint (base.css) sits on the photo, never on the controls over it */
+.photo-duotone #film.v2 :is(.launch,.seal,.still .cue){z-index:1}
+
+/* ── Added to Astra's version in our build ── */
+/* A pairing set small (Arena, Premiere) keeps a mark that fills its artwork, centered like the look's own. */
+#film{--mk:calc(var(--sz)*.6 + .4)}
+#film.v2 .mid{transform:translateY(calc((var(--mk) - 1)*110px))}
+.look-editorial #film.v2 .mid{transform:translateY(calc((var(--mk) - 1)*58px))}
+/* The name under the mark never runs into the mark. */
+#film.v2 .byline{max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Titles in the list stay readable in every pairing. */
+#film.v2 .others .work{font-size:max(16px,var(--row,var(--sm)))}
+/* Portrait's foil is gold until the athlete picks a color of their own; then it's that color, lit the same way. */
+.look-portrait.own-accent #film.v2 .foil-a{stop-color:color-mix(in oklab,var(--accent) 88%,#fff)}
+.look-portrait.own-accent #film.v2 .foil-b{stop-color:color-mix(in oklab,var(--accent) 22%,#fff)}
+.look-portrait.own-accent #film.v2 .foil-c{stop-color:color-mix(in oklab,var(--accent) 62%,#fff)}
+.look-portrait.own-accent #film.v2 :is(.print,.byline){color:color-mix(in oklab,var(--accent) 34%,#fff)}
+.look-portrait.own-accent #film.v2 .art .launch{background:color-mix(in oklab,var(--accent) 12%,#fff)}
+/* Where the parts turn from while they arrive (site.js) */
+.look-portrait #film.v2 .impression{transform-origin:462px 165px}
+#film.v2 .glint{transform-origin:608px 56px}
+/* Small phones: the play button sits clear of the name under it. */
+@media(max-width:480px){#film.v2 .art:not(:has(img)) .launch{top:43%}}
+/* Two videos: the first lies across like a single one and the second runs under it, so the right side isn't left empty. */
+@media(min-width:701px){
+ .af .signature.n2{display:block}
+ .af .signature.n2 .hero-take{flex-direction:row;align-items:center;gap:5%}
+ .af .signature.n2 .art{width:47%}
+ .af .signature.n2 .hero-take .words{gap:16px}
+ .af .signature.n2 .others{margin-top:clamp(24px,2.6vw,40px)}
+}

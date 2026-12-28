@@ -39,6 +39,9 @@ const TESTS = [
   ['studio-safety', drive('studio-safety.js', 'studio.html'), [DESK, PHONE]], // v1.10: Astra's six must-fix findings + the Publish double click
   ['studio-moments', drive('studio-moments.js', 'studio.html'), [DESK, PHONE]], // a page going live; Undo/Redo show what came back
   ['folio', drive('folio.js', 'studio.html'), [DESK, PHONE, [820, 1180], [1280, 600]]], // v1.14: never moves the page, half the scrolling, arrows and keys, whole photos
+  ['film', drive('film.js', 'studio.html'), [DESK, PHONE, [820, 1180], [320, 568]]], // v1.15: Film Signature, every look: links, privacy, initials, one entrance, editing
+  ['studio-drops', drive('studio-drops.js', 'studio.html?ex=jordan-bell'), [DESK, PHONE]], // v1.15: "Not public yet", Preview says what's missing, photos dropped or pasted anywhere
+  ['studio-fit', drive('studio-fit.js', 'studio.html?ex=jordan-bell'), [DESK, PHONE]], // v1.15: photos fitted to keep the athlete in frame, scored on our own 51
   ['people', drive('people.js', 'studio.html'), [DESK, PHONE]], // an athlete pasting real-life text; a visitor with a weak signal, huge text or no fonts
   ['studio-hardening', drive('studio-hardening.js', 'studio.html?ex=jordan-bell'), [DESK, PHONE]], // the 2026-12-23 sweep: odd files, photos, colors, small shapes
   ['studio-sweep', drive('studio-sweep.js', 'studio.html'), [DESK, PHONE]], // Codex's 2026-12-22 bug sweep, every finding replayed

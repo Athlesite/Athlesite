@@ -85,12 +85,6 @@
         </div></section>`;
       },
 
-      film(c, D) {
-        // Narrow label like every other section; the film itself keeps a wider frame.
-        return D.film(c).replace(/<div class="wrap">\s*<h2 class="sec-title" data-reveal>(.*?)<\/h2>/,
-          (m, title) => `<div class="wrap narrow"><h2 class="sec-title" data-reveal>${title}</h2></div><div class="wrap pt-film">`);
-      },
-
       details(c, D) {
         const { esc } = c.h;
         return `<section class="sec s-details" id="details" data-section="details"><div class="wrap narrow">

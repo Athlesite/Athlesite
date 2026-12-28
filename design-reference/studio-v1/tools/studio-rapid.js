@@ -12,7 +12,7 @@ module.exports = async (t) => {
       r = await t.ev(`
         const f=document.querySelector('.pv-frame.is-front');
         const actual=(f._html||'').replace(/<style id="studio-css">[\\s\\S]*?<\\/style>/,'').replace(' class="studio-settle"','');
-        const expected=Athlesite.renderSite(Athlesite.studio.photos.resolve(Athlesite.studio.store.get()),{intro:'never',prompts:!document.body.classList.contains('is-visitor')});
+        const expected=Athlesite.renderSite(Athlesite.studio.photos.resolve(Athlesite.editView(Athlesite.studio.store.get())),{intro:'never',prompts:!document.body.classList.contains('is-visitor')});
         const screens=document.querySelectorAll('.panel-screens .screen').length;
         return {same: actual===expected, screens, look: Athlesite.studio.store.get().design.look, body: f.contentDocument.body.className};`);
     } while (!r.same && Date.now() - t0 < 6000);

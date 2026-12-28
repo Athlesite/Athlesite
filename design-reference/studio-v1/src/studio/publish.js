@@ -48,43 +48,113 @@
     return { ok: true, msg: `athlesite.com/${slug} is available.` };
   }
 
-  // What a visitor gets, from the same projection and sections as the visitor view (Astra B11): real values,
-  // what the athlete hid themselves, and what stays private in the Studio for now.
-  function whatShows(p) {
-    const v = A.publicView(p), d = v.data, look = (A.LOOKS || {})[v.design.look];
-    const secs = A.visibleSections ? A.visibleSections(v, look && look.order) : [];
-    const filled = (x) => Array.isArray(x) ? x.length > 0 : !!(x && String(x).trim());
-    const sport = d.sport && d.sport !== 'other' && A.SPORTS[d.sport] ? A.SPORTS[d.sport].label : '';
-    const words = String(d.bio || '').trim().split(/\s+/).filter(Boolean).length;
-    const films = secs.includes('film') ? d.highlightLinks.length : 0;
-    const shown = [
-      A.fullName(d), [sport, d.position].filter(Boolean).join(' · '), d.classYear && `Class of ${d.classYear}`, A.location(d),
-      [d.heightIn ? A.heightLabel(d.heightIn) : '', d.weightLb ? `${d.weightLb} lb` : ''].filter(Boolean).join(' · '),
-      d.heroPhotoUrl && 'Your cover photo',
-      secs.includes('story') && words && `Your bio (${words} ${words === 1 ? 'word' : 'words'})`,
-      films && `${films} film ${films === 1 ? 'link' : 'links'}`,
-    ].filter(Boolean);
-    const src = p.data;
-    const byYou = [['story', 'Your bio', filled(src.bio)], ['film', 'Film', filled(src.highlightLinks)], ['details', src.heightIn || src.weightLb ? 'Details (with your height and weight)' : 'Details', true]]
-      .filter(([k, , has]) => has && p.design.hidden.includes(k)).map((x) => x[1]);
-    const broken = src.highlightLinks.filter((x) => (x.label || x.url) && !d.highlightLinks.some((y) => y.url === x.url && y.label === x.label)).length;
-    const hidden = [
-      ['stats', filled(src.stats)], ['results', filled(src.results)], ['milestones', filled(src.milestones)], ['gallery', filled(src.gallery)],
-      ['your own section', filled(src.custom && src.custom.body)], ['contact', filled(src.recruitingContact)], ['social links', Object.values(src.social || {}).some(filled)],
-      ['recruiting profiles', filled(src.profileLinks)], ['school or team', filled(src.schoolOrTeam)], ['number', filled(src.jerseyNumber) && A.sportOf(src).number !== false],
-      ['tagline', filled(src.tagline)], ['GPA and major', filled(src.gpa) || filled(src.intendedMajor)], ['NIL', src.nilOpen || filled(src.nilOffers)],
-    ].filter((x) => x[1]).map((x) => x[0]);
-    return { shown, byYou, hidden, broken };
+  /**
+   * Everything a visitor gets, in words the athlete can check, from the same public copy the page is made of (Astra B11).
+   * One row for each thing: [key, name, what it says]. v1.15 (CFul: "make sure the publish review clearly shows them
+   * what's going public"): the real words and numbers, not only that a section is there.
+   */
+  function rowsOf(v) {
+    const d = v.data, look = (A.LOOKS || {})[v.design.look], secs = A.visibleSections ? A.visibleSections(v, look && look.order) : [], on = (k) => secs.includes(k);
+    const t = (x) => String(x || '').trim(), join = (list, by = ', ') => list.map(t).filter(Boolean).join(by), many = (n, one, more) => `${n} ${n === 1 ? one : more || one + 's'}`;
+    const cut = (x, n = 110) => (t(x).length > n ? t(x).slice(0, n).replace(/\s+\S*$/, '') + '…' : t(x));
+    const sport = d.sport && d.sport !== 'other' && A.SPORTS[d.sport] ? A.SPORTS[d.sport].label : '', cat = A.sportOf(d), college = d.level === 'college';
+    const titles = A.sectionTitles ? A.sectionTitles(v) : {};
+    const status = [d.level === 'hs' && d.recruitingStatus === 'open' && 'Open to recruiting', d.level === 'hs' && d.recruitingStatus === 'committed' && (t(d.committedTo) ? `Committed to ${t(d.committedTo)}` : 'Committed'),
+      college && d.transferPortal && 'In the transfer portal', college && d.draftEligible && 'Draft eligible'];
+    const own = (cat.details || []).map((x) => d.sportDetails && t(d.sportDetails[x.key]) && `${x.label}: ${t(d.sportDetails[x.key])}`);
+    const social = { instagram: 'Instagram', twitter: 'X', tiktok: 'TikTok', youtube: 'YouTube', hudl: 'Hudl', website: 'Website' };
+    return [
+      ['photo', 'Cover photo', d.heroPhotoUrl && join(['Yes', d.heroPhotoAlt && `described as “${cut(d.heroPhotoAlt, 60)}”`])],
+      ['name', 'Name', A.fullName(d)],
+      ['sport', 'Sport', join([sport, d.position, cat.number !== false && t(d.jerseyNumber) && `No. ${t(d.jerseyNumber)}`], ' · ')],
+      ['school', college || d.level === 'hs' ? 'School' : 'Team', join([d.schoolOrTeam, d.level === 'pro' && d.league, d.level === 'hs' && t(d.classYear) && `Class of ${d.classYear}`,
+        college && join([d.redshirt && 'Redshirt', d.academicYear], ' '), college && t(d.eligibility) && `${d.eligibility} left`, college && d.division, college && d.conference], ' · ')],
+      ['headline', 'Headline', d.tagline],
+      ['home', 'Hometown', A.location(d)],
+      ['size', 'Height, weight', join([d.heightIn ? A.heightLabel(d.heightIn) : '', d.weightLb ? `${d.weightLb} lb` : ''], ' · ')],
+      ['grades', 'GPA and major', join([d.gpa, d.intendedMajor], ' · ')],
+      ['more', 'More details', join(own, ' · ')],
+      ['recruiting', 'Recruiting', join(status)],
+      ['film', 'Film', on('film') && join(d.highlightLinks.map((x, i) => t(x.label) || `Video ${i + 1}`))],
+      ['stats', titles.stats && !/stat/i.test(titles.stats) ? `Stats (${titles.stats})` : 'Stats', on('stats') && join(d.stats.filter((x) => t(x.value)).map((x) => `${t(x.label)} ${t(x.value)}`.trim()))],
+      ['results', 'Results', on('results') && many(d.results.filter((r) => Object.values(r).some((x) => typeof x === 'string' && t(x))).length, 'result')],
+      ['story', 'Story', on('story') && `“${cut(d.bio)}” (${many(t(d.bio).split(/\s+/).length, 'word')})`],
+      ['custom', 'Your section', on('custom') && `${t(d.custom.title)}: “${cut(d.custom.body, 80)}”`],
+      ['milestones', 'Milestones', on('milestones') && join(d.milestones.filter((x) => t(x.title)).map((x) => x.title))],
+      ['nil', 'NIL', on('nil') && join([`Open to ${d.level === 'pro' || d.level === 'amateur' ? 'partnerships' : 'NIL deals'}`, d.nilInterests && `“${cut(d.nilInterests, 80)}”`, join(d.nilOffers), join(d.nilAudience.filter((x) => t(x.value)).map((x) => `${t(x.label)} ${t(x.value)}`.trim())), d.nilPartners.length && `worked with ${join(d.nilPartners)}`], ' · ')],
+      ['profiles', 'Profiles', join(d.profileLinks.map((x) => A.links && A.links.siteOf(x.url)))],
+      ['social', 'Social', join(Object.keys(social).map((k) => t(d.social[k]) && `${social[k]} ${k === 'website' ? t(d.social[k]) : '@' + t(d.social[k]).replace(/^@/, '')}`))],
+    ].filter((r) => r[2]);
   }
 
-  function reviewHtml(p) {
-    const { shown, byYou, hidden, broken } = whatShows(p);
-    return `<h3 class="pub-h">What visitors will see</h3>
-      ${shown.length ? `<ul class="pub-list">${shown.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : String(p.data.firstName || '').trim() ? '<p class="pub-note">Only your name so far. Add more in the editor any time.</p>' : ''}
-      <p class="pub-note">Your bio, photo and film titles are public. Check them for school names, contact details or anything you’d rather keep private.</p>
+  // An email address or a phone number typed into something public. How to reach them stays off the page, so the review
+  // points at the ones they wrote in themselves.
+  // Shaped like a number people dial, so "2023 2024 2025" and race times don't set it off.
+  const REACH = /[^\s@]+@[^\s@]+\.[a-z]{2,}|(?:^|\D)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)|\+\d[\d\s().-]{7,}\d/i;
+  function reachIn(v) {
+    const d = v.data, has = (...x) => x.some((s) => REACH.test(String(s || '')));
+    return [has(d.bio) && 'Story', has(d.custom.title, d.custom.body) && 'Your section', has(d.tagline) && 'Headline', has(d.nilInterests, ...d.nilOffers, ...d.nilPartners) && 'NIL',
+      has(...d.milestones.flatMap((x) => [x.title, x.detail])) && 'Milestones', has(...d.stats.flatMap((x) => [x.label, x.value, x.context])) && 'Stats', has(...d.highlightLinks.map((x) => x.label)) && 'Film',
+      has(d.schoolOrTeam, d.heroPhotoAlt, d.intendedMajor) && 'Cover or Details'].filter(Boolean);
+  }
+
+  /** What the athlete filled in that visitors won't get: not public yet, hidden by them, or never shown. */
+  function heldBack(p) {
+    const src = p.data, d = A.publicView(p).data, off = (k) => p.design.hidden.includes(k), filled = (x) => (Array.isArray(x) ? x.length > 0 : !!(x && String(x).trim()));
+    const names = { film: 'Film', stats: 'Stats', results: 'Results', story: 'Story', custom: 'Your section', milestones: 'Milestones', nil: 'NIL', details: 'Details' };
+    return {
+      notYet: [filled(src.gallery) && !off('gallery') && 'gallery', !off('film') && src.highlightLinks.some((x) => x.poster) && 'video pictures'].filter(Boolean),
+      byYou: Object.keys(names).filter((k) => off(k) && A.sectionHasContent(k, src)).map((k) => names[k]),
+      contact: filled(src.recruitingContact) || (src.nilOpen && filled(src.nilContact)),
+      broken: off('film') ? 0 : src.highlightLinks.filter((x) => (x.label || x.url) && !d.highlightLinks.some((y) => y.url === x.url && y.label === x.label)).length,
+    };
+  }
+  /** One line for Preview: what's filled in but missing from the page, and why ('' when nothing is). */
+  S.leftOut = (p) => {
+    const { notYet, byYou, contact } = heldBack(p);
+    return [notYet.length ? `Not public yet, so visitors won’t see: ${notYet.join(', ')}.` : '', byYou.length ? `Hidden by you: ${byYou.join(', ')}.` : '', contact ? 'Your contact details never show.' : ''].filter(Boolean).join(' ');
+  };
+
+  const table = (rows) => `<dl class="pub-rows">${rows.map(([, name, words, tag]) => `<div><dt>${esc(name)}${tag ? `<span class="pub-tag">${tag}</span>` : ''}</dt><dd>${esc(words)}</dd></div>`).join('')}</dl>`;
+  /** First, above the list: Publish is always in reach, so this can't wait at the bottom. */
+  function reachHtml(p) {
+    const reach = reachIn(A.publicView(p));
+    return reach.length ? `<p class="pub-need">There’s an email address or phone number in: ${esc(reach.join(', '))}. Everyone will be able to see it.</p>` : '';
+  }
+  function warnings(p) {
+    const { notYet, byYou, contact, broken } = heldBack(p);
+    return `${broken ? `<p class="pub-note">${broken} film ${broken === 1 ? 'row has' : 'rows have'} no working link yet, so ${broken === 1 ? 'it doesn’t' : 'they don’t'} show.</p>` : ''}
+      ${notYet.length ? `<p class="pub-note">Not public yet, so visitors won’t see: ${esc(notYet.join(', '))}.</p>` : ''}
       ${byYou.length ? `<p class="pub-note">Hidden by you: ${esc(byYou.join(', '))}.</p>` : ''}
-      ${broken ? `<p class="pub-note">${broken} film ${broken === 1 ? 'row has' : 'rows have'} no working link yet, so ${broken === 1 ? 'it doesn’t' : 'they don’t'} show.</p>` : ''}
-      ${hidden.length ? `<p class="pub-note">Private for now, only you can see: ${esc(hidden.join(', '))}.</p>` : ''}`;
+      ${contact ? '<p class="pub-note">Your contact details stay private.</p>' : ''}`;
+  }
+
+  /** Before the first publish: everything that goes public. */
+  function reviewHtml(p) {
+    const rows = rowsOf(A.publicView(p));
+    return `<h3 class="pub-h">Going public</h3>
+      ${reachHtml(p)}
+      ${rows.length ? table(rows) : ''}
+      ${rows.length > 1 || !String(p.data.firstName || '').trim() ? '' : '<p class="pub-note">Only your name so far. Add more in the editor any time.</p>'}
+      ${warnings(p)}
+      <p class="pub-note">Don’t want something here? Hide its section with the eye, or empty the box.</p>`;
+  }
+
+  /** Before later publishes: what changes for visitors, against what is live now. */
+  function changesHtml(p, liveView) {
+    const now = A.publicView(p), was = new Map(rowsOf(liveView).map((r) => [r[0], r])), rows = rowsOf(now), have = new Set(rows.map((r) => r[0])), same = (k, a, b) => JSON.stringify(k(a)) === JSON.stringify(k(b));
+    // A row's words can be cut short or only counted, so a change is looked for in the fields themselves.
+    const parts = { photo: (d) => [d.heroPhotoUrl, d.heroPhotoPositionX, d.heroPhotoPositionY, d.heroPhotoZoom, d.heroPhotoAlt], film: (d) => d.highlightLinks, stats: (d) => d.stats, results: (d) => [d.results, d.resultsTitle, d.resultColumns], story: (d) => d.bio, custom: (d) => d.custom,
+      milestones: (d) => d.milestones, nil: (d) => [d.nilOpen, d.nilInterests, d.nilOffers, d.nilAudience, d.nilPartners], profiles: (d) => d.profileLinks };
+    const out = [
+      ...rows.filter((r) => !was.has(r[0])).map((r) => [...r, 'New']),
+      ...rows.filter((r) => was.has(r[0]) && (was.get(r[0])[2] !== r[2] || (parts[r[0]] && !same(parts[r[0]], now.data, liveView.data)))).map((r) => [...r, 'Changed']),
+      ...[...was.values()].filter((r) => !have.has(r[0])).map((r) => [r[0], r[1], 'Comes off your page', 'Removed']),
+    ];
+    const order = (v) => { const look = (A.LOOKS || {})[v.design.look]; return A.visibleSections(v, look && look.order).filter((k) => !(A.PRIVATE_SECTIONS || []).includes(k)); };
+    const kept = (a, b) => order(a).filter((k) => order(b).includes(k)).join(), style = (v) => JSON.stringify(Object.assign({}, v.design, { hidden: 0, order: 0, layout: Object.assign({}, v.design.layout, { gallery: '' }) }));
+    if (style(now) !== style(liveView) || kept(now, liveView) !== kept(liveView, now)) out.push(['design', 'Design', 'The look, colors, layout or order of your page', 'Changed']);
+    return `<h3 class="pub-h">What changes for visitors</h3>${reachHtml(p)}${out.length ? table(out) : '<p class="pub-note">Small changes to your page.</p>'}${warnings(p)}`;
   }
 
   function attach(button, { get, setSlug, visit, subscribe, editName }) {
@@ -192,7 +262,7 @@
         ${reviewHtml(p)}
         <button type="button" class="link-btn pub-visit">See it as a visitor</button>
         ${hasName() ? '' : needName}
-        <div class="pub-actions"><button type="button" class="btn btn-go pub-go">Publish</button><button type="button" class="fr-skip pub-cancel">Not yet</button></div>
+        <div class="pub-actions pub-stick"><button type="button" class="btn btn-go pub-go">Publish</button><button type="button" class="fr-skip pub-cancel">Not yet</button></div>
         <p class="pub-proto">Prototype: nothing goes online. The example pages’ names count as taken.</p>
       </div>`;
       const input = dlg.querySelector('#pub-slug'), out = dlg.querySelector('.pub-check'), go = dlg.querySelector('.pub-go');
@@ -243,9 +313,10 @@
           <div class="pub-head"><h2 id="pub-title">${title || 'Publish your changes?'}</h2>${closeBtn}</div>
           <p class="pub-sub">Your page is live. The changes you’ve made since are private until you publish them.</p>
           ${changed ? CHANGED : ''}
+          ${changesHtml(get(), publishedView)}
           <button type="button" class="link-btn pub-visit">See the changes as a visitor</button>
           ${hasName() ? '' : needName}
-          <div class="pub-actions"><button type="button" class="btn btn-go pub-go pub-go-changes"${hasName() ? '' : ' disabled'}>Publish changes</button><button type="button" class="fr-skip pub-later">Not yet</button></div>
+          <div class="pub-actions pub-stick"><button type="button" class="btn btn-go pub-go pub-go-changes"${hasName() ? '' : ' disabled'}>Publish changes</button><button type="button" class="fr-skip pub-later">Not yet</button></div>
           <h3 class="pub-h pub-h-live">Share your live page (without these changes)</h3>
           <p class="pub-livenow"><i aria-hidden="true"></i>Live now · ${esc((A.fullName && A.fullName(shared().data)) || 'your page')}</p>
           ${shareBlock()}

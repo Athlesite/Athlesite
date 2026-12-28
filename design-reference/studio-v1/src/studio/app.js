@@ -114,6 +114,7 @@
   // data-item lists on the page → the section that edits them and the field to put the cursor in.
   const ITEM_SECTION = { stats: 'stats', highlightLinks: 'film', results: 'results', milestones: 'milestones', gallery: 'gallery' };
   const ITEM_FIELD = { stats: 'value', highlightLinks: 'label', results: 'a', milestones: 'title', gallery: 'caption' };
+  let openScreen = 'home';
   const preview = S.createPreview($('#canvas'), {
     onPick: ({ section, field, item }) => {
       if (narrow() && panelEl.dataset.sheet === 'peek') setSheet('half');
@@ -131,11 +132,31 @@
     },
     onKey: (e) => keys(e),
     onReady: () => document.body.classList.add('is-ready'),
+    drop: {
+      over: (spot, dt) => S.drops.over(spot, dt),
+      on(spot, dt) {
+        const f = [...dt.files].find(S.files.looksLikePageFile);
+        if (f) return openPage(f); // a saved page opens wherever it's dropped
+        if (S.drops.isWebPicture(dt)) return toast(S.drops.NOT_A_FILE, { error: true });
+        if (!dt.files.length) return;
+        if (!spot) return toast('Go back to Edit to add photos.', { error: true });
+        S.drops.put(S.drops.resolve(spot, dt.files.length), dt.files);
+      },
+      paste: (e) => S.drops.paste(e, spotOfScreen(document.activeElement)),
+    },
   });
+  /** Where a photo would go from the tools: the section that's open, or the row or video under the pointer. */
+  function spotOfScreen(el) {
+    const row = el && el.closest && el.closest('.sec-row');
+    if (row) return { section: row.dataset.key };
+    const key = openScreen.startsWith('section:') ? openScreen.slice(8) : '', video = key === 'film' && el && el.closest && el.closest('.list-row');
+    return { section: key, item: video ? `highlightLinks:${[...video.parentElement.children].indexOf(video)}` : '' };
+  }
   // Astra A4. Move between tools without losing sheet height.
   const jump = document.createElement('select');
   jump.className = 'tool-jump'; jump.setAttribute('aria-label','Jump to another section');
   const panel = S.createPanel($('#panel-inner'), { preview, announce, onScreen(id) {
+    openScreen = id;
     if (S.phoneDock) S.phoneDock.screen(id);
     if (narrow() && id !== 'home' && panelEl.dataset.sheet === 'peek') setSheet('half');
     jump.hidden = id === 'home';
@@ -179,6 +200,23 @@
   smallWrap.append(small.el);
   // Its own strip above the page on phones (visitor view only), so it never sits on the page (Astra B06).
   $('#canvas').before(smallWrap);
+  // v1.15: Preview says what it leaves out and why. A line above the page on computers; on phones a button in the
+  // strip above, and the same words once when Preview opens.
+  const left = document.createElement('p');
+  left.className = 'pv-left'; left.hidden = true;
+  $('#canvas').append(left);
+  const leftBtn = document.createElement('button');
+  leftBtn.type = 'button'; leftBtn.className = 'link-btn pv-left-btn'; leftBtn.textContent = 'What’s missing?'; leftBtn.hidden = true;
+  smallWrap.append(leftBtn);
+  leftBtn.addEventListener('click', () => toast(left.textContent, { long: true }));
+  function syncLeft() {
+    const words = document.body.classList.contains('is-visitor') && S.leftOut ? S.leftOut(store.get()) : '';
+    left.textContent = words; left.hidden = !words; leftBtn.hidden = !words;
+    preview.setTopBar(words && !narrow() ? left.offsetHeight : 0);
+    return words;
+  }
+  addEventListener('resize', () => { if (!left.hidden) syncLeft(); });
+  store.subscribe(() => syncLeft());
 
   let sheetBeforeVisit = '';
   const showMode = (v) => {
@@ -194,7 +232,9 @@
     }
     announce(v === 'visitor' ? 'Viewing as a visitor: only what your published page shows. Clicks work like on your real page.' : 'Editing. Click anything on your page to change it.');
     // Visitor view shows the draft as it would be published, so say so when it differs from the live page (Astra T23).
-    if (v === 'visitor' && S.publishState && S.publishState.pending() && S.toast) S.toast('Public preview, with changes you haven’t published yet.');
+    const waiting = v === 'visitor' && S.publishState && S.publishState.pending() ? 'Public preview, with changes you haven’t published yet.' : '';
+    const missing = syncLeft();
+    if (waiting || (missing && narrow())) toast([waiting, narrow() ? missing : ''].filter(Boolean).join(' '), { long: narrow() && !!missing });
   };
   const mode = S.ui.Seg({ label: 'Preview mode', onPick: showMode });
   mode.items([{ id: 'edit', label: 'Edit' }, { id: 'visitor', label: 'Preview' }]);
@@ -288,7 +328,7 @@
   // — Toast: a short confirmation (saved, opened) or problem, also read out to screen readers —
   const toastEl = $('#toast');
   let toastTimer = 0;
-  function toast(msg, { error = false } = {}) {
+  function toast(msg, { error = false, long = false } = {}) {
     clearTimeout(toastTimer);
     toastEl.hidden = true;
     toastEl.textContent = msg;
@@ -296,7 +336,7 @@
     void toastEl.offsetWidth;
     toastEl.hidden = false;
     announce(msg);
-    toastTimer = setTimeout(() => (toastEl.hidden = true), error ? 6000 : 3600);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), error || long ? 6000 : 3600);
   }
   S.toast = toast;
 
@@ -370,13 +410,38 @@
   }
   fileInput.addEventListener('change', () => { const f = fileInput.files[0]; fileInput.value = ''; if (f) openPage(f); });
   // Drop a page file anywhere on the editor. (Photo drop zones handle photos themselves.)
-  addEventListener('dragover', (e) => { if (!e.defaultPrevented && [...e.dataTransfer.items].some((i) => i.kind === 'file')) e.preventDefault(); });
+  // Anywhere else in the Studio a photo still finds its place, and a note says which one before letting go (drops.js).
+  const dropNote = document.createElement('div');
+  dropNote.className = 'drop-note'; dropNote.hidden = true; dropNote.setAttribute('aria-hidden', 'true');
+  document.body.append(dropNote);
+  let dropTimer = 0, dropRow = null, ownDrag = false;
+  const covered = () => !!document.querySelector('.fr, dialog[open]') || !document.body.classList.contains('is-ready');
+  const endNote = () => { clearTimeout(dropTimer); dropNote.hidden = true; if (dropRow) dropRow.classList.remove('is-drop'); dropRow = null; };
+  const hereTo = (e) => S.drops.over(document.body.classList.contains('is-visitor') ? null : spotOfScreen(e.target), e.dataTransfer);
+  addEventListener('dragstart', () => { ownDrag = true; }, true);
+  addEventListener('dragend', () => { ownDrag = false; endNote(); }, true);
+  addEventListener('paste', (e) => { if (!covered() && !e.defaultPrevented && !document.body.classList.contains('is-visitor')) S.drops.paste(e, spotOfScreen(e.target)); });
+  addEventListener('dragover', (e) => {
+    if (ownDrag || !S.drops.hasFiles(e.dataTransfer)) return;
+    if (e.defaultPrevented) { endNote(); return; } // a photo spot of its own is showing it
+    e.preventDefault();
+    if (covered()) return;
+    const t = hereTo(e), row = e.target.closest && e.target.closest('.sec-row');
+    if (dropRow && dropRow !== row) dropRow.classList.remove('is-drop');
+    dropRow = row; if (row) row.classList.toggle('is-drop', !!t.kind);
+    dropNote.textContent = t.label; dropNote.classList.toggle('is-no', !t.kind); dropNote.hidden = false;
+    clearTimeout(dropTimer); dropTimer = setTimeout(endNote, 400);
+  });
   addEventListener('drop', (e) => {
+    endNote();
+    if (ownDrag) { ownDrag = false; return; }
     if (e.defaultPrevented) return;
+    if (S.drops.isWebPicture(e.dataTransfer) && !e.target.closest('input,textarea')) { e.preventDefault(); toast(S.drops.NOT_A_FILE, { error: true }); return; }
     e.preventDefault(); // never let the browser navigate away to a dropped file
     const f = [...e.dataTransfer.files].find(S.files.looksLikePageFile);
     if (f) openPage(f);
-    else if (e.dataTransfer.files.length) toast('To add photos, drop them on a photo spot in the panel (Cover or Gallery).');
+    else if (e.dataTransfer.files.length && !covered()) S.drops.put(hereTo(e), e.dataTransfer.files);
+    else if (e.dataTransfer.files.length) toast('Drop your photo on the photo box, or add it once your page is open.');
   });
 
   // — First run: a new page (no saved page, ?start, or File › Start a new page) —
@@ -676,7 +741,7 @@
   // — v1.10 "See it on your page" (Film rows): a laptop points at the row in the editing preview; a phone opens
   //   Preview (the visitor's page, where only working links show, so the row's number there can differ) and
   //   points at it there. My page leads back to the Film editor.
-  // Both show the visitor's page (a coach sees the film list, not the Studio-only Reel), where only working links
+  // Both show the visitor's page, where only working links
   // appear, so the row's place there can differ from the editor's.
   S.seeFilm = (i) => {
     const p = store.get(), draft = p.data.highlightLinks, x = draft[i]; if (!x) return;

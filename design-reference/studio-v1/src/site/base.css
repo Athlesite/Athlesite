@@ -5,7 +5,7 @@
 /* Phones: no gray flash on tap (every control has its own press state); controls fire on the tap, without the
    double-tap wait, and long-pressing one doesn't select its label. Words on the page stay selectable. */
 html{-webkit-tap-highlight-color:transparent}
-:is(button,.btn,.nav-cta,.nav-menu,.reel-watch,[role=button]){touch-action:manipulation;-webkit-user-select:none;user-select:none}
+:is(button,.btn,.nav-cta,.nav-menu,[role=button]){touch-action:manipulation;-webkit-user-select:none;user-select:none}
 a{touch-action:manipulation}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:72px;scrollbar-gutter:stable}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--sans,system-ui,sans-serif);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:hidden}
@@ -113,35 +113,6 @@ img.is-missing{opacity:0!important}
 .nav-sheet.is-open li{animation:sheet-rise .6s var(--ease) both;animation-delay:calc(90ms + var(--i) * 45ms)}
 @keyframes sheet-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 .nav-sheet-cta{align-self:flex-start;display:inline-flex;align-items:center;gap:10px;padding:16px 22px;border-radius:999px;background:var(--accent);color:var(--on-accent);font:600 15px/1 var(--sans)}
-
-/* Film (shared structure) */
-.film-lead{display:block;position:relative}
-.film-poster{display:block;position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--surface)}
-.film-poster img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
-@media (hover:hover) and (pointer:fine){.film-lead:hover .film-poster img{transform:scale(1.03)}}
-/* No poster: a title card in the look's own colors and display type, naming where the video plays (Astra T14). */
-.film-poster.is-plain{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 22%,var(--surface)),var(--surface) 70%)}
-.film-provider{position:absolute;left:clamp(16px,3vw,28px);bottom:clamp(12px,2.4vw,22px);font:var(--d-style,normal) var(--d-weight,600) clamp(22px,3.4vw,44px)/1 var(--display,var(--sans));letter-spacing:.01em;text-transform:uppercase;color:var(--ink);opacity:.92}
-.film-play{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);transition:transform .4s var(--ease)}
-.film-play svg{width:28px;height:28px;fill:currentColor;margin-left:4px}
-@media (hover:hover) and (pointer:fine){.film-lead:hover .film-play{transform:scale(1.08)}}
-.film-caption{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-top:16px}
-.film-caption small{font:500 12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
-.film-list{margin-top:28px;border-top:1px solid var(--line)}
-.film-list a{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:16px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line)}
-.film-index,.film-platform{font:500 12px/1 var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
-@media (max-width:600px){.film-play{width:60px;height:60px;margin:-30px 0 0 -30px}.film-caption{flex-direction:column;gap:8px}}
-/* Film fits on one screen. Wide screens: the video is sized by the screen's height (below the nav),
-   and its title and the other videos sit beside it like credits. Phones stack as before. */
-@media (min-width:900px){
-  .s-film{--film-pad:min(var(--sec-pad),11svh);padding-block:var(--film-pad);--film-h:calc(100svh - 72px - 2 * var(--film-pad) - var(--film-head,170px))}
-  .film-body{display:grid;grid-template-columns:minmax(0,calc(var(--film-h) * 16 / 9)) minmax(300px,1fr);grid-template-rows:auto 1fr;column-gap:clamp(28px,4vw,56px)}
-  .film-lead{grid-column:1/-1;grid-row:1/-1;display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid}
-  .film-poster{grid-column:1;grid-row:1/-1;align-self:start}
-  .film-caption{grid-column:2;grid-row:1;flex-direction:column;align-items:flex-start;gap:14px;padding-top:0}
-  .film-list{grid-column:2;grid-row:2;align-self:start;margin-top:32px}
-  .film-list a{grid-template-columns:32px minmax(0,1fr) auto;gap:12px}
-}
 
 /* Facts + contact (shared structure) */
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
@@ -258,13 +229,13 @@ html[data-motion=off] .nav-sheet.is-open,html[data-motion=off] .nav-sheet.is-ope
 /* ── Photo treatments (design.photo) ─────────────────────────────────────────────
    Applied to every photo on the page. Duotone tints a black-and-white photo with the
    athlete's own accent color. */
-.photo-mono :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.06)!important}
-.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.15) brightness(1.04)!important}
-.photo-duotone :is(.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open){position:relative}
-.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame)::after{content:"";position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none}
-.photo-duotone :is(.film-play,.gallery-grid figcaption,.gv-strip figcaption,.gv-feature figcaption){z-index:1}
+.photo-mono :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.06)!important}
+.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.15) brightness(1.04)!important}
+.photo-duotone :is(.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open){position:relative}
+.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame)::after{content:"";position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none}
+.photo-duotone :is(.gallery-grid figcaption,.gv-strip figcaption,.gv-feature figcaption){z-index:1}
 /* A look that is black-and-white by default can still be shown in full color. */
-.photo-color :is(.hero-media,.hero-photo,.pr-photo,.film-poster,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:none!important}
+.photo-color :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:none!important}
 
 /* ── Shared stats variations (design.layout.stats) ───────────────────────────────
    Each look sets --vf (number font) and --vw (its weight) so these feel native. */
@@ -380,59 +351,6 @@ html[data-motion=off] .nav-sheet.is-open,html[data-motion=off] .nav-sheet.is-ope
 .hero-name>span:empty,.hero-name>em:empty,.foot-name>span:empty,.foot-name>em:empty,.intro-name span:empty,.intro-name em:empty,.ps-name:empty{display:none}
 
 /* Astra B1 */
-/* One anchor per film. Index and arrow are decorative. */
-.film-links .clips{margin:0;list-style:none;padding:0;min-width:0}
-.film-links .clips li{border-top:1px solid color-mix(in srgb,currentColor 30%,transparent);min-width:0}
-.film-links .clips a{display:grid;grid-template-columns:30px minmax(0,1fr) auto 48px;grid-template-areas:"n t out play";align-items:center;gap:10px 18px;color:inherit;padding:23px 0;min-height:64px}
-.clips a:hover .clip-title{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.16em}
-.clips a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
-.clip-title{grid-area:t;overflow-wrap:anywhere;text-wrap:balance;font:var(--d-style,normal) var(--d-weight,400) clamp(23px,2.6vw,41px)/1.12 var(--display,var(--serif,var(--sans)))}
-.clip-no,.clip-out{font:500 13px/1.45 var(--mono);letter-spacing:.025em}
-.clip-no{grid-area:n}.clip-out{grid-area:out}.clip-play{grid-area:play;width:44px;height:44px;border-radius:50%;background:var(--ink);fill:var(--bg)}
-/* Cinematic opens on one title with a play disc, then a compact queue. */
-.look-cinematic .film-links .sec-title{font:500 14px/1.5 var(--mono);letter-spacing:.16em;color:var(--ink);margin-bottom:18px}
-.look-cinematic .clips li:first-child{border-block:3px solid var(--accent)}
-.look-cinematic .clips li:first-child a{grid-template-columns:clamp(64px,8vw,112px) minmax(0,1fr);grid-template-areas:"play t" "play out";padding-block:clamp(28px,5vw,74px);column-gap:clamp(18px,4vw,60px)}
-.look-cinematic .clips li:first-child .clip-no{display:none}
-.look-cinematic .clips li:first-child .clip-play{width:100%;height:auto;background:var(--accent);fill:var(--on-accent)}
-.look-cinematic .clips li:first-child .clip-title{font-size:clamp(36px,6.1vw,98px);line-height:1.04;text-transform:uppercase}
-.look-cinematic .clips li:first-child .clip-out{font:500 15px/1.45 var(--sans)}
-.look-cinematic .clips li:nth-child(2){border:0}
-/* Editorial reads as an index of articles. */
-.look-editorial .film-links .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:24px 6vw;align-items:start}
-.look-editorial .film-links .ed-head{border-top:1px solid;padding-top:16px;margin:0}
-.look-editorial .clips li{border-color:var(--ink)}
-.look-editorial .clips a{grid-template-columns:42px minmax(0,1fr);grid-template-areas:"n t" ". out";align-items:baseline}
-.look-editorial .clip-no{font:italic 23px/1.1 var(--display,var(--serif,var(--sans)));color:var(--accent-text)}
-.look-editorial .clip-title{font-size:clamp(32px,3.7vw,56px);letter-spacing:-.03em}
-.look-editorial .clip-out{font:500 14px/1.4 var(--sans);color:var(--accent-text)}
-.look-editorial .clip-play,.look-portrait .clip-play{display:none}
-/* Highlight uses hard dividers and a large index against its color field. */
-.look-highlight .film-links .sec-title{font-size:clamp(38px,5vw,86px);margin-bottom:20px}
-.look-highlight .film-links .clips{background:var(--bg);color:var(--ink);padding:0 clamp(16px,3vw,40px)}
-.look-highlight .clips a{grid-template-columns:clamp(44px,6vw,88px) minmax(0,1fr) 44px;grid-template-areas:"n t play" "n out play";gap:6px 16px}
-.look-highlight .clip-no{font:var(--d-weight,900) clamp(36px,5.8vw,84px)/1 var(--display,var(--serif,var(--sans)));color:var(--accent-text)}
-.look-highlight .clip-title{text-transform:uppercase;font-size:clamp(26px,3.5vw,58px);font-weight:var(--d-weight,900)}
-.look-highlight .clip-play{border-radius:0;background:var(--accent);fill:var(--on-accent)}
-/* Portrait treats the title and caption like a gallery label. */
-.look-portrait .film-links .wrap{max-width:calc(720px + 2 * var(--gutter))}
-.look-portrait .clips a{display:flex;flex-direction:column;text-align:center;gap:12px;padding-block:34px}
-.look-portrait .clip-title{font-size:clamp(31px,4vw,54px);font-style:italic;letter-spacing:-.03em;max-width:100%}
-.look-portrait .clip-no{display:none}.look-portrait .clip-out{font:400 13px/1.6 var(--sans);letter-spacing:.05em}
-.look-portrait .clips li:last-child{border-bottom:1px solid var(--line)}
-/* Prospect keeps the coach's index dense, with destinations aligned. */
-.look-prospect .clips li:first-child{border-color:var(--ink)}
-.look-prospect .clips a{padding-block:14px;grid-template-columns:24px 36px minmax(0,1fr) auto;grid-template-areas:"n play t out";gap:12px}
-.look-prospect .clip-title{font:600 18px/1.35 var(--sans);text-wrap:wrap}
-.look-prospect .clip-out{color:var(--accent-text);font:500 14px/1.4 var(--sans)}
-.look-prospect .clip-play{width:32px;height:32px;border-radius:6px;background:var(--accent);fill:var(--on-accent)}
-@media(max-width:820px){
- .look-editorial .film-links .wrap{grid-template-columns:minmax(0,1fr)}
- .look-cinematic .clips li:not(:first-child) a{grid-template-columns:24px minmax(0,1fr) 44px;grid-template-areas:"n t play" ". out play";gap:5px 10px}
- .look-prospect .clips a{grid-template-columns:36px minmax(0,1fr);grid-template-areas:"play t" "play out";gap:4px 12px}
- .look-prospect .clip-no{display:none}
- .look-highlight .clips a{column-gap:10px}.look-editorial .clips a{column-gap:4px}
-}
 
 /* Astra B2 */
 /* Small public portfolios. Preserve the athlete's exact order. */

@@ -73,12 +73,6 @@
 .look-portrait .pt-wall figcaption span{color:var(--accent-text)}
 @media (max-width:820px){.look-portrait .pt-wall figure,.look-portrait .pt-wall figure:nth-child(even){grid-column:1/-1}}
 
-/* Film */
-.look-portrait .pt-film{max-width:calc(1040px + var(--gutter)*2)}
-.look-portrait .film-poster img{filter:grayscale(1)}
-.look-portrait .film-play{background:var(--bg);color:var(--ink);width:72px;height:72px;margin:-36px 0 0 -36px}
-.look-portrait .film-caption strong{font:var(--d-style,normal) var(--d-weight,400) 26px/1.2 var(--serif);font-weight:400}
-
 /* Details */
 .look-portrait .facts{grid-template-columns:minmax(0,1fr)}
 .look-portrait .facts dt{font:400 11px/1.9 var(--sans);letter-spacing:.22em;text-transform:uppercase}
@@ -152,6 +146,3 @@
 .look-portrait .res-table{--res-key-font:var(--serif);--res-key-weight:400;--res-key-style:var(--d-style,normal);--res-key-size:calc(var(--d-scale,1) * clamp(26px,2.4vw,34px))}
 .look-portrait .res-table tbody th{font-weight:400}
 
-/* Film title card (no poster): a quiet gallery label, the provider in the serif, small and spaced. */
-.look-portrait .film-provider{font:400 clamp(26px,3vw,40px)/1 var(--serif);text-transform:none;letter-spacing:.02em}
-.look-portrait .film-poster.is-plain{background:var(--surface)}

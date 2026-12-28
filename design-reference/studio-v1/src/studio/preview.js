@@ -36,9 +36,12 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
 .studio-empty-box{display:grid;gap:6px;padding:clamp(22px,3vw,34px);border:1.5px dashed color-mix(in srgb,var(--ink) 28%,transparent);border-radius:18px;background:color-mix(in srgb,var(--ink) 3%,transparent);color:var(--ink);font:400 15px/1.45 var(--sans,system-ui,sans-serif);transition:border-color .2s,background .2s}
 .studio-empty-box strong{font-size:17px;font-weight:600}
 .studio-empty-box span{color:var(--muted)}
+.studio-drop{position:fixed;z-index:2147483000;display:grid;place-items:center;pointer-events:none;border-radius:14px;background:rgba(37,99,235,.16);box-shadow:inset 0 0 0 calc(3px * var(--u)) #2563EB}
+.studio-drop span{max-width:calc(100% - 24px);padding:calc(11px * var(--u)) calc(18px * var(--u));border-radius:99px;background:#2563EB;color:#fff;font:600 calc(15px * var(--u))/1.25 system-ui,sans-serif;text-align:center;letter-spacing:0;text-transform:none}
+.studio-drop.is-no{background:rgba(20,20,24,.3);box-shadow:none}.studio-drop.is-no span{background:#15161a}
 .studio-empty:hover .studio-empty-box{border-color:#2563EB;background:color-mix(in srgb,#2563EB 6%,transparent)}`;
 
-  function create(host, { onPick, onKey, onReady } = {}) {
+  function create(host, { onPick, onKey, onReady, drop } = {}) {
     host.innerHTML = `<div class="pv-anim"><div class="pv-viewport">`
       + `<iframe class="pv-frame is-front" title="Your page" tabindex="0"></iframe>`
       + `<iframe class="pv-frame" title="Your page (loading)" tabindex="-1" aria-hidden="true" inert></iframe>`
@@ -47,6 +50,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     const thumb = host.querySelector('.pv-thumb');
     let [front, back] = host.querySelectorAll('iframe');
     let device = 'desktop', mode = 'edit', active = null;
+    let topBar = 0; // Preview's line about what's left out sits above the page on computers (app.js)
     let small = 'phone'; // on a phone: 'phone' fills the screen, 'computer' shows the desktop page shrunk to fit
     let gen = 0, latest = null, pendingIntro = false, fading = null, firstPaint = true;
     let rafId = 0, loading = false, tintTimer = 0;
@@ -56,8 +60,8 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     //   page simply fills the canvas at its real width, or, to check the computer view from a
     //   phone, the 1440-wide page shrinks to the screen's width (about a quarter size). —
     function layout() {
-      const W = host.clientWidth, H = host.clientHeight;
-      const narrow = innerWidth < 800;
+      const narrow = innerWidth < 800, bar = narrow ? 0 : topBar;
+      const W = host.clientWidth, H = host.clientHeight - bar;
       let w, h, scale;
       const shrunk = narrow && small === 'computer';
       if (shrunk) { w = SIZES.desktop[0]; scale = (W - 24) / w; h = (H - 24) / scale; }
@@ -71,7 +75,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       Object.assign(viewport.style, {
         width: w + 'px', height: h + 'px', transform: `scale(${scale})`,
         left: Math.round((W - w * scale) / 2) + 'px',
-        top: shrunk ? '12px' : narrow ? '0px' : Math.round(Math.max(24, (H - h * scale) / 2)) + 'px',
+        top: shrunk ? '12px' : narrow ? '0px' : bar + Math.round(Math.max(bar ? 12 : 24, (H - h * scale) / 2)) + 'px',
       });
     }
 
@@ -132,7 +136,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       const playing = pendingIntro;
       // Visitor view shows what a visitor gets: only the fields a published page may show (public-view.js),
       // as the product's 'view as visitor' must use the same projection as the public page.
-      const shown = mode === 'visitor' && A.publicView ? A.publicView(latest) : latest;
+      const shown = mode === 'visitor' && A.publicView ? A.publicView(latest) : A.editView ? A.editView(latest) : latest;
       // Photos stored on this device become object URLs just for this render.
       let html;
       try { html = A.renderSite(A.studio.photos ? A.studio.photos.resolve(shown) : shown, { intro: playing ? 'always' : 'never', prompts: mode === 'edit', updated: mode === 'visitor' ? visitorDate() : '' }); }
@@ -311,6 +315,43 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
         onPick && onPick({ section: pick.dataset.studioPick, field: field ? field.dataset.field : null, item: item ? item.dataset.item : null });
       });
       doc.addEventListener('keydown', (e) => onKey && onKey(e));
+      wireDrops(doc);
+    }
+
+    /**
+     * Photos dropped or pasted on the page itself (v1.15). The spot under the pointer lights up and says what letting
+     * go will do (`drop`, from app.js, decides). Every drop is caught, in Preview too: what a browser does with an
+     * uncaught file is up to the browser.
+     */
+    function wireDrops(doc) {
+      if (!drop) return;
+      let box = null, timer = 0, own = false;
+      const hide = () => { clearTimeout(timer); if (box) box.remove(); box = null; };
+      const spotAt = (el) => {
+        const e = el && el.closest ? el : null, sec = e && e.closest('[data-studio-pick]'), item = e && e.closest('[data-item]');
+        return { sec, el: item || sec, section: sec ? sec.dataset.studioPick : '', item: item ? item.dataset.item : '' };
+      };
+      // The page's own pictures and links aren't something to drop back on it.
+      doc.addEventListener('dragstart', (e) => { own = true; if (mode === 'edit') e.preventDefault(); });
+      doc.addEventListener('dragend', () => { own = false; hide(); });
+      doc.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (own || !A.studio.drops.hasFiles(e.dataTransfer)) { if (!own) e.dataTransfer.dropEffect = 'copy'; return; }
+        const s = spotAt(e.target), t = drop.over(mode === 'edit' ? s : null, e.dataTransfer);
+        e.dataTransfer.dropEffect = t.kind ? 'copy' : 'none';
+        // Outline what will change: the item, its section, or (a cover or gallery that isn't under the pointer) the page.
+        const at = t.kind === 'swap' || t.kind === 'poster' ? s.el : t.kind === 'cover' && s.section === 'cover' || t.kind === 'gallery' && s.section === 'gallery' ? s.sec : null;
+        const w = doc.defaultView, r = at ? at.getBoundingClientRect() : { left: 0, top: 0, right: w.innerWidth, bottom: w.innerHeight };
+        const x = Math.max(6, r.left), y = Math.max(6, r.top), x2 = Math.min(w.innerWidth - 6, r.right), y2 = Math.min(w.innerHeight - 6, r.bottom);
+        if (!box) { box = doc.createElement('div'); box.className = 'studio-drop'; box.setAttribute('aria-hidden', 'true'); box.append(doc.createElement('span')); doc.body.append(box); }
+        box.classList.toggle('is-no', !t.kind);
+        if (box.firstChild.textContent !== t.label) box.firstChild.textContent = t.label;
+        box.style.cssText = `--u:${(1 / (+viewport.style.getPropertyValue('--pv-s') || 1)).toFixed(3)};left:${x}px;top:${y}px;width:${Math.max(0, x2 - x)}px;height:${Math.max(0, y2 - y)}px`;
+        clearTimeout(timer); timer = setTimeout(hide, 400); // a drag that ends elsewhere sends nothing here
+      });
+      doc.addEventListener('dragleave', (e) => { if (!e.relatedTarget) hide(); });
+      doc.addEventListener('drop', (e) => { e.preventDefault(); hide(); if (own) { own = false; return; } drop.on(mode === 'edit' ? spotAt(e.target) : null, e.dataTransfer); });
+      doc.addEventListener('paste', (e) => { if (mode === 'edit') drop.paste(e); });
     }
 
     function markActive(frame) {
@@ -433,6 +474,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     return {
       update, showRestored(at) { restored = at; }, setDevice, setSmallView, setMode, setActive, reveal, point, layout,
       setInset(px) { inset = Math.max(0, px || 0); },
+      setTopBar(px) { px = Math.max(0, px || 0); if (px !== topBar) { topBar = px; layout(); } },
       play: () => latest && update(latest, { intro: true }),
       get device() { return device; },
       get mode() { return mode; },

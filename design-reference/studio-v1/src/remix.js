@@ -20,7 +20,7 @@
   function difference(a, b) {
     const keys = ['look', 'palette', 'type', 'photo', 'accent'];
     let n = keys.filter((k) => (a[k] || '') !== (b[k] || '')).length;
-    for (const k of ['cover', 'stats', 'gallery', 'film']) if ((a.layout?.[k] || '') !== (b.layout?.[k] || '')) n++;
+    for (const k of ['cover', 'stats', 'gallery']) if ((a.layout?.[k] || '') !== (b.layout?.[k] || '')) n++;
     if (!!a.layout?.mirror !== !!b.layout?.mirror) n++;
     return n;
   }
@@ -36,7 +36,6 @@
     const d = profile.data, current = profile.design;
     const lookIds = Object.keys(A.LOOKS);
     const stats = d.stats.filter((s) => s.value).length, photos = d.gallery.filter((g) => g.src).length;
-    const videos = d.highlightLinks.filter((x) => x.label || x.url).length;
 
     for (let attempt = 0; attempt < 24; attempt++) {
       const look = A.LOOKS[changeLook ? pick(lookIds, rng) : current.look] || A.LOOKS.cinematic;
@@ -49,8 +48,7 @@
           // Variations that need content only come up when the athlete has it.
           stats: pick(stats >= 3 ? ['', 'spotlight', 'ledger'] : stats >= 1 ? ['', 'ledger'] : [''], rng),
           gallery: pick(photos >= 3 ? ['', 'strip', 'feature', 'folio'] : photos >= 2 ? ['', 'strip', 'feature'] : [''], rng),
-          // The reel is a big moment: offered now and then, never forced (Cinematic's own film is the reel).
-          film: videos >= 2 ? pick(look.filmLayout === 'reel' ? ['', '', 'list'] : ['', '', 'reel'], rng) : '',
+          film: '', // one Film design since v1.15; the look, colors, font and name make it theirs
           mirror: rng() < 0.5,
           shade: current.layout?.shade !== false, // their own choice about their photo: a remix leaves it alone
         },

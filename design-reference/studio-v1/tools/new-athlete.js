@@ -195,11 +195,10 @@ module.exports = async (t) => {
       await page(`const el = doc.getElementById(${JSON.stringify(at)}); if (el) el.scrollIntoView(); return 1`); await t.sleep(900);
       await shot('visitor-' + at);
     }
-    // Visitor view shows what a published page may show today (public-view.js): public sections stay,
-    // sections built on private or not-yet-approved fields don't.
-    const seen = await page(`return { shown: ['story','film','details'].filter((k) => !doc.getElementById(k)), hidden: ['results','stats','gallery','milestones','nil'].filter((k) => doc.getElementById(k)) }`);
+    // Visitor view shows what a published page shows (public-view.js): everything they added but the gallery.
+    const seen = await page(`return { shown: ['story','film','details','results','stats','milestones','nil'].filter((k) => !doc.getElementById(k)), hidden: ['gallery'].filter((k) => doc.getElementById(k)) }`);
     expect('visitor view keeps the public sections', seen.shown.length === 0, seen.shown);
-    expect('visitor view leaves out the private ones', seen.hidden.length === 0, seen.hidden);
+    expect('visitor view leaves out the gallery', seen.hidden.length === 0, seen.hidden);
     await t.ev(`const b = [...document.querySelectorAll('#mode-slot button')].find((x) => /^Edit/.test(x.textContent.trim())); b.click(); return 1`); await t.sleep(800);
   });
 

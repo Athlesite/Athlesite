@@ -141,7 +141,6 @@
     ].filter(([, v]) => v);
   }
 
-  /** Poster for a film card: its own poster, else the first gallery photo, else none (a title card). */
   /** Folio's previous / next arrows (site.js draws the same pair in the opened photo). */
   const FOLIO_STEPS = [[-1, 'Previous', 'M15 5l-7 7 7 7'], [1, 'Next', 'M9 5l7 7-7 7']].map(([dir, name, d]) => `<button type="button" class="folio-step" data-dir="${dir}" aria-label="${name} photo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('');
 
@@ -150,15 +149,6 @@
     if (!item || (typeof item.x !== 'number' && typeof item.y !== 'number')) return '';
     const x = Math.round((typeof item.x === 'number' ? item.x : 0.5) * 1000) / 10, y = Math.round((typeof item.y === 'number' ? item.y : 0.5) * 1000) / 10;
     return ` style="object-position:${x}% ${y}%"`;
-  }
-
-  function filmPoster(c, item) {
-    // Their poster with its focus point; otherwise the first gallery photo with that one's.
-    const own = item.poster ? item : null, g = own ? null : c.d.gallery.find((x) => x.src);
-    const src = own ? own.poster : g && g.src;
-    if (src) return `<img src="${esc(src)}" decoding="async" alt="" loading="lazy"${focusStyle(own || g)}>`;
-    // Never the cover photo again: it read as a still from the video, and every clip looked the same (Astra T14).
-    return '';
   }
 
   // Only "open" is worth announcing; "not open" is not the same as committed, so it shows nothing.
@@ -196,11 +186,85 @@
     return out;
   }
 
+  // — Film: the artwork and which videos show —
+  /** The videos this page shows: the ones that play. The editor keeps the rows still missing a link, and an invented
+   *  athlete's example (opts.example) shows its titles, marked as examples: there's no real video to link to. */
+  function filmClips(c) {
+    const o = c.opts || {};
+    return c.d.highlightLinks.filter((x) => x && (x.url || ((o.prompts || o.example) && String(x.label || '').trim())));
+  }
+  const FILM_ARROW = '<svg class="exit" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  const FILM_PLAY = '<svg class="triangle" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2 18 10 5 18Z" fill="currentColor"/></svg>';
+  /** The five artworks, as Astra drew them (explorations/astra-film/refined-signature-handoff). They use only the name this
+   *  page may show: initials for the mark, the whole name for the line under it and for how the lines fall.
+   *  Added in our build: wide initials (MW) shrink to stay inside, one initial alone sits in the middle, a smaller-set font
+   *  stays centered (.mid), and leaves and lines are parts of their own so the entrance can move them (site.js). */
+  const WIDE = { M: 1.35, W: 1.4, Q: 1.05, O: 1.05, G: 1.05, I: 0.5, J: 0.75 };
+  function filmPrint(data,look,hasPicture) {
+   const full=[data.firstName,data.lastName].filter(Boolean).join(' ');
+   const seed=Array.from(full).reduce((n,c)=>(n*31+c.codePointAt(0))%17863,7);
+   const letters=[data.firstName,data.lastName].map(n=>esc(Array.from((n||'').trim())[0]||''));
+   const monogram=letters.join(''),range=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('');
+   const tag=(x,y,txt=monogram,opts='')=>'<text x="'+x+'" y="'+y+'" '+opts+'>'+txt+'</text>';
+   const group=(cls,art)=>'<g class="'+cls+'">'+art+'</g>';
+   const size=letters.reduce((n,l)=>n+(l?WIDE[l.toUpperCase()]||1:0),0),fit=Math.min(1,2.1/(size||1));
+   const inside=(x,y,art)=>fit<1?'<g transform="translate('+x+' '+y+') scale('+fit.toFixed(3)+') translate('+-x+' '+-y+')">'+art+'</g>':art;
+   const mid=art=>group('mid',art);
+   const mark=art=>group('stamp',art);
+   const echo=art=>group('impression',art);
+   const pen=(path,w=1,opacity=1)=>'<path d="'+path+'" stroke="currentColor" stroke-width="'+w+'" fill="none" opacity="'+opacity+'"/>';
+   let art='';
+   if(look==='Cinematic'){
+    const outlines=range(14,i=>group('echo',tag(498-(i+1)*(15+seed%6),288,monogram,'fill="none" stroke="currentColor" stroke-width="'+(2.2-i*.08)+'" opacity="'+(.88-i*.06)+'"')));
+    art='<defs><linearGradient id="sky" x1="0" y1="1" x2=".95" y2=".12"><stop stop-color="#ffffff" stop-opacity="0"/><stop offset=".58" stop-color="#fff" stop-opacity=".36"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient></defs>'+
+    '<rect x="-400" width="1200" height="330" fill="url(#sky)"/>'+
+    '<g transform="translate(32 0) skewX(-13)">'+mid(inside(498,165,echo(outlines)+mark(tag(498,288))))+'</g>'+
+    pen('M35 28h20m-10 -10v20 M665 302h20m-10 -10v20',1.6,.75);
+   }else if(look==='Editorial'){
+    // A bookplate with leaves arranged on a pair of curved stems.
+    const angle=seed%9;
+    const leaves=range(11,i=>{
+     const a=i*11-60;
+     return '<g transform="rotate('+a+' 475 166) translate(309 166)">'+
+      group('leaf','<path transform="rotate('+angle+')" d="M0 0Q-22 -5 -24 -33Q-3 -23 0 0 M0 -7Q4 -29 16 -36Q17 -17 0 -7Z"/>')+
+      '</g>';
+    });
+    const twig=pen('M399 311Q306 262 309 166Q307 76 394 23',1.5)+leaves;
+    art=echo('<g transform="translate(75 26) scale(.84)">'+twig+'<g transform="translate(950 0) scale(-1 1)">'+twig+'</g></g>')+
+     mid(inside(478,166,mark(tag(478,224,monogram,'font-style="italic"'))))+pen('M467 42h16 M467 287h16',1.8);
+   }else if(look==='Highlight'){
+    const stripes=range(6,i=>group('stripe','<path d="M'+(200+i*25)+' -70l-160 510h'+(6+i*2)+'l160 -510Z" opacity="'+(.08+i*.09)+'"/>'));
+    const scatter=range(23,i=>range(17,j=>'<circle cx="'+(240+i*19)+'" cy="'+j*21+'" r="'+Math.max(.6,4.7-i*.21)+'"/>'));
+    art=echo(stripes+'<g opacity=".33">'+scatter+'</g>')+
+      '<g transform="rotate(-7 480 165) skewX(-11) translate(32 0)">'+
+      mid(inside(465,165,mark(tag(475,289,monogram,'fill="none" stroke="currentColor" stroke-width="2" transform="translate(10 10)"')+tag(475,289))))+'</g>'+
+      '<path d="M681 0h39v114L690 138 703 65 660 89Z"/>';
+   }else if(look==='Portrait'){
+    const apart=Math.round(Math.max(0,size-2.05)*55);
+    const rings=range(13,i=>'<ellipse cx="462" cy="165" rx="'+(112+i*5)+'" ry="'+(214+i*4)+'" transform="rotate('+(seed%32+25+i*5)+' 462 165)" stroke="currentColor" stroke-width="1.15" opacity="'+(.12+i*.017)+'" fill="none"/>');
+    art='<defs><linearGradient id="foil" x1="0" y1="0" x2=".8" y2="1"><stop class="foil-a" stop-color="#b78954"/><stop class="foil-b" offset=".47" stop-color="#f9e4bd"/><stop class="foil-c" offset=".7" stop-color="#d8aa73"/><stop class="foil-b" offset="1" stop-color="#fae1bd"/></linearGradient></defs>'+
+     echo(rings)+inside(459,165,mark('<g fill="url(#foil)" font-style="italic">'+(letters[0]&&letters[1]?tag(405-apart,216,letters[0])+tag(513+apart,264,letters[1]):tag(462,240))+'</g>'))+
+     group('glint','<path d="M608 35Q609 54 624 56Q609 58 608 77Q606 58 592 56Q606 54 608 35Z"/>');
+   }else{
+    // A drafted monogram, keyed to the same geometry as the field markings.
+    const steps=range(47,i=>pen('M'+(i*16-8)+' 0v'+(i%5===0?34:14)+'m0 '+(i%5===0?262:302)+'v'+(i%5===0?34:14),2,.58));
+    const cross=(x,y)=>pen('M'+(x-8)+' '+y+'h16m-8 -8v16',2);
+    art=echo(group('guide',steps)+pen('M-340 60H720M-340 270H720M303 0V330M657 0V330',1,.44)+
+     cross(303,60)+cross(303,270)+cross(657,60)+cross(657,270))+
+     inside(480,165,mark(tag(480,240,monogram,'fill="none" stroke="currentColor" stroke-width="13"')+tag(480,240,monogram,'stroke="var(--tone)" stroke-width="7" paint-order="stroke"')));
+   }
+
+   const svg='<svg class="print" viewBox="0 0 720 330" preserveAspectRatio="xMaxYMid meet" aria-hidden="true">'+art+'</svg>';
+   const byline='<span class="byline">'+esc(full)+'</span>';
+   const seal=hasPicture?'<span class="seal stamp">'+monogram+'</span>':'';
+   return {svg,byline,seal};
+  }
+
   // — context passed to every renderer —
   /** A copy of the data with every URL passed through the allow-lists, so no template can forget. */
   function cleanData(raw, design) {
-    raw = A.tidy(raw);
-    return Object.assign({}, raw, A.detailsOff(design) ? { heightIn: null, weightLb: null } : {}, {
+    raw = A.withoutHidden(A.tidy(raw), design); // hidden means hidden everywhere, the cover included
+    return Object.assign({}, raw, {
       // A number kept from another sport never shows in one that has none (a swimmer's page said "No. 48", with no
       // field left to change it; Codex sweep #6). It stays saved, for if they switch back.
       jerseyNumber: A.sportOf(raw).number === false ? '' : raw.jerseyNumber,
@@ -226,6 +290,8 @@
     const onCover = look.coverFacts ? new Set(look.coverFacts(d, { sportName: sportName(d), year: yearLabels(d) }).filter(Boolean).map(String)) : null;
     const detailFacts = onCover ? facts(d).filter(([, v]) => !onCover.has(String(v))) : facts(d);
     let sections = A.visibleSections({ data: d, design }, look.order);
+    // Film needs a video that plays (or, while editing, a row to finish): never an empty section, nor a button to one.
+    if (!filmClips({ d, opts: opts || {} }).length) sections = sections.filter((k) => k !== 'film');
     if (onCover && !detailFacts.length && !contactHref(d)) sections = sections.filter((k) => k !== 'details');
     const featured = d.stats.filter((s) => s.value).slice(0, 3);
     const titles = Object.assign(
@@ -283,22 +349,38 @@
       </div>` : ''}`;
     },
 
+    /**
+     * Film, "Signature" (Astra's Refined Signature, v1.15): the first video on artwork made from the athlete's own
+     * initials and drawn differently in each look, the rest listed beside it. One link per video, no scroll takeover.
+     * The same section on every page, whatever film layout an older page has saved ('list', 'reel').
+     */
     film(c) {
-      const items = c.d.highlightLinks.filter((x) => x.label || x.url);
-      const [lead, ...rest] = items;
-      const poster = filmPoster(c, lead);
-      return `<section class="sec s-film" id="film" data-section="film">
-        <div class="wrap">
-          <h2 class="sec-title" data-reveal>${esc(c.titles.film)}</h2>
-          <div class="film-body">
-            <a class="film-lead" ${lead.url ? `href="${esc(lead.url)}" target="_blank" rel="noopener"` : ''} data-reveal${c.h.item('highlightLinks', lead)}>
-              <span class="film-poster${poster ? '' : ' is-plain'}">${poster || (lead.url ? `<span class="film-provider" aria-hidden="true">${esc(platformOf(lead.url))}</span>` : '')}${lead.url ? '<span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>' : ''}</span>
-              <span class="film-caption"><strong>${escTitle(lead.label || 'Highlights')}</strong>${lead.url ? `<small>Watch on ${esc(platformOf(lead.url))} ↗</small>` : c.opts && c.opts.prompts ? '<small>No link yet: add one in Film to make it playable</small>' : ''}</span>
-            </a>
-            ${rest.length ? `<ul class="film-list">${rest.map((x, i) => `<li data-reveal${c.h.item('highlightLinks', x)}><a ${x.url ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span class="film-index">${String(i + 2).padStart(2, '0')}</span><span class="film-label">${escTitle(x.label || 'Highlights')}</span>${x.url ? `<span class="film-platform">${esc(platformOf(x.url))} ↗</span>` : ''}</a></li>`).join('')}</ul>` : ''}
-          </div>
-        </div>
-      </section>`;
+      const clips = filmClips(c);
+      if (!clips.length) return '';
+      const live = clips.filter((x) => x.url), n = live.length || clips.length, one = clips.length === 1;
+      // The first video that plays leads. On a real page every one plays; while editing, a row still without its link waits below.
+      const lead = live[0] || clips[0];
+      const cards = [lead, ...clips.filter((x) => x !== lead)].map((clip, i) => {
+        const site = clip.url ? platformOf(clip.url) : '';
+        const title = String(clip.label || '').trim() || (one ? 'Game film' : 'Film ' + String(i + 1).padStart(2, '0'));
+        const name = `<span class="work">${esc(title).replace(/ · /g, '&nbsp;· ')}</span>`;
+        const image = clip.poster ? `<img src="${esc(clip.poster)}" decoding="async" alt=""${focusStyle(clip)}>` : '';
+        // Without a link it's never a link: a row still being filled in (the editor), or an invented athlete's example.
+        const tag = clip.url ? 'a' : 'div';
+        const open = `<${tag} class="take${i ? '' : ' hero-take'}${title.length > 48 ? ' verbose' : ''}"${clip.url ? ` target="_blank" rel="noopener noreferrer" href="${esc(clip.url)}"` : ''}${c.h.item('highlightLinks', clip)}>`;
+        const source = !clip.url ? `<span class="destination">${c.opts.prompts ? 'Add a link to make it play' : 'Example video'}</span>`
+          : `<span class="destination">${site === 'Video' ? 'Open video' : `<span class="verb">Watch on </span>${esc(site)}`}${FILM_ARROW}<span class="sr-only"> (opens in a new tab)</span></span>`;
+        if (!i) {
+          const { svg, byline, seal } = filmPrint(c.d, c.look.name, !!image);
+          return `${open}<span class="art" aria-hidden="true">${svg}${image}<span class="launch">${FILM_PLAY}</span>${byline}${seal}</span><span class="words">${one ? '' : '<span class="star">Featured</span>'}${name}${source}</span></${tag}>`;
+        }
+        const cue = `<span class="cue" aria-hidden="true">${FILM_PLAY}</span>`;
+        return `${open}${image ? `<span class="still">${image}${cue}</span>` : cue}<span class="words">${name}${source}</span>${clip.url ? FILM_ARROW : ''}</${tag}>`;
+      });
+      return `<section class="sec af v2" id="film" data-section="film" aria-labelledby="film-title"><div class="wrap">
+        <div class="strip"><h2 id="film-title">${esc(c.titles.film || 'Film')}</h2><span>${n}${n === 1 ? ' video' : ' videos'}</span></div>
+        <div class="works signature n${Math.min(clips.length, 8)}">${cards[0]}${one ? '' : `<div class="others">${cards.slice(1).join('')}</div>`}</div>
+      </div></section>`;
     },
 
     stats(c) {
@@ -480,54 +562,6 @@
     },
 
     /**
-     * Film, "Reel" (adapted from motionin's Cinema Reel): every video gets a full-screen framed
-     * still; scrolling the page moves the reel one video per screen (site.js pins and drives it, and
-     * the page carries on after the last one, so nobody gets trapped). Without JavaScript, with
-     * reduced motion and in still screenshots it's a plain stack of the same frames.
-     */
-    filmReel(c) {
-      const items = c.d.highlightLinks.filter((x) => x.label || x.url);
-      const photos = c.d.gallery.filter((g) => g.src);
-      const n = items.length, no = (i) => String(i + 1).padStart(2, '0');
-      const slides = items.map((x, i) => {
-        // Poster: the video's own, else the gallery photos in turn, else the cover photo.
-        const from = x.poster ? x : photos.length ? photos[i % photos.length] : null;
-        const src = x.poster || (from ? from.src : '');
-        const img = src ? `<img src="${esc(src)}" decoding="async" alt="" loading="lazy"${focusStyle(from)}>`
-          : c.photo ? `<img src="${esc(c.photo.url)}" decoding="async" alt="" loading="lazy" style="${c.photo.style}">` : '';
-        // The title sets on two lines, split at the middle word, like a festival poster.
-        const words = (x.label || 'Highlights').trim().split(/\s+/), cut = Math.ceil(words.length / 2);
-        const title = [words.slice(0, cut), words.slice(cut)].filter((w) => w.length).map((w) => `<span>${esc(w.join(' '))}</span>`).join(' ');
-        const platform = x.url ? platformOf(x.url) : '';
-        return `<article class="reel-slide" style="--i:${i}"${c.h.item('highlightLinks', x)}>
-          <div class="reel-frame">
-            <div class="reel-img">${img}</div>
-            <div class="reel-content">
-              <p class="reel-top"><span class="reel-no">${no(i)}</span>${platform || c.d.position ? `<span class="reel-eyebrow">${dotItems([platform && `On ${platform}`, c.d.position])}</span>` : ''}</p>
-              <div class="reel-bottom">
-                <div class="reel-main">
-                  ${c.kicker.length ? `<p class="reel-kicker">${dotItems(c.kicker)}</p>` : ''}
-                  <h3 class="reel-title">${title}</h3>
-                  <p class="reel-meta">${dotItems([c.name, c.d.jerseyNumber && `No. ${c.d.jerseyNumber}`])}</p>
-                </div>
-                ${x.url ? `<a class="reel-watch" href="${esc(x.url)}" target="_blank" rel="noopener">Watch on ${esc(platform)} <span aria-hidden="true">↗</span></a>` : ''}
-              </div>
-            </div>
-          </div>
-        </article>`;
-      }).join('');
-      return `<section class="sec s-film film-reel" id="film" data-section="film">
-        <div class="wrap">${DEFAULTS.heading(c, 'film')}</div>
-        <div class="reel" style="--n:${n}">
-          <div class="reel-stage">
-            <div class="reel-track">${slides}</div>
-            <div class="reel-pips"><span class="reel-at" aria-hidden="true">01</span>${items.map((x, i) => `<button type="button" class="reel-pip" data-i="${i}" aria-label="Go to video ${i + 1} of ${n}"><i></i></button>`).join('')}<span aria-hidden="true">${no(n - 1)}</span></div>
-          </div>
-        </div>
-      </section>`;
-    },
-
-    /**
      * Gallery, "Folio" (adapted from motionin's Folio): captions on one side, photos on the other,
      * both moving up as the page scrolls and meeting on the current one; tap the
      * current photo to open it large. A plain grid without JavaScript or with reduced motion.
@@ -656,21 +690,6 @@
     return end > n * 0.5 ? cut.slice(0, end + 1) + ' …' : cut.replace(/\s+\S*$/, '') + ' …';
   }
 
-  // Astra B1. Real, link-only clips. Leave drafts, poster layouts and explicit reels intact.
-  function linkedFilm(c,clips) {
-    const rows = clips.map((x,i) => {
-      const title = x.label || ('Highlights' + (clips.length > 1 ? ' ' + (i+1) : ''));
-      const provider = platformOf(x.url);
-      const action = provider === 'Video' ? 'Open video' : 'Watch on ' + provider;
-      return '<li' + c.h.item('highlightLinks',x) + '><a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="clip-no" aria-hidden="true">' + String(i+1).padStart(2,'0') + '</span>' +
-        '<span class="clip-title">' + escTitle(title) + '</span><span class="clip-out">' + esc(action) + ' <span aria-hidden="true">↗</span></span>' +
-        '<svg class="clip-play" viewBox="0 0 44 44" aria-hidden="true"><path d="M17 12v20l15-10Z"/></svg></a></li>';
-    }).join('');
-    return '<section class="sec s-film film-links" id="film" data-section="film"><div class="wrap">' +
-      DEFAULTS.heading(c, 'film') + '<ol class="clips" data-reveal>' + rows + '</ol></div></section>';
-  }
-
   function printSheet(c) {
     const d = c.d;
     // Only what the page itself shows (Astra B01): a section the athlete hid stays off the paper too.
@@ -748,19 +767,11 @@ d.classList.add('intro-running')})()</script>`;
     const L = c.look;
     const intro = introParts(c, opts.intro || 'session');
     const layout = c.design.layout || {};
-    // Film: '' is the look's own (Cinematic's own is the reel), 'list' the classic list, 'reel' the reel.
-    const filmLayout = layout.film === 'list' ? '' : layout.film || L.filmLayout || '';
     const part = (key) => {
       if (key === 'stats' && layout.stats === 'spotlight') return DEFAULTS.statsSpotlight(c);
       if (key === 'stats' && layout.stats === 'ledger') return DEFAULTS.statsLedger(c);
       if (key === 'gallery' && (layout.gallery === 'strip' || layout.gallery === 'feature')) return DEFAULTS.galleryVariant(c, layout.gallery);
-      // The reel needs two or more videos and the folio three or more photos; otherwise the look's own.
-      if (key === 'film' && filmLayout === 'reel' && c.d.highlightLinks.filter((x) => x.label || x.url).length >= 2) return DEFAULTS.filmReel(c);
-      // Astra B1
-      if (key === 'film') {
-        const clips = c.d.highlightLinks.filter(x => x.label || x.url);
-        if (clips.length && clips.every(x => x.url && !x.poster && (!A.isAcceptableHighlightUrl || A.isAcceptableHighlightUrl(x.url)))) return linkedFilm(c,clips);
-      }
+      // The folio needs three or more photos; otherwise the look's own.
       if (key === 'gallery' && layout.gallery === 'folio' && c.d.gallery.filter((g) => g.src).length >= 3) return DEFAULTS.galleryFolio(c);
       return L.sections && L.sections[key] ? L.sections[key](c, DEFAULTS) : DEFAULTS[key](c);
     };
@@ -771,7 +782,7 @@ d.classList.add('intro-running')})()</script>`;
     const lookTone = L.photo || 'color', tone = ['color', 'mono', 'duotone'].includes(c.design.photo) ? c.design.photo : lookTone;
     const activeCover = cover || (L.covers || [])[0];
     const mirrorable = activeCover && (activeCover.mirror === 'always' || (activeCover.mirror === 'subject-left' && (!c.photo || c.d.heroPhotoPositionX < 0.45)));
-    const choices = [activeCover ? `cover-${activeCover.id}` : '', layout.mirror && mirrorable ? 'mirror' : '', layout.shade === false && activeCover && activeCover.shade ? 'shade-off' : '', tone !== lookTone ? `photo-${tone}` : ''].filter(Boolean).join(' ');
+    const choices = [activeCover ? `cover-${activeCover.id}` : '', layout.mirror && mirrorable ? 'mirror' : '', layout.shade === false && activeCover && activeCover.shade ? 'shade-off' : '', tone !== lookTone ? `photo-${tone}` : '', /^#[0-9a-f]{6}$/i.test(c.design.accent || '') ? 'own-accent' : ''].filter(Boolean).join(' ');
     const base = opts.base || '';
     // Astra B2. Respect hidden sections and actual content, including Prospect's deduplication.
     const shortPage = !opts.prompts && c.sections.length <= 3 &&
@@ -803,7 +814,8 @@ ${base ? `<base href="${esc(base)}">` : ''}
 <link rel="stylesheet" href="${c.type.fonts || L.fonts}">
 <link rel="stylesheet" href="src/site/base.css">
 <link rel="stylesheet" href="src/site/${L.id}.css">
-${/class="(reel|folio)"/.test(body) ? '<link rel="stylesheet" href="src/site/showcase.css">' : ''}
+${/id="film" data-section/.test(body) ? '<link rel="stylesheet" href="src/site/signature.css">' : ''}
+${/class="folio"/.test(body) ? '<link rel="stylesheet" href="src/site/showcase.css">' : ''}
 <style>${paletteCSS(c)}</style>
 ${intro.head}
 </head><body class="look-${L.id}${c.palette.dark ? ' is-dark' : ''}${c.photo ? '' : ' no-photo'} ${choices}">

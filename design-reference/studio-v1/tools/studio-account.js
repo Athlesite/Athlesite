@@ -5,8 +5,8 @@
 // - Email, then code + terms: Verify waits for both; then the setup's first question.
 // - Visitor view shows only what a published page may show (no Stats, no Contact).
 // - Publish: a reserved name, a taken name and a bad name are refused; an available one publishes. After
-//   that a private edit (stats) changes nothing public, a public edit (bio) waits for "Publish changes",
-//   the editor marks the six private sections, and Unpublish takes it all back.
+//   that an edit nobody can see yet (gallery) changes nothing public, a public edit (bio) waits for "Publish changes",
+//   the review names what goes public, the editor marks the one section that isn't yet, and Unpublish takes it all back.
 // Run at 1440x900 and 390x844. Must print PROBLEMS none.
 module.exports = async (t) => {
   const P = [];
@@ -60,7 +60,7 @@ module.exports = async (t) => {
   await t.ev(`localStorage.clear(); setTimeout(() => location.href = location.pathname + '?ex=aaliyah-grant', 30); return 1`); await t.sleep(3500);
   await t.ev(`document.querySelector('[data-v=visitor]').click(); return 1`); await t.sleep(2200);
   const vis = await t.ev(`const f = document.querySelector('#canvas iframe.is-front') || document.querySelector('#canvas iframe'); const d = f.contentDocument; return { stats: !!d.querySelector('[data-section=stats]'), contact: !!d.querySelector('.nav-cta:not(.nav-cta-film)'), film: !!d.querySelector('.nav-cta-film'), hero: !!d.querySelector('[data-section=hero]') }`);
-  expect('visitor view: only what a published page shows', vis.hero && !vis.stats && !vis.contact, vis);
+  expect('visitor view: only what a published page shows', vis.hero && vis.stats && !vis.contact, vis);
   // The examples are fictional, with no real video links, so a visitor gets no film button at all (Astra B02;
   // a page with a working link is covered by check-visibility.js). And never a contact button at launch.
   expect('visitor view: no film button without a working link', !vis.film, vis);
@@ -75,7 +75,12 @@ module.exports = async (t) => {
   expect('a name must start with a letter', !bad.go, bad);
   const typed = await slug('Aaliyah Grant 11!');
   expect('typing is cleaned to a link name', typed.v === 'aaliyah-grant-11' && typed.go, typed);
-  expect('private things are named as private', /Private for now/.test(await t.ev(`return document.querySelector('.pub-card').textContent`)), 'missing');
+  const behind = await t.ev(`const d = document.querySelector('.pub'), bar = d.querySelector('.pub-stick'), out = []; d.scrollTop = 0;
+    for (const e of d.querySelectorAll('button,input,a')) { if (bar.contains(e)) continue; e.focus(); await new Promise((r) => setTimeout(r, 60)); const r = e.getBoundingClientRect(), b = bar.getBoundingClientRect(); if (r.height && r.bottom > b.top + 1 && r.top < b.bottom) out.push(e.className || e.id); } d.scrollTop = 0; return out`);
+  expect('nothing you Tab to hides behind the Publish bar', !behind.length, behind);
+  const review = await t.ev(`return Object.fromEntries([...document.querySelectorAll('.pub-rows>div')].map(r=>[r.querySelector('dt').textContent,r.querySelector('dd').textContent]))`);
+  expect('the review shows the real words and numbers going public', review.Name === 'Aaliyah Grant' && /\d/.test(review.Stats || '') && !!review.School && /words/.test(review.Story || ''), review);
+  expect('private things are named as private', /Not public yet, so visitors won’t see: gallery/.test(await t.ev(`return document.querySelector('.pub-card').textContent`)), 'missing');
   await t.shot('publish-' + W);
   await t.clickSel('.pub-go'); await t.sleep(600);
   const live = await t.ev(`return { title: document.querySelector('#pub-title').textContent, url: document.querySelector('.pub-url').textContent, bar: document.querySelector('#publish-btn').textContent, slug: Athlesite.studio.store.get().data.slug }`);
@@ -84,16 +89,28 @@ module.exports = async (t) => {
   // After publishing, edits stay private until "Publish changes"; only what visitors see counts.
   await t.clickSel('.pub-done'); await t.sleep(400);
   const bar = () => t.ev(`const b = document.querySelector('#publish-btn'); return b.getAttribute('aria-label') || b.textContent`); // its accessible name
-  await t.ev(`Athlesite.studio.store.commit((p) => { p.data.stats = [...p.data.stats, { label: 'Steals', value: '2.1' }]; }, { kind: 'content' }); return 1`); await t.sleep(300);
-  expect('a private edit (stats) leaves the page published as is', (await bar()) === 'Published', await bar());
+  await t.ev(`Athlesite.studio.store.commit((p) => { p.data.gallery[0].caption = 'New caption'; }, { kind: 'content' }); return 1`); await t.sleep(300);
+  expect('an edit nobody can see yet (gallery) leaves the page published as is', (await bar()) === 'Published', await bar());
   await t.ev(`Athlesite.studio.store.commit((p) => { p.data.bio = 'New bio for the test.'; }, { kind: 'content' }); return 1`); await t.sleep(300);
   expect('a public edit (bio) waits for “Publish changes”', (await bar()) === 'Publish changes', await bar());
   await t.clickSel('#publish-btn'); await t.sleep(600);
   expect('…which explains the changes are private until published', (await t.ev(`return document.querySelector('#pub-title').textContent`)) === 'Publish your changes?', await t.ev(`return document.querySelector('#pub-title').textContent`));
+  const diff = await t.ev(`return [...document.querySelectorAll('.pub-rows>div')].map(r=>r.querySelector('dt').textContent+' | '+r.querySelector('dd').textContent)`);
+  expect('…and lists only what changes', diff.length === 1 && /^StoryChanged \| “New bio/.test(diff[0]), diff);
   await t.shot('changes-' + W);
   await t.clickSel('.pub-go'); await t.sleep(500);
   expect('publishing the changes brings it up to date', (await bar()) === 'Published' && (await t.ev(`return document.querySelector('#pub-title').textContent`)) === 'Your changes are live', await bar());
-  expect('the editor marks the six private sections', (await t.ev(`return document.querySelectorAll('.sec-row .sec-lock').length`)) === 6, await t.ev(`return document.querySelectorAll('.sec-row .sec-lock').length`));
+  expect('the editor marks the one section that isn’t public yet', (await t.ev(`return document.querySelectorAll('.sec-row .sec-lock').length`)) === 1, await t.ev(`return document.querySelectorAll('.sec-row .sec-lock').length`));
+  // The warning about an email address or phone number typed into something public: real ones only (sweep, 2026-12-28).
+  await t.clickSel('.pub-done'); await t.sleep(300);
+  const warned = await t.ev(`const st = Athlesite.studio.store, bio = st.get().data.bio, Z = (ms) => new Promise((r) => setTimeout(r, ms)), out = [];
+    for (const s of ['2023 2024 2025 2026', '2022-23 2023-24 2024-25', '10.42 21.05 47.9 1:52', '614-555-0134', '(614) 555 0134', '6145550134', '+44 7700 900123', 'me@x.co']) {
+      st.commit((p) => { p.data.bio = 'Captain. ' + s + ' and more.'; }, { kind: 'content' }); document.querySelector('#publish-btn').click(); await Z(420); out.push(/email address or phone number/.test(document.querySelector('.pub').innerText)); document.querySelector('dialog[open]').close(); await Z(120); }
+    st.commit((p) => { p.data.bio = bio; }, { kind: 'content' }); await Z(200); return out`);
+  expect('the phone and email warning: never for seasons or race times, always for real ones', warned.join() === 'false,false,false,true,true,true,true,true', warned);
+  await t.clickSel('#publish-btn'); await t.sleep(600);
+  const stick = await t.ev(`const g = document.querySelector('.pub-done') || document.querySelector('.pub-go'); return !!g`);
+  expect('back to an up-to-date page', stick && (await bar()) === 'Published', await bar());
   // Unpublish asks first (Astra T08): "Keep it live" changes nothing, "Unpublish" takes it down.
   await t.ev(`document.querySelector('.pub-unpub').scrollIntoView({ block: 'center' }); return 1`);
   await t.clickSel('.pub-unpub'); await t.sleep(400);

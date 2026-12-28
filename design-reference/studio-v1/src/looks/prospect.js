@@ -80,13 +80,6 @@
           </tbody></table>
         </div></section>`;
       },
-      film(c) {
-        const { esc, platformOf } = c.h;
-        return `<section class="sec s-film" id="film" data-section="film"><div class="wrap">
-          <h2 class="sec-title">${esc(c.titles.film)}</h2>
-          <ul class="pr-film">${c.d.highlightLinks.filter((x) => x.label || x.url).map((x) => `<li${c.h.item('highlightLinks', x)}><a ${x.url ? `href="${esc(x.url)}" target="_blank" rel="noopener"` : ''}><span class="pr-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span><strong>${esc(x.label || 'Highlights')}</strong><small>${esc(platformOf(x.url) || 'Video')} ↗</small></span></a></li>`).join('')}</ul>
-        </div></section>`;
-      },
       details(c, D) {
         const { esc } = c.h;
         return `<section class="sec s-details" id="details" data-section="details"><div class="wrap">

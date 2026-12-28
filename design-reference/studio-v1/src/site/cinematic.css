@@ -74,10 +74,6 @@
 .look-cinematic .sec-title{font:var(--d-style,normal) var(--d-weight,400) calc(var(--d-scale,1) * clamp(56px,8vw,112px))/.96 var(--display);text-transform:uppercase;margin-bottom:clamp(36px,5vw,64px)}
 .look-cinematic .sec+.sec{border-top:1px solid var(--line)}
 
-/* Film */
-.look-cinematic .film-poster img{filter:brightness(.62) saturate(.9)}
-.look-cinematic .film-caption strong{font:var(--d-style,normal) var(--d-weight,400) calc(var(--d-scale,1) * clamp(24px,2.6vw,34px))/1.1 var(--display);text-transform:uppercase;font-weight:400}
-
 /* Stats */
 .look-cinematic .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
 .look-cinematic .stat{background:var(--bg);padding:32px 28px 30px;display:flex;flex-direction:column}

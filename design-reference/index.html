@@ -78,7 +78,7 @@
     <h1>Design reference</h1>
     <p class="lede">The finished design, connected in the order an athlete meets it: the homepage, the Studio setup and editor, and the athlete pages it makes. It also shows what each page may show under today’s product rules, and where the backend plugs in.</p>
     <ul class="meta">
-      <li>Design lab <b>c39840e</b></li>
+      <li>Design lab <b>537a40c</b></li>
       <li>Product <b>main @ ef04553</b></li>
       <li>Built <b>2026-11-10</b></li>
       <li>Status <b>design reference, not production code</b></li>
@@ -111,7 +111,7 @@
       <p class="sub">Fictional athletes, one per sport. They show where the product can go, and some fields aren’t approved for public pages yet.</p>
       <ul class="views">
         <li><b>Full:</b> every section filled in (future features included)</li>
-        <li><b>Published today:</b> only the product’s 18 public fields</li>
+        <li><b>As published:</b> what a published page shows under the founders’ 2026-12-28 direction (the product returns less today)</li>
         <li><b>Minor:</b> first name + last initial, no city, height or weight</li>
       </ul>
       <div class="grid" id="examples"></div>
@@ -173,7 +173,7 @@
       grid.insertAdjacentHTML('beforeend', `<article class="ex">
         <a class="ex-art" href="${page('')}" aria-label="${esc(d.firstName)} ${esc(d.lastName)}’s full page">${A.renderCard(p).replace(/<img class="ac-ph"/g, '<img loading="lazy" class="ac-ph"')}</a>
         <p class="ex-name">${esc(d.firstName)} ${esc(d.lastName)}<span>${esc(sport)} · ${esc(look.name)}</span></p>
-        <p class="ex-links"><a href="${page('')}">Full</a><a href="${page('public')}">Published today</a><a href="${page('minor')}">Minor</a></p>
+        <p class="ex-links"><a href="${page('')}">Full</a><a href="${page('public')}">As published</a><a href="${page('minor')}">Minor</a></p>
       </article>`);
     }
     fonts.forEach((h) => document.head.insertAdjacentHTML('beforeend', `<link rel="stylesheet" href="${h}">`));

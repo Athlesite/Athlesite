@@ -15,7 +15,6 @@
     ],
     covers: [{ id: 'left', label: 'Left-aligned', mirror: 'subject-left', shade: true }, { id: 'center', label: 'Center stage', shade: true }, { id: 'split', label: 'Split screen', mirror: 'always' }], // cover layouts; the first is the default
     order: ['film', 'stats', 'story', 'milestones', 'gallery', 'details'],
-    filmLayout: 'reel', // with two or more videos, Film opens as the cinema reel (src/render.js filmReel)
     palettes: [
       { id: 'night',  label: 'Night game',    dark: true, bg: '#07090C', surface: '#10141A', ink: '#F4F5F7', muted: '#8B93A1', line: '#1F252E', accent: '#6EA2FF', onAccent: '#07090C' },
       { id: 'cherry', label: 'Black cherry',  dark: true, bg: '#0B0708', surface: '#170F11', ink: '#F7F2F2', muted: '#A08E91', line: '#2A1E21', accent: '#FF4D5E', onAccent: '#0B0708' },

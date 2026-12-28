@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.14`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `c39840e`. |
+| Latest approved frontend | tag **`design-v1.15`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `537a40c`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -87,7 +87,7 @@ policy review), guardian flow (18+ only), page-file export/import (prototype onl
    from October code. Push first, then branch from it.
 7. **Homepage performance:** scroll-driven sections and heavy imagery. It was tuned at Willy's real display
    (DPR 1.5, 120Hz). Keep the effects to transform/opacity and re-measure after porting.
-8. **Licences:** the Reel/Folio motion needs the motionin licence terms before shipping. Example photos are
+8. **Licences:** the Folio motion needs the motionin licence terms before shipping. Example photos are
    Pexels (free licence, credited).
 
 ## 5. The stable version: `design-v1`
@@ -354,3 +354,18 @@ settings: match the design allow-list to v1.10. The gallery isn't public yet, so
 - Port `overflow:clip` on `.folio-stage` as it is: with `hidden`, tabbing to a photo scrolls the stage out of place.
 - `35svh` in `showcase.css` and `step` in `site.js` are the same number.
 `tools/folio.js` checks these.
+
+## 22. `design-v1.15`: everything public, a new Film, photos anywhere (2026-12-28)
+
+Every change is in `design-reference/CHANGES-v1.15.md`, with a "For the port" note under each. **No new saved fields.** What needs you:
+- **The public list** (18+ pilot): `FIRST_FIELDS`, `ADULT_FIELDS` and `CONTACT_FIELDS` in `src/public-view.js`. The server read and
+  `commit_publication` have to change together, after your review. Until then, keep your current list.
+- **Hiding a section blanks every field in it** (`A.HIDES` in `src/profile.js`), and an answer the athlete took back is not public
+  (`onlyShown`). Both have to happen on the server.
+- **The homepage lines about what is public** go live only together with that server change.
+- **Film:** `film()`, `filmClips()` and `filmPrint()` in `render.js`, `src/site/signature.css`, `mountSignature()` in `site.js`. Keep
+  `layout.film` in your allow-list so older pages still open; nothing reads it now. Never set `opts.example` for a real page.
+- **Photos** dropped or pasted use the same upload path as the buttons, so your checks cover them. The automatic fit only fills
+  the focus point you already store.
+
+`tools/check-visibility.js`, `film.js`, `studio-drops.js` and `studio-fit.js` check these.

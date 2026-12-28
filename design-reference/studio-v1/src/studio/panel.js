@@ -338,6 +338,7 @@
           const hide = !store.get().design.hidden.includes(key);
           store.commit((p) => { p.design.hidden = hide ? [...p.design.hidden, key] : p.design.hidden.filter((k) => k !== key); }, { kind: 'sections' });
           announce(`${SECTION_NAMES[key]} ${hide ? 'hidden from' : 'shown in'} your editing preview`);
+          if (eye.hidden) row.querySelector('.sec-open').focus({ preventScroll: true }); // the eye just left with it
         });
         const grip = row.querySelector('.grip:not(.grip-fixed)');
         if (grip) {
@@ -357,7 +358,7 @@
         // Their own section shows its title only once they've written one (the page's fallback is just "More").
         const name = SECTION_NAMES[key], title = key === 'custom' ? d.custom.title : titles[key];
         // Sections a published page can't show yet say so, so nothing they add there surprises them later.
-        const lock = (A.PRIVATE_SECTIONS || []).includes(key) ? '<span class="sec-lock" title="Only you can see this section for now. It isn’t on published pages yet.">Private</span>' : '';
+        const lock = (A.PRIVATE_SECTIONS || []).includes(key) ? '<span class="sec-lock" title="Published pages don’t show this section yet. Only you can see it.">Not public yet</span>' : '';
         row.querySelector('.sec-name').innerHTML = `${esc(name)}${title && key !== 'cover' && !name.toLowerCase().includes(title.toLowerCase()) ? `<em>“${esc(title)}”</em>` : ''}${lock}`;
         row.querySelector('.sec-status').textContent = key === 'cover'
           ? (d.heroPhotoUrl ? 'Photo, name and headline' : 'Name and headline, no photo yet')
@@ -369,15 +370,17 @@
           status.textContent = n ? n + ' public link' + (n === 1 ? '' : 's') : 'No public links yet';
         }
         if (key === 'cover') status.textContent = d.heroPhotoUrl ? 'Public photo, name and sport' : 'Public name and sport · No photo';
-        if (key === 'story' && !hidden && has) status.textContent += ' · Public';
-        if (A.PRIVATE_SECTIONS.includes(key) && hidden) status.textContent = 'Hidden in Edit';
+        if (A.PRIVATE_SECTIONS.includes(key) && hidden) status.textContent = 'Hidden while you edit';
         row.classList.toggle('is-hidden', hidden);
         row.classList.toggle('is-empty', !has && !hidden);
         const eye = row.querySelector('.eye');
         if (eye) { eye.setAttribute('aria-pressed', String(hidden)); eye.setAttribute('aria-label', `${hidden ? 'Show' : 'Hide'} ${name}`); eye.title = hidden ? 'Show on your page' : 'Hide from your page';
+          // v1.15 (CFul: "I clicked show, why isn't it in Preview?"): the eye means "on your public page", so a section no
+          // published page can show has none. One that was hidden earlier keeps it, to bring it back.
           if (A.PRIVATE_SECTIONS.includes(key)) {
-            eye.title = hidden ? 'Show in Edit' : 'Hide in Edit';
-            eye.setAttribute('aria-label', (hidden ? 'Show ' : 'Hide ') + name + ' in Edit only');
+            eye.hidden = !hidden; row.classList.toggle('no-eye', !hidden);
+            eye.title = 'Show it while you edit';
+            eye.setAttribute('aria-label', 'Show ' + name + ' while you edit');
           } }
       }
 
@@ -704,17 +707,18 @@
         const scope = h('<div class="coach-scope"><strong>What visitors can see</strong><span></span></div>');
         parts.push(scope,{sync(p) {
           const off = p.design.hidden.includes(key), videos = key === 'film' ? A.publicView(p).data.highlightLinks : [];
-          scope.querySelector('span').textContent = key === 'cover' ? 'Name, sport, position, class and photo can appear. School, number and headline stay private.' :
-            key === 'details' ? 'Height, weight and hometown can appear on the cover even if you hide Details. Other fields stay private.' :
-            off ? 'Hidden by you. Turn on visibility below to include this section.' :
-            key === 'story' ? 'Your bio appears as written. Leave out team names and contact details.' :
-            videos.length ? videos.length + (videos.length === 1 ? ' link with its title.' : ' links with their titles.') + ' Posters stay private.' :
-            'No film yet. Add a valid link to include a video. Posters stay private.';
+          const has = key === 'cover' || A.sectionHasContent(key, p.data);
+          scope.querySelector('span').textContent = off ? 'Nothing here: you hid this section, so it’s off your whole page, cover included.' :
+            key === 'cover' ? 'Everything here. Leave a box empty to keep it off.' :
+            key === 'details' ? 'Everything here except how to reach you.' :
+            key === 'story' ? 'Your words as you wrote them. Leave out phone numbers and emails.' :
+            key === 'film' ? (videos.length ? videos.length + (videos.length === 1 ? ' link with its title.' : ' links with their titles.') : 'No film yet. Add a valid link to include a video.') + ' Pictures on videos aren’t public yet.' :
+            has ? 'Everything you add here.' : 'Nothing yet. It appears once you add something.';
         }});
       }
 
       // A section no published page shows yet says so at the top of its screen, not only on the list.
-      if ((A.PRIVATE_SECTIONS || []).includes(key)) parts.push(h('<p class="private-note"><span class="sec-lock">Private</span>Published pages don’t show this section yet. Build it now; only you see it for the time being.</p>'));
+      if ((A.PRIVATE_SECTIONS || []).includes(key)) parts.push(h('<p class="private-note"><span class="sec-lock">Not public yet</span>Published pages don’t show this section yet, so only you can see it. What you add here is saved for when they do.</p>'));
       // Content first (step 2): the section's own fields, from editors.js.
       if (S.editors && S.editors[key]) S.editors[key]().forEach((part) => parts.push(part.el ? Object.assign(part.el, { _part: part }) : part));
       if (key === 'cover') {
@@ -750,8 +754,7 @@
           screen.kicker = '';
         };
       } else {
-        if (key === 'stats' || key === 'gallery' || key === 'film') {
-          const REEL = 'Each video full screen, one per scroll, like a cinema reel.';
+        if (key === 'stats' || key === 'gallery') { // Film has one design (v1.15): the look, colors and name make it theirs
           const opts = {
             stats: [{ id: '', label: 'Signature' }, { id: 'spotlight', label: 'Spotlight' }, { id: 'ledger', label: 'Ledger' }],
             gallery: [{ id: '', label: 'Signature' }, { id: 'strip', label: 'Strip' }, { id: 'feature', label: 'Feature' }, { id: 'folio', label: 'Folio' }],
@@ -759,33 +762,22 @@
           const notes = {
             stats: { '': 'The look’s own design for your numbers.', spotlight: 'Your first number huge, the rest listed beside it.', ledger: 'One clean row per number.' },
             gallery: { '': 'The look’s own photo layout.', strip: 'A row your visitors swipe sideways.', feature: 'Your first photo big, the rest share a row.', folio: 'Captions on one side, photos on the other, moving as visitors scroll; tapping a photo opens it large.' },
-            film: { '': 'The look’s own design for your videos.', list: 'Your first video big, the rest listed beside it.', reel: REEL },
           }[key];
           const seg = Seg({ label: `${SECTION_NAMES[key]} layout`, onPick: (v) => store.commit((p) => { p.design.layout[key] = v; }, { kind: 'design', key: 'layout-' + key }) });
-          if (opts) seg.items(opts);
+          seg.items(opts);
           const note = h('<p class="hint"></p>');
           const b = block('Layout');
           b.querySelector('.block-body').append(seg.el, note);
           parts.push(b);
           parts.push({ sync: (p) => {
-            let v = p.design.layout[key] || '', text;
-            if (key === 'film') {
-              // Cinematic's own film is the reel; elsewhere the reel is the alternative.
-              const own = lookOf(p).filmLayout === 'reel';
-              seg.items(own ? [{ id: '', label: 'Reel' }, { id: 'list', label: 'List' }] : [{ id: '', label: 'Signature' }, { id: 'reel', label: 'Reel' }]);
-              if (v === (own ? 'reel' : 'list')) v = '';
-              const reel = own ? v === '' : v === 'reel';
-              const videos = p.data.highlightLinks.filter((x) => x.label || x.url).length;
-              text = reel ? REEL + (videos < 2 ? ' It needs two or more videos; until then they show as a list.' : '') : own ? notes.list : notes[v];
-            } else {
-              text = notes[v];
-              if (v === 'folio' && p.data.gallery.filter((g) => g.src).length < 3) text += ' It needs three or more photos; until then the look’s own layout shows.';
-            }
+            const v = p.design.layout[key] || '';
+            let text = notes[v];
+            if (v === 'folio' && p.data.gallery.filter((g) => g.src).length < 3) text += ' It needs three or more photos; until then the look’s own layout shows.';
             seg.set(v);
             note.textContent = text;
           } });
         }
-        const show = Switch({ label: onlyMe ? 'Show in Edit' : 'Show on my page' /* Astra A2 */, onToggle: (on) => store.commit((p) => { p.design.hidden = on ? p.design.hidden.filter((k) => k !== key) : [...p.design.hidden, key]; }, { kind: 'sections' }) });
+        const show = Switch({ label: onlyMe ? 'Show it while I edit' : 'Show on my page' /* Astra A2 */, onToggle: (on) => store.commit((p) => { p.design.hidden = on ? p.design.hidden.filter((k) => k !== key) : [...p.design.hidden, key]; }, { kind: 'sections' }) });
         const showNote = h('<p class="hint"></p>');
         const b = block('Visibility');
         b.querySelector('.block-body').append(show.el, showNote);
@@ -794,9 +786,10 @@
           const hidden = p.design.hidden.includes(key), has = A.sectionHasContent(key, p.data);
           show.set(!hidden);
           // Astra A2
-          if (onlyMe) { showNote.textContent = 'This changes your editing preview only. This section stays private.'; return; }
+          // Not public yet: nothing to switch, unless it was hidden earlier (then it stays here, so the switch doesn't vanish under a finger).
+          if (onlyMe) { b._was = b._was || hidden; b.hidden = !b._was; showNote.textContent = 'Only changes what you see here. Published pages don’t show this section yet.'; return; }
           if (key === 'film' && !hidden) { showNote.textContent = A.publicView(p).data.highlightLinks.length ? 'Only videos with accepted links appear.' : 'No public video links yet.'; return; }
-          showNote.textContent = hidden ? 'Hidden. Your content is kept; turn this back on any time.'
+          showNote.textContent = hidden ? 'Hidden everywhere on your page. What you wrote is kept; turn this back on any time.'
             : has ? sectionStatus(key, p.data) + ' on your page.'
             : 'This section is empty, so visitors won’t see it yet.';
         } });
@@ -808,10 +801,10 @@
       }
       parts.forEach((x) => x.nodeType && el.append(x));
       // Astra A2. Mark private fields in mixed groups.
-      const privateFields = ['number','data.schoolOrTeam','data.gpa','data.intendedMajor','data.heroPhotoAlt','data.academicYear','data.eligibility'];
+      const privateFields = ['number','data.schoolOrTeam','data.gpa','data.intendedMajor','data.heroPhotoAlt','data.academicYear','data.eligibility'].filter((f) => !A.PUBLIC_FIELDS.includes(f === 'number' ? 'jerseyNumber' : f.replace('data.', '')));
       if (key === 'cover' || key === 'details') privateFields.forEach(field => {
         el.querySelectorAll('[data-fieldkey="' + field + '"] .field-label').forEach(label => {
-          label.insertAdjacentHTML('beforeend',' <span class="field-private">Private</span>');
+          label.insertAdjacentHTML('beforeend',' <span class="field-private">Not public yet</span>');
         });
       });
       const base = screen.sync;

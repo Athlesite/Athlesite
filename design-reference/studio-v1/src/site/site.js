@@ -10,8 +10,8 @@
   const calm = motion === 'calm';
   // v1.9 phones: one signature entrance (the opening, as chosen), then natural scrolling. Below the cover a
   // phone behaves like Calm: quick fades that start just before a section arrives, no scroll-linked moments,
-  // no pinned reel. (CFul: "didn't love the scroll animations"; Astra: "statistics immediately readable".)
-  // A phone held sideways counts too, so turning it never brings the pinned reel back (Astra v1.9 #9).
+  // no pinned section. (CFul: "didn't love the scroll animations"; Astra: "statistics immediately readable".)
+  // A phone held sideways counts too, so turning it never brings a pinned one back (Astra v1.9 #9).
   const phone = matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)').matches;
 
   // A photo that fails on a weak signal is tried twice more; meanwhile its space stays quiet (base.css).
@@ -40,6 +40,9 @@
     }, phone ? { rootMargin: '0px 0px 12% 0px', threshold: 0 } : { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
     items.forEach((el) => io.observe(el));
   }
+
+  // Film: the artwork settles once, the first time it's seen. The whole link works from the start.
+  mountSignature(document.querySelector('#film.af.v2'));
 
   // Hero entrance hook for looks that animate it.
   requestAnimationFrame(() => document.body.classList.add('is-ready'));
@@ -641,7 +644,7 @@
     // Portrait — walking up to the print: each photo below the cover grows from a matted print
     // to its full frame as you approach it (transforms only, so it stays smooth on phones).
     if (look === 'portrait') {
-      document.querySelectorAll('.s-gallery figure, .film-poster').forEach((f) => {
+      document.querySelectorAll('.s-gallery figure').forEach((f) => {
         const img = f.querySelector('img');
         if (!img) return;
         let frame = f;
@@ -674,7 +677,6 @@
       }
     }
 
-    document.querySelectorAll('.reel').forEach(setupReel);
     document.querySelectorAll('.folio').forEach(setupFolio);
 
     if (scrubbers.length) {
@@ -686,10 +688,10 @@
   document.querySelectorAll('.folio').forEach(setupLightbox);
 
   /*
-   * Showcase sections, adapted from motionin's Cinema Reel (Film "Reel") and Folio (Gallery "Folio").
-   * Both pin for a few screens and follow the page's own scroll position, eased like the originals
-   * (those captured the wheel and looped forever; here the page always carries on after the last one).
-   * Per frame they only write transforms and opacity, and they stop ticking once settled.
+   * Showcase section, adapted from motionin's Folio (Gallery "Folio").
+   * It pins for a few screens and follows the page's own scroll position, eased like the original (that one
+   * captured the wheel and looped forever; here the page always carries on after the last photo).
+   * Per frame it only writes transforms and opacity, and it stops ticking once settled.
    */
   function ease(cur, target, k, dt) {
     return Math.abs(target - cur) < 0.0005 ? target : cur + (target - cur) * (1 - Math.pow(1 - k, dt / 16.67));
@@ -706,7 +708,7 @@
     document.body.appendChild(el);
     const ring = { el, x: 0, y: 0, tx: 0, ty: 0, on: false, kick: null };
     area.addEventListener('pointermove', (e) => {
-      const over = !e.target.closest('a,.reel-pip');
+      const over = !e.target.closest('a');
       if (!ring.on) { ring.x = e.clientX; ring.y = e.clientY; }
       ring.tx = e.clientX; ring.ty = e.clientY; ring.on = over;
       el.classList.toggle('is-on', over);
@@ -750,101 +752,70 @@
     addEventListener('scroll', later, { passive: true });
   }
 
-  function setupReel(reel) {
-    const stage = reel.querySelector('.reel-stage'), track = reel.querySelector('.reel-track');
-    const slides = [...reel.querySelectorAll('.reel-slide')].map((el) => ({ el, img: el.querySelector('.reel-img'), content: el.querySelector('.reel-content'), o: -1, cy: 0, d: 1e9 }));
-    const pips = [...reel.querySelectorAll('.reel-pip')], at = reel.querySelector('.reel-at');
-    const n = slides.length;
-    if (n < 2) return;
-    reel.classList.add('is-live');
-    let top = 0, H = 1, pitch = 1, slideH = 1;
-    const measure = () => { H = stage.clientHeight || innerHeight; pitch = H * 0.85; slideH = H * 0.8; top = reel.getBoundingClientRect().top + scrollY; };
-    measure();
-    let pos = Math.max(0, Math.min(n - 1, (scrollY - top) / H)), active = -1, prev = -1;
-    let entry = null, entered = false, scan = null;
-    // The entrance: three fast loops through the reel under projector scanlines, braking onto the video
-    // you're on. (No motion blur: a full-screen blur every frame stuttered on laptop graphics chips,
-    // Willy's Iris Xe at 150% included; at this speed the eye blurs it anyway.)
-    // scanlines, braking onto the video you're on. Once, the first time the reel fills the screen.
-    const startEntrance = (now) => {
-      entered = true;
-      if (reduced) return;
-      stage.insertAdjacentHTML('beforeend', '<div class="reel-scan"></div>');
-      scan = stage.querySelector('.reel-scan');
-      entry = { t0: now, dur: 1800, from: -3 * n };
-    };
-    const endEntrance = () => {
-      stage.querySelectorAll('.reel-scan').forEach((x) => x.remove());
-      scan = null;
-      const landing = slides[Math.round(pos)];
-      if (landing) landing.el.classList.add('is-revealed');
-    };
-    const ring = pointerRing(stage, 'Scroll', 104);
-    const kick = ticker((dt, now) => {
-      const target = Math.max(0, Math.min(n - 1, (scrollY - top) / H));
-      pos = ease(pos, target, 0.11, dt);
-      let show = pos, looping = false;
-      if (entry) {
-        const t = Math.min(1, (now - entry.t0) / entry.dur);
-        show = pos + entry.from * Math.pow(1 - t, 3); // power3.out
-        looping = t < 1;
-        const speed = Math.pow(1 - t, 2);
-        if (scan) scan.style.opacity = speed.toFixed(3);
-        if (t >= 1) { entry = null; endEntrance(); }
-      }
-      const cur = Math.max(0, Math.min(n - 1, Math.round(show)));
-      if (!looping && cur !== active) {
-        prev = active; active = cur;
-        pips.forEach((p, i) => { p.classList.toggle('is-on', i === active); p.toggleAttribute('aria-current', i === active); });
-        if (at) at.textContent = String(active + 1).padStart(2, '0');
-      }
-      slides.forEach((s, i) => {
-        let d = i - show;
-        if (looping) { d = ((d % n) + n) % n; if (d > n / 2) d -= n; }
-        if (Math.abs(d) > 1.6 && Math.abs(s.d) > 1.6) return; // off screen and staying there
-        s.d = d;
-        s.el.style.transform = `translate3d(0,${(d * pitch).toFixed(2)}px,0)`;
-        s.img.style.transform = `translate3d(0,${(-d * pitch / 1.2).toFixed(2)}px,0)`;
-        // Words: the arriving video's fade in once its frame is mostly in; the leaving one's race ahead.
-        const dn = Math.abs(d) * pitch / slideH;
-        let o = 0, y = 0;
-        if (!entry && i === active) { const t = clamp01(1 - dn / 0.55); o = t * t * (3 - 2 * t); y = (1 - o) * 64 * Math.sign(d || 1); }
-        else if (!entry && i === prev) { o = clamp01(1 - Math.max(0, dn - 0.6) / 0.6); y = -d * pitch * 0.42; }
-        if (Math.abs(o - s.o) > 0.001 || Math.abs(y - s.cy) > 0.3) {
-          s.o = o; s.cy = y;
-          s.content.style.opacity = o.toFixed(3);
-          s.content.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
-          // Faded words don't take clicks, but stay in the Tab order (focus brings their video on).
-          s.content.style.pointerEvents = o < 0.01 ? 'none' : '';
-        }
-      });
-      const ringMoving = ring ? ring.step(dt) : false;
-      return !!entry || Math.abs(target - pos) > 0.0005 || ringMoving;
-    });
-    if (ring) ring.kick = kick;
-    addEventListener('resize', () => { measure(); kick(); });
-    if (document.fonts) document.fonts.ready.then(() => { measure(); kick(); });
-    scrubbers.push(() => {
-      const r = stage.getBoundingClientRect();
-      if (!entered && r.top < H * 0.35 && r.bottom > H * 0.6) startEntrance(performance.now());
-      kick();
-    });
-    pips.forEach((p) => p.addEventListener('click', () => scrollTo({ top: top + +p.dataset.i * H, behavior: reduced ? 'auto' : 'smooth' })));
-    // Keyboard: Tab onto a video's link and the reel brings that video on stage (it was hidden
-    // before and focus dropped to the page when the reel moved on).
-    reel.addEventListener('focusin', (e) => {
-      const i = slides.findIndex((s) => s.el.contains(e.target));
-      if (i < 0) return;
-      measure();
-      // No entrance loops under a focused link: it would spin out of view for two seconds.
-      entered = true;
-      if (entry) { entry = null; endEntrance(); }
-      const go = () => scrollTo({ top: top + i * H, behavior: 'auto' });
-      go(); requestAnimationFrame(go); // after the browser's own scroll-to-focus
-      pos = i; kick();
-    });
-    settle(() => ({ top, step: H, n }));
-    kick();
+  /** Film's one entrance (Astra's entrance.js, Refined Signature). Full, Calm, Off and reduced motion each have their own
+   *  timing. Returns a function that takes it down again. */
+  function mountSignature(section) {
+   const art=section?.querySelector('.art');
+   if(!art)return ()=>{};
+   let done=false,disposed=false,first=true,observer,playing=[];
+   // The Studio redraws the page after every edit: artwork already on screen is simply there, it doesn't play again.
+   const redrawn=root.classList.contains('studio-settle');
+   const pref=matchMedia('(prefers-reduced-motion: reduce)');
+   const mode=document.documentElement.dataset.motion||'full',look=(document.body.className.match(/look-(\w+)/)||[])[1];
+   const stop=()=>{
+    done=true;
+    observer?.disconnect();
+    art.classList.remove('before-entry');
+    playing.forEach(a=>a.cancel());playing=[];
+   };
+   const show=()=>{
+    stop();
+    if(disposed||pref.matches||mode==='off'||!art.animate)return;
+    const light=mode==='calm'||innerWidth<=700;
+    const vertical=document.body.matches('.look-editorial,.look-portrait');
+    const offset=mode==='calm'?'none':vertical?'translateY('+(light?4:10)+'px)':'translateX(-'+(light?7:18)+'px)';
+    const opts={duration:light?300:520,easing:'cubic-bezier(.2,.78,.24,1)'};
+    const face=art.querySelector('.seal')||art.querySelector('.stamp');
+    if(face)playing.push(face.animate([{opacity:.35,transform:offset},{opacity:1,transform:'none'}],opts));
+    const trail=art.querySelector('.impression');
+    if(!trail||art.querySelector('.seal'))return;
+    playing.push(trail.animate([{opacity:.08},{opacity:1}],{...opts,delay:light?35:70,fill:'backwards'}));
+    if(light)return;
+    // Wide screens at full motion: the artwork arrives the way it's drawn. Outlines fan out from the initials, leaves open
+    // along their stems, stripes come down the field, the orbits turn into place and the glint catches. Once, under a second.
+    const part=(sel,from,step,ms,to={transform:'none'})=>art.querySelectorAll(sel).forEach((el,i)=>playing.push(el.animate([typeof from==='function'?from(i):from,to],{duration:ms,delay:step(i),easing:opts.easing,fill:'backwards'})));
+    part('.echo',i=>({transform:'translateX('+(i+1)*17+'px)'}),i=>40+i*12,560);
+    part('.leaf',{transform:'scale(.15)'},i=>60+(i%11)*34,420);
+    part('.stripe',i=>({transform:'translate('+(46+i*6)+'px,-'+(147+i*19)+'px)'}),i=>40+i*38,460);
+    if(look==='portrait')part('.impression',{transform:'rotate(-26deg)'},()=>0,900);
+    part('.glint',{transform:'scale(0) rotate(-40deg)',opacity:0},()=>430,420,{transform:'none',opacity:1});
+    part('.guide',{transform:'translateX(-34px)'},()=>40,620);
+   };
+   // Studio-only stills can fail. Always preserve the visible, clickable artwork.
+   const fallback=img=>{
+    const box=img.parentElement;
+    if(!box)return;
+    if(box.classList.contains('still'))box.replaceWith(box.querySelector('.cue'));
+    else {img.remove();art.querySelector('.seal')?.remove()}
+   };
+   const missing=e=>{if(e.target.matches?.('.art img,.still img'))fallback(e.target)};
+   section.addEventListener('error',missing,true);
+   section.querySelectorAll('.art img,.still img').forEach(im=>{if(im.complete&&!im.naturalWidth)fallback(im)});
+   if(!pref.matches&&mode!=='off'&&art.animate&&window.IntersectionObserver&&new URLSearchParams(location.search).get('static')!=='1'&&!root.hasAttribute('data-still')){
+    if(!redrawn)art.classList.add('before-entry');
+    Promise.resolve(document.fonts?.ready).then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+     if(disposed||done||!art.isConnected)return;
+     observer=new IntersectionObserver(entries=>{
+      const seen=entries.some(e=>e.isIntersecting),still=redrawn&&first;first=false;
+      if(done)return;
+      if(seen){if(still)stop();else show()}
+      else if(redrawn)art.classList.add('before-entry');
+     },{threshold:.15});
+     observer.observe(art);
+    })));
+   }
+   pref.addEventListener?.('change',stop);
+   return ()=>{disposed=true;stop();pref.removeEventListener?.('change',stop);section.removeEventListener('error',missing,true)};
   }
 
   function setupFolio(folio) {

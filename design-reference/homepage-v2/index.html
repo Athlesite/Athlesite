@@ -503,11 +503,11 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* ---------- Entrance ---------- */
 .js .rise{opacity:0;transform:translateY(28px)}
 .rise.in{opacity:1;transform:none;transition:opacity .9s var(--ease),transform 1s var(--ease)}
-.hero-title b{transform:translateY(105%)}
-.loaded .hero-title b{transform:none;transition:transform 1s var(--ease)}
-.loaded .hero-title span:nth-child(2) b{transition-delay:.08s}
-.hero-copy .eyebrow,.hero-row{opacity:0;transform:translateY(14px)}
-.loaded .hero-copy .eyebrow,.loaded .hero-row{opacity:1;transform:none;transition:opacity .8s var(--ease) .25s,transform .9s var(--ease) .25s}
+.js .hero-title b{transform:translateY(105%)}
+.js.loaded .hero-title b{transform:none;transition:transform 1s var(--ease)}
+.js.loaded .hero-title span:nth-child(2) b{transition-delay:.08s}
+.js .hero-copy .eyebrow,.js .hero-row{opacity:0;transform:translateY(14px)} /* only with scripts: without them nothing would bring these back */
+.js.loaded .hero-copy .eyebrow,.js.loaded .hero-row{opacity:1;transform:none;transition:opacity .8s var(--ease) .25s,transform .9s var(--ease) .25s}
 .hero-media img{transform:scale(1.06)}
 .loaded .hero-media img{transform:none;transition:transform 1.6s var(--ease)}
 
@@ -559,7 +559,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 /* Astra D2 */
 /* Three-line headline (D2, chosen 2026-12-16): sized so all three lines and the copy fit the first screen. */
 .hero-title.is-three{font-size:min(8.4vw,14svh,174px);line-height:.94;letter-spacing:-.015em}
-.loaded .hero-title span:nth-child(3) b{transition-delay:.16s}
+.js.loaded .hero-title span:nth-child(3) b{transition-delay:.16s}
 .is-three b{white-space:nowrap}
 .hero-copy:has(.is-three) .eyebrow,.hero-copy:has(.is-three) .hero-cta small{color:#fff}
 @media(max-width:800px){.hero-title.is-three{font-size:min(14vw,11svh)}}
@@ -816,7 +816,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <p class="coach-lead">A coach after camp, a scout after a meet, a sponsor after a big weekend: someone asks to see you play. You send one link with your name, your sport and the plays you want them to see.</p>
       <ol class="coach-list">
         <li><span>01</span><div><b>On the way home</b><p>Put the clip you want watched first at the top. Give it a title that says where to look.</p></div></li>
-        <li><span>02</span><div><b>Back at practice</b><p>Write a few lines about how you play. Keep school names and contact details out of your public bio.</p></div></li>
+        <li><span>02</span><div><b>Back at practice</b><p>Write a few lines about how you play. Leave your phone number and email out of it.</p></div></li>
         <li><span>03</span><div><b>When the next cut is ready</b><p>Publish the new film on the same page. The link in your original message still works.</p></div></li>
       </ol>
     </div>
@@ -846,7 +846,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">02</span><span class="qa-q">Who can sign up?</span><i></i></button><div class="qa-body"><div><p>Athletes who are 18 or older, at any level: high school seniors, college athletes, pros, and club and amateur athletes. Accounts for athletes under 18 aren’t available.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">03</span><span class="qa-q">Do I need to know how to build a website?</span><i></i></button><div class="qa-body"><div><p>No. A guided setup asks for your information and media, and the studio handles the design. You choose the style; it always looks finished.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">04</span><span class="qa-q">Do I need to be recruited or have sponsors?</span><i></i></button><div class="qa-body"><div><p>No. Start where you are today. Your page can introduce you before a coach, a brand or a sponsor gets in touch.</p></div></div></div>
-      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">05</span><span class="qa-q">Who controls what’s public?</span><i></i></button><div class="qa-body"><div><p>You do. Your page stays private until you publish it, and you can unpublish it at any time. A published page shows your name, sport and position, class, hometown, height and weight, bio, cover photo and film links. Everything else you add, like stats and contact details, stays private in your Studio for now.</p></div></div></div>
+      <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">05</span><span class="qa-q">Who controls what’s public?</span><i></i></button><div class="qa-body"><div><p>You do. Your page stays private until you publish it, and you can unpublish it at any time. What you add is public once you publish, and you can hide any section. Your email and phone number never show.</p></div></div></div>
       <div class="qa"><button aria-expanded="false"><span class="qa-n" aria-hidden="true">06</span><span class="qa-q">Are the athletes shown here real customers?</span><i></i></button><div class="qa-body"><div><p>No. The athletes and pages here are fictional examples, and the images are illustrative. No endorsements or recruiting outcomes are implied.</p></div></div></div>
     </div>
   </div>
@@ -905,7 +905,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
       <ul id="modalList"></ul>
       <div class="modal-actions"><a class="btn btn-blue" href="../studio-v1/studio.html?start=1" id="modalStart">Start with this style</a><a class="btn btn-ghost" href="../studio-v1/site.html" id="modalFull" target="_blank" rel="noopener">See the full page</a></div>
       <p class="modal-note" id="modalNote"></p>
-      <p class="modal-note">A fictional example. Published pages show the basics at launch: name, sport, class, hometown, height and weight, bio, cover photo and film links. Stats and the parts marked “Coming soon” stay in your Studio for now.</p>
+      <p class="modal-note">A fictional example. Published pages show what an athlete adds, and they can hide any section. Photo galleries, a way to message them, and anything marked “Coming soon” come later.</p>
     </div>
   </div>
 </div>
@@ -1185,21 +1185,19 @@ function exampleProfile(raw) {
 function choices(p, c) {
   const d = p.data, lay = p.design.layout || {}, look = c.look;
   const cover = (look.covers || []).find(v => v.id === lay.cover) || (look.covers || [])[0];
-  const videos = d.highlightLinks.filter(h => h.label || h.url).length, photos = d.gallery.filter(g => g.src).length;
-  const reel = videos >= 2 && (lay.film === 'reel' || (look.filmLayout === 'reel' && lay.film !== 'list'));
+  const photos = d.gallery.filter(g => g.src).length;
   const tone = { color: 'Color photos', mono: 'Black-and-white photos', duotone: 'Duotone photos' }[p.design.photo];
   const own = d.custom && String(d.custom.title).trim() && String(d.custom.body).trim();
   const extra =
     d.results.length ? `Results table${d.results.some(r => r.pb) ? ', best marks flagged' : ''}` :
     d.nilOpen ? (d.level === 'pro' || d.level === 'amateur' ? 'Partnerships section for brands' : 'NIL section for brand partners') :
     own ? `Their own section: “${d.custom.title}”` :
-    reel ? 'Highlights as a cinema reel' :
     lay.gallery === 'folio' && photos >= 3 ? 'Photos as a folio' :
     tone && p.design.photo !== (look.photo || 'color') ? tone :
     ({ hs: 'High school recruiting details', college: 'College recruiting details', pro: 'Team and league details', amateur: 'Club details' })[d.level] || 'Recruiting details';
-  // Only the photo treatment is public at launch among these extras; the rest live in the Studio for now and
-  // say so (CFul's rule: "Coming soon" on unlaunched features; Astra T01).
-  const extraPublic = !!tone && extra === tone;
+  // The folio needs photos no published page shows yet, so it says so (CFul's rule: "Coming soon" on
+  // unlaunched features; Astra T01). The rest is public (both founders, 2026-12-28).
+  const extraPublic = !/folio/.test(extra);
   return [
     cover && `${/cover$/i.test(cover.label) ? cover.label : cover.label + ' cover'}${lay.mirror ? ', mirrored' : ''}`, // "Magazine cover", not "Magazine cover cover"
     `${c.palette.label} colors${p.design.accent ? ', their own accent' : ''}`,

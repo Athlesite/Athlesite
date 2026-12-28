@@ -41,7 +41,8 @@ module.exports = async (t) => {
   await typeInto(urlSel, 'https://www.youtube.com/watch?v=abc');
   await settle();
   expect('new video note says where it plays', /YouTube/.test(await t.ev(`return document.querySelector('.screen:last-child .list-row:last-child .row-note').textContent`)), await t.ev(`return document.querySelector('.screen:last-child .list-row:last-child .row-note').textContent`));
-  expect('third video on the page', (await page(`return doc.querySelectorAll('.reel-slide, .film-list li').length`)) >= 3, await page(`return doc.querySelectorAll('.reel-slide, .film-list li').length`));
+  const shown = await page(`return [...doc.querySelectorAll('#film.af.v2 .take')].map((x) => x.href || '')`);
+  expect('third video on the page, linked to its own address', shown.length >= 3 && shown.includes('https://www.youtube.com/watch?v=abc'), shown);
   await t.shot('content-film');
 
   // Stats: tick an idea, fill its number

@@ -20,7 +20,7 @@ module.exports = async (t) => {
         if (d.documentElement.scrollWidth > W + 1) out.push('page scrolls sideways by ' + (d.documentElement.scrollWidth - W) + 'px');
         const name = (el) => (el.tagName.toLowerCase() + '.' + [...el.classList].slice(0, 2).join('.')).replace(/\\.$/, '');
         d.querySelectorAll('body *').forEach((el) => {
-          if (!el.childNodes.length || el.closest('[aria-hidden=true],.sr-only,.reel,.folio,.gv-strip,.intro,script,style')) return;
+          if (!el.childNodes.length || el.closest('[aria-hidden=true],.sr-only,.folio,.gv-strip,.intro,script,style')) return;
           const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
           if (!hasText) return;
           const cs = d.defaultView.getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none') return;

@@ -133,6 +133,7 @@
         level: st.level || 'hs', firstName: st.first.trim(), lastName: st.last.trim(), sport: st.sport,
         position: st.position.trim(), jerseyNumber: st.sport && A.SPORT_CATALOG[st.sport] && A.SPORT_CATALOG[st.sport].number === false ? '' : st.number.trim(),
         heroPhotoUrl: st.photo ? st.photo.ref : '',
+        ...(st.photo && st.photo.fit ? { heroPhotoPositionX: st.photo.fit.x, heroPhotoPositionY: st.photo.fit.y } : {}),
       });
       if (d.level === 'college') d.academicYear = st.year; else if (d.level === 'hs') d.classYear = st.year;
       p.design = Object.assign(p.design, design ? structuredClone(design) : { look: 'cinematic' });
@@ -422,7 +423,7 @@
         const take = (files) => {
           const f = files[0];
           if (!f) return;
-          st.photo = { ref: f.ref, url: S.photos.url(f.ref), small: f.small };
+          st.photo = { ref: f.ref, url: S.photos.url(f.ref), small: f.small, fit: f.fit };
           show();
           goBtn.focus({ preventScroll: true });
         };

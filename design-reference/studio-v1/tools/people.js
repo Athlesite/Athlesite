@@ -19,7 +19,7 @@ module.exports = async (t) => {
   expect('a message with one link in it pastes as just the link', link[0] === 'https://www.hudl.com/video/3/1/2' && link[1] === link[0], link);
   expect('a plain link pastes as it is; two links are left for the athlete', link[2] === 'https://youtu.be/dQw4w9WgXcQ' && link[3] === 'one https://a.com two https://b.com', link);
   const contact = await ev(`await open('details'); const e=box('contact'), said=()=>e.closest('.field').innerText; type(e,'614-555-0134'); await Z(80); const a=said(); type(e,'(614) 555 0134'); await Z(80); const b=said(); type(e,'me@example.com'); await Z(80); return [a,b,said()]`);
-  expect('a phone number in Contact is told what works instead', /phone number won’t show/.test(contact[0]) && /phone number won’t show/.test(contact[1]) && !/phone number/.test(contact[2]), contact);
+  expect('whatever goes in Contact, the athlete hears that only they can see it', contact.every((x) => /Only you can see it/.test(x)), contact);
   const spaces = await ev(`type(box('data.city'),'columbus '); type(box('data.state'),' Ohio '); await Z(900); const A=Athlesite, p=structuredClone(st.get()); p.data.firstName='Clarke '; p.data.lastName=' Fulton'; p.data.bio=' Hi \\n';
     const v=A.publicView(p), q=structuredClone(p); q.data.firstName='Clarke'; const text=h=>new DOMParser().parseFromString(h,'text/html').body.textContent.replace(/\\s+/g,' ');
     return {kept:box('data.city').value, city:v.data.city, name:A.fullName(p.data), page:/columbus, Ohio/.test(text(A.renderSite(p,{intro:'never'}))), card:!/columbus ,/.test(text(A.renderCard(p))), same:A.publicKey(p)===A.publicKey(q)}`);

@@ -82,15 +82,6 @@
 .look-highlight .tile:first-child p,.look-highlight .tile:first-child .tile-n{color:inherit}
 .look-highlight .tile:first-child{border-top-color:var(--on-accent)}
 
-/* Film: accent field */
-.look-highlight .s-film{background:var(--accent);color:var(--on-accent);--film-head:200px} /* taller titles; keeps the section on one screen */
-.look-highlight .s-film .film-play{background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 3px var(--on-accent)} /* stays visible on dark photos */
-.look-highlight .s-film .film-caption strong{font:var(--d-style,normal) var(--d-weight,900) calc(var(--d-scale,1) * clamp(28px,3vw,44px))/1 var(--display);text-transform:uppercase}
-.look-highlight .s-film .film-caption small,.look-highlight .s-film .film-index,.look-highlight .s-film .film-platform{color:inherit}
-.look-highlight .s-film .film-list,.look-highlight .s-film .film-list a{border-color:color-mix(in srgb,var(--on-accent) 25%,transparent)}
-.look-highlight .s-film .film-label{font:var(--d-style,normal) var(--d-weight,800) 22px/1.1 var(--display);text-transform:uppercase}
-.look-highlight .film-poster img{filter:contrast(1.15) saturate(1.1)}
-
 /* Milestones: ticker + cards */
 .look-highlight .s-milestones{padding:0 0 var(--sec-pad)}
 .look-highlight .ticker{overflow:hidden;background:var(--ink);color:var(--bg);padding:18px 0;margin-bottom:clamp(48px,7vw,96px);transform:rotate(-1.2deg);margin-top:-10px}
