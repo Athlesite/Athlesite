@@ -40,6 +40,7 @@ const TESTS = [
   ['studio-moments', drive('studio-moments.js', 'studio.html'), [DESK, PHONE]], // a page going live; Undo/Redo show what came back
   ['folio', drive('folio.js', 'studio.html'), [DESK, PHONE, [820, 1180], [1280, 600]]], // v1.14: never moves the page, half the scrolling, arrows and keys, whole photos
   ['film', drive('film.js', 'studio.html'), [DESK, PHONE, [820, 1180], [320, 568]]], // v1.15: Film Signature, every look: links, privacy, initials, one entrance, editing
+  ['album', drive('album.js', 'studio.html'), [DESK, PHONE, [820, 1180], [320, 568]]], // v1.16: Gallery Album, every look and photo shape, the viewer, the Studio reaching every photo
   ['studio-drops', drive('studio-drops.js', 'studio.html?ex=jordan-bell'), [DESK, PHONE]], // v1.15: "Not public yet", Preview says what's missing, photos dropped or pasted anywhere
   ['studio-fit', drive('studio-fit.js', 'studio.html?ex=jordan-bell'), [DESK, PHONE]], // v1.15: photos fitted to keep the athlete in frame, scored on our own 51
   ['people', drive('people.js', 'studio.html'), [DESK, PHONE]], // an athlete pasting real-life text; a visitor with a weak signal, huge text or no fonts
@@ -52,6 +53,7 @@ const TESTS = [
   ['homepage-s2', drive('homepage-s2.js', '../homepage-v2/index.html'), [DESK, PHONE]],
   ['homepage-s3', drive('homepage-s3.js', '../homepage-v2/index.html'), [DESK, PHONE]],
   ['homepage-cta', drive('homepage-cta.js', '../homepage-v2/index.html'), [DESK, PHONE]],
+  ['homepage-footer', drive('homepage-footer.js', '../homepage-v2/index.html'), [DESK, [820, 1180], PHONE, [320, 568]]], // v1.16: links, the typed name goes along, one light, the bar over the black
   ['homepage-looks', drive('homepage-looks.js', '../homepage-v2/index.html'), [DESK, PHONE, [1280, 640], [768, 1024], [320, 568]]],
   ['homepage-abuse', drive('homepage-abuse.js', '../homepage-v2/index.html'), [[1366, 768], [768, 1024], PHONE]], // fast random use never breaks an open example
   ['homepage-fly', drive('homepage-fly.js', '../homepage-v2/index.html'), [PHONE, [320, 568]]], // the tapped example card grows into its page

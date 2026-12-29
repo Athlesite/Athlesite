@@ -6,7 +6,7 @@ For CFul, answering his five questions (2026-12-12). Updated 2026-12-15 for `des
 
 | | Where | State |
 | --- | --- | --- |
-| Latest approved frontend | tag **`design-v1.15`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `537a40c`. |
+| Latest approved frontend | tag **`design-v1.16`** on branch `claude/studio-design-reference`, folder `design-reference/` | Everything approved is pushed. It's a snapshot of Willy’s design lab @ `ad9998a`. |
 | Only local, not approved | `explorations/setup-premium.html` (one design exploration) | Not part of the design. Ignore it. |
 | Willy's working copy | a separate local design repo (`athlesite-design/`). The branch above is refreshed from it. | Nothing in it is ahead of the branch. |
 | Product (your side) | `main` @ `d1640d2` (2026-12-13: design settings, PRs #38/#39, #41) | Draft storage, autosave and Publish changes are still in flight (PR #40). |
@@ -369,3 +369,17 @@ Every change is in `design-reference/CHANGES-v1.15.md`, with a "For the port" no
   the focus point you already store.
 
 `tools/check-visibility.js`, `film.js`, `studio-drops.js` and `studio-fit.js` check these.
+
+## 23. `design-v1.16`: the Album gallery, a new footer, one logo (2026-12-28)
+
+Every change is in `design-reference/CHANGES-v1.16.md`. **No new saved fields, no schema, RLS or Storage change.** What needs you:
+- **The logo.** `src/components/ui/Logo.tsx` still draws an older A. The official files are in `brand/` here and in both
+  `assets/brand` folders: `athlesite-mark-metal-on-dark.webp`, `athlesite-mark-metal-on-light.webp`, and the lettering as SVG.
+- **One wrong sentence in the setup:** the level question said the answer "stays private". It's public under the agreed list, and so is the
+  class year on the same screen. Remove it if you ported it.
+- **`layout.gallery`** is now `''` (Album) or `'folio'`. Keep accepting `'strip'` and `'feature'` from older pages and read them as `''`.
+- **The Gallery is still not public.** `public-view.js` is unchanged, and a published page has nothing of it, not even its files.
+- **Homepage footer:** its *Create your Athlesite* link carries a valid typed name as `&slug=`, by the same rule as Claim it. The server
+  still has to check the name again.
+
+`tools/album.js`, `homepage-footer.js` and `homepage-s3.js` check these.

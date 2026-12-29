@@ -86,7 +86,7 @@
     const PRE = account ? 3 : 0, TOTAL = PRE + STEPS;
     const root = h(`<div class="fr" role="dialog" aria-modal="true" aria-label="Start your page">
       <header class="fr-top">
-        <div class="brand"><span class="brand-tile"><img src="assets/brand/athlesite-mark-reference-on-dark.png" alt="Athlesite" width="264" height="190"></span><span class="brand-word">Studio</span></div>
+        <div class="brand"><span class="brand-tile"><img src="assets/brand/athlesite-mark-metal-on-dark.webp" alt="Athlesite" width="640" height="460"></span><span class="brand-word">Studio</span></div>
         <div class="fr-progress" role="progressbar" aria-label="Progress" aria-valuemin="1" aria-valuemax="${TOTAL}"><i></i></div>
         <div class="fr-top-end">
           <button type="button" class="link-btn fr-open">Open a page file</button>
@@ -264,7 +264,7 @@
     const setup = [
       // 1 · Level, then the class year
       () => {
-        const el = h(`<div class="fr-step">${head(0, 'What level do you compete at?', 'It picks the right questions for you, and stays private. About a minute; everything can be changed later.')}
+        const el = h(`<div class="fr-step">${head(0, 'What level do you compete at?', 'It picks the right questions for you. About a minute; everything can be changed later.')}
           <div class="fr-choices" role="group" aria-label="Level">
             <button type="button" class="fr-choice" data-v="hs"><b>High school</b><span>${ADULTS_ONLY ? 'Seniors and recent graduates' : 'Class year, recruiting'}</span></button>
             <button type="button" class="fr-choice" data-v="college"><b>College</b><span>Eligibility, NIL, the portal</span></button>

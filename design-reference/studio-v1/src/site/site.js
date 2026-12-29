@@ -1085,7 +1085,7 @@
 (() => {
   if (window.parent === window || !/[?&]embed=1\b/.test(location.search)) return;
   addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || document.querySelector('.nav-sheet.is-open,.folio-detail')) return; // an opened photo closes first
+    if (e.key !== 'Escape' || document.querySelector('.nav-sheet.is-open,.folio-detail,dialog.viewer[open]')) return; // an opened photo closes first
     try { window.parent.postMessage({ athlesite: 'close-example' }, '*'); } catch (err) {}
   }, true);
 })();

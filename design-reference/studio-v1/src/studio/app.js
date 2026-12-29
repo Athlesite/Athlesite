@@ -45,6 +45,15 @@
     const i = SHEET.indexOf(panelEl.dataset.sheet);
     setSheet(i === SHEET.length - 1 ? 'peek' : SHEET[i + 1]);
   });
+  // Working on a gallery photo (its caption, or what stays in frame) brings it onto the page's Album.
+  const photoWork = (e) => {
+    if (openScreen !== 'section:gallery') return;
+    const row = e.target.closest('[data-fieldkey^="data.gallery."]'), thumb = e.target.closest('.focus-thumbs [data-i]');
+    const i = row ? row.dataset.fieldkey.split('.')[2] : thumb ? thumb.dataset.i : null;
+    if (i !== null) preview.showPhoto(i);
+  };
+  panelEl.addEventListener('focusin', photoWork);
+  panelEl.addEventListener('click', photoWork);
   // Keyboard on phones: Tab into a tool that's below the lowered sheet and the sheet rises to full,
   // then the tool scrolls into view. Only for Tab: tapping the page also focuses a field, and that
   // keeps its own half-height sheet (the tapped thing stays above it).

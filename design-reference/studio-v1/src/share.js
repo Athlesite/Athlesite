@@ -18,7 +18,7 @@
     const p = A.publicView(A.normalizeProfile(profile));
     const c = A.cardContext(p), pal = c.palette;
     const url = `athlesite.com/${p.data.slug || 'yourname'}`;
-    const mark = `<span class="sh-mark"><img src="${base}assets/brand/athlesite-mark-on-${pal.dark ? 'dark' : 'light'}.svg" alt="">Athlesite</span>`;
+    const mark = `<span class="sh-mark"><img src="${base}assets/brand/athlesite-mark-metal-on-${pal.dark ? 'dark' : 'light'}.webp" alt=""><img class="sh-word" src="${base}assets/brand/athlesite-wordmark-on-${pal.dark ? 'dark' : 'light'}.svg" alt="Athlesite"></span>`;
     const line1 = [c.sportName, p.data.position].filter(Boolean).join(' · ');
     const line2 = [c.year && c.year.long, A.location(p.data)].filter(Boolean).join(' · ');
     const vars = `--bg:${pal.bg};--ink:${pal.ink};--muted:${pal.muted};--line:${pal.line}`;

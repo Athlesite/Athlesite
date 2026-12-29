@@ -77,14 +77,6 @@
         </div></section>`;
       },
 
-      gallery(c) {
-        const { esc } = c.h;
-        return `<section class="sec s-gallery" id="gallery" data-section="gallery">
-          <div class="wrap narrow">${label(c, 'gallery')}</div>
-          <div class="wrap"><div class="pt-wall">${c.d.gallery.filter((g) => g.src).map((g, i) => `<figure data-reveal${c.h.item('gallery', g)}><img${c.h.focus(g)} src="${esc(g.src)}" decoding="async" alt="${esc(g.alt)}" loading="lazy"><figcaption><span>${String(i + 1).padStart(2, '0')}</span>${esc(g.caption || '')}</figcaption></figure>`).join('')}</div>
-        </div></section>`;
-      },
-
       details(c, D) {
         const { esc } = c.h;
         return `<section class="sec s-details" id="details" data-section="details"><div class="wrap narrow">

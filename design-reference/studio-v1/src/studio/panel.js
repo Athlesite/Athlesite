@@ -757,11 +757,11 @@
         if (key === 'stats' || key === 'gallery') { // Film has one design (v1.15): the look, colors and name make it theirs
           const opts = {
             stats: [{ id: '', label: 'Signature' }, { id: 'spotlight', label: 'Spotlight' }, { id: 'ledger', label: 'Ledger' }],
-            gallery: [{ id: '', label: 'Signature' }, { id: 'strip', label: 'Strip' }, { id: 'feature', label: 'Feature' }, { id: 'folio', label: 'Folio' }],
+            gallery: [{ id: '', label: 'Album' }, { id: 'folio', label: 'Folio' }],
           }[key];
           const notes = {
             stats: { '': 'The look’s own design for your numbers.', spotlight: 'Your first number huge, the rest listed beside it.', ledger: 'One clean row per number.' },
-            gallery: { '': 'The look’s own photo layout.', strip: 'A row your visitors swipe sideways.', feature: 'Your first photo big, the rest share a row.', folio: 'Captions on one side, photos on the other, moving as visitors scroll; tapping a photo opens it large.' },
+            gallery: { '': 'Your photos as prints on a table, the first one in front. Visitors flip through them and open any photo full size.', folio: 'Captions on one side, photos on the other, moving as visitors scroll; tapping a photo opens it large.' },
           }[key];
           const seg = Seg({ label: `${SECTION_NAMES[key]} layout`, onPick: (v) => store.commit((p) => { p.design.layout[key] = v; }, { kind: 'design', key: 'layout-' + key }) });
           seg.items(opts);
@@ -772,7 +772,7 @@
           parts.push({ sync: (p) => {
             const v = p.design.layout[key] || '';
             let text = notes[v];
-            if (v === 'folio' && p.data.gallery.filter((g) => g.src).length < 3) text += ' It needs three or more photos; until then the look’s own layout shows.';
+            if (v === 'folio' && p.data.gallery.filter((g) => g.src).length < 3) text += ' It needs three or more photos; until then the Album shows.';
             seg.set(v);
             note.textContent = text;
           } });

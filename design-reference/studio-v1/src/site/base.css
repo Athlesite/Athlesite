@@ -229,13 +229,12 @@ html[data-motion=off] .nav-sheet.is-open,html[data-motion=off] .nav-sheet.is-ope
 /* ── Photo treatments (design.photo) ─────────────────────────────────────────────
    Applied to every photo on the page. Duotone tints a black-and-white photo with the
    athlete's own accent color. */
-.photo-mono :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.06)!important}
-.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.15) brightness(1.04)!important}
-.photo-duotone :is(.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open){position:relative}
-.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame)::after{content:"";position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none}
-.photo-duotone :is(.gallery-grid figcaption,.gv-strip figcaption,.gv-feature figcaption){z-index:1}
+.photo-mono :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.06)!important}
+.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.folio-open,.folio-detail-frame) img{filter:grayscale(1) contrast(1.15) brightness(1.04)!important}
+.photo-duotone :is(.hero-photo,.pr-photo,.art:has(img),.still,.folio-open){position:relative}
+.photo-duotone :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.folio-open,.folio-detail-frame)::after{content:"";position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none}
 /* A look that is black-and-white by default can still be shown in full color. */
-.photo-color :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.gallery-grid figure,.pt-wall figure,.gv-strip figure,.gv-feature figure,.folio-open,.folio-detail-frame) img{filter:none!important}
+.photo-color :is(.hero-media,.hero-photo,.pr-photo,.art:has(img),.still,.folio-open,.folio-detail-frame) img{filter:none!important}
 
 /* ── Shared stats variations (design.layout.stats) ───────────────────────────────
    Each look sets --vf (number font) and --vw (its weight) so these feel native. */
@@ -260,17 +259,6 @@ html[data-motion=off] .nav-sheet.is-open,html[data-motion=off] .nav-sheet.is-ope
 /* Numbers sit on the line (old-style figures dip below it and crowd the label underneath) */
 :is(.tile dd,.hero-board dd,.hero-strip dd,.ed-figures dd,.pt-figures dd,.pr-keys dd,.sv-lead dd,.sv-rest dd,.sv-ledger dd,.nil-reach dd,.stat dd){font-variant-numeric:lining-nums tabular-nums}
 
-/* ── Shared gallery variations (design.layout.gallery) ───────────────────────── */
-.gv-strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:12px;margin:0 calc(var(--gutter) * -1);padding-left:var(--gutter);padding-right:var(--gutter);scrollbar-width:thin}
-.gv-strip figure{flex:0 0 min(78vw,560px);scroll-snap-align:start;position:relative}
-.gv-strip img{width:100%;aspect-ratio:4/5;object-fit:cover}
-.gv-strip figcaption,.gv-feature figcaption{margin-top:10px;font:500 12px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.gv-feature{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
-.gv-feature figure{position:relative}
-.gv-feature figure:first-child{grid-column:1/-1}
-.gv-feature img{width:100%;aspect-ratio:4/3;object-fit:cover}
-.gv-feature figure:first-child img{aspect-ratio:21/9}
-@media (max-width:720px){.gv-feature figure:first-child img{aspect-ratio:4/3}}
 
 /*
  * Results (step 4): times, marks and places. The headline column (the sport's "key") is set large in

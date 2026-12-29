@@ -440,13 +440,15 @@
       </section>`;
     },
 
+    /**
+     * Gallery, "Album" (v1.16, Astra's design): layered prints that open full size, one design for every look. The photos
+     * wait in an inert template and src/site/album.js lays them out; without JavaScript they show in a plain grid.
+     */
     gallery(c) {
       const items = c.d.gallery.filter((g) => g.src);
-      return `<section class="sec s-gallery" id="gallery" data-section="gallery">
-        <div class="wrap">
-          <h2 class="sec-title" data-reveal>${esc(c.titles.gallery)}</h2>
-          <div class="gallery-grid" data-count="${items.length}">${items.map((g) => `<figure data-reveal${c.h.item('gallery', g)}><img${focusStyle(g)} src="${esc(g.src)}" decoding="async" alt="${esc(g.alt)}" loading="lazy">${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('')}</div>
-        </div>
+      return `<section class="sec ag album" id="gallery" data-section="gallery" data-title="${esc(c.titles.gallery || 'Gallery')}" aria-label="${esc(c.titles.gallery || 'Gallery')}">
+        <template>${items.map((g) => `<img src="${esc(g.src)}" alt="${esc(g.alt)}" data-caption="${esc(g.caption)}"${c.h.item('gallery', g)}${focusStyle(g)}>`).join('')}</template>
+        <noscript><div class="wrap"><h2 class="gtitle">${esc(c.titles.gallery || 'Gallery')}</h2><div class="album-plain">${items.map((g) => `<figure><img src="${esc(g.src)}" alt="${esc(g.alt)}" loading="lazy">${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('')}</div></div></noscript>
       </section>`;
     },
 
@@ -550,17 +552,6 @@
       </div></section>`;
     },
 
-    /** Gallery, "Strip" (swipe sideways) or "Feature" (one big, the rest below). */
-    galleryVariant(c, kind) {
-      const items = c.d.gallery.filter((g) => g.src);
-      // Photos always get the wide frame; a look with a narrow text column keeps its heading there.
-      const narrow = (c.look.sectionWrap || '').includes('narrow');
-      return `<section class="sec s-gallery" id="gallery" data-section="gallery">${narrow ? `<div class="wrap narrow">${DEFAULTS.heading(c, 'gallery')}</div>` : ''}<div class="wrap">
-        ${narrow ? '' : DEFAULTS.heading(c, 'gallery')}
-        <div class="gv-${kind}">${items.map((g) => `<figure data-reveal${c.h.item('gallery', g)}><img${focusStyle(g)} src="${esc(g.src)}" decoding="async" alt="${esc(g.alt)}" loading="lazy">${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ''}</figure>`).join('')}</div>
-      </div></section>`;
-    },
-
     /**
      * Gallery, "Folio" (adapted from motionin's Folio): captions on one side, photos on the other,
      * both moving up as the page scrolls and meeting on the current one; tap the
@@ -606,6 +597,8 @@
   };
 
   function paletteCSS(c) { return `:root{${paletteDecls(c)}}`; }
+  /** The paper of the Album's prints, by look (as in album.css). */
+  const PRINT_PAPER = { cinematic: '#16191E', editorial: '#FFFCF4', highlight: '#19191A', portrait: '#FFFFFF', prospect: '#FFFFFF' };
   /** The page's colors and font-pairing settings as CSS declarations (also used by the cards). */
   function paletteDecls(c) {
     const p = Object.assign({}, c.palette);
@@ -627,9 +620,12 @@
       // A mid-tone color can sit between the page's own two: then plain black or white, one of which always reads.
       if (C.contrast(p.onAccent, p.accent) < 4.5) p.onAccent = C.contrast('#000000', p.accent) >= C.contrast('#FFFFFF', p.accent) ? '#000000' : '#FFFFFF';
     }
+    // The Album's photo numbers are printed on the print itself, which has its own paper color (album.css), not the page's.
+    const paper = PRINT_PAPER[c.look.id];
+    p.printNo = paper && A.color ? A.color.readableOn(p.accent, [paper, A.color.mix(paper, p.accent, c.look.id === 'prospect' ? 0.12 : 0)], A.color.textOn(paper, '#101112', '#FFFFFF')) : p.accentText;
     // The font pairing's settings ride along (they only use a fixed set of CSS variables).
     const typeVars = Object.entries(c.type.vars || {}).filter(([k]) => /^--[a-z-]+$/.test(k)).map(([k, v]) => `${k}:${v}`);
-    return ['bg', 'surface', 'ink', 'muted', 'line', 'accent', 'accentText', 'onAccent']
+    return ['bg', 'surface', 'ink', 'muted', 'line', 'accent', 'accentText', 'onAccent', 'printNo']
       .map((k) => `--${k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}:${p[k]}`).concat(typeVars).join(';');
   }
 
@@ -770,9 +766,8 @@ d.classList.add('intro-running')})()</script>`;
     const part = (key) => {
       if (key === 'stats' && layout.stats === 'spotlight') return DEFAULTS.statsSpotlight(c);
       if (key === 'stats' && layout.stats === 'ledger') return DEFAULTS.statsLedger(c);
-      if (key === 'gallery' && (layout.gallery === 'strip' || layout.gallery === 'feature')) return DEFAULTS.galleryVariant(c, layout.gallery);
-      // The folio needs three or more photos; otherwise the look's own.
-      if (key === 'gallery' && layout.gallery === 'folio' && c.d.gallery.filter((g) => g.src).length >= 3) return DEFAULTS.galleryFolio(c);
+      // One Gallery design, "Album"; "Folio" (three or more photos) is the other choice. Older pages' Strip and Feature are now the Album.
+      if (key === 'gallery') return layout.gallery === 'folio' && c.d.gallery.filter((g) => g.src).length >= 3 ? DEFAULTS.galleryFolio(c) : DEFAULTS.gallery(c);
       return L.sections && L.sections[key] ? L.sections[key](c, DEFAULTS) : DEFAULTS[key](c);
     };
     // Body classes carry the athlete's choices to the look's stylesheet.
@@ -816,12 +811,13 @@ ${base ? `<base href="${esc(base)}">` : ''}
 <link rel="stylesheet" href="src/site/${L.id}.css">
 ${/id="film" data-section/.test(body) ? '<link rel="stylesheet" href="src/site/signature.css">' : ''}
 ${/class="folio"/.test(body) ? '<link rel="stylesheet" href="src/site/showcase.css">' : ''}
+${/class="sec ag album"/.test(body) ? '<link rel="stylesheet" href="src/site/album.css">' : ''}
 <style>${paletteCSS(c)}</style>
 ${intro.head}
 </head><body class="look-${L.id}${c.palette.dark ? ' is-dark' : ''}${c.photo ? '' : ' no-photo'} ${choices}">
 ${intro.body}
 ${body}
-<script src="src/site/site.js"></script>
+<script src="src/site/site.js"></script>${/class="sec ag album"/.test(body) ? '\n<script src="src/site/album.js"></script>' : ''}
 </body></html>`;
   }
 

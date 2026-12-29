@@ -25,7 +25,7 @@ module.exports = async (t) => {
     return;
   }
   const frames = await t.ev(`return ((window.ATHLESITE_HOW || {}).frames || []).map((f) => f.name)`);
-  const want = ['account-1', 'account-2', 'account-3', 'create-1', 'create-2', 'create-3', 'create-4', 'create-5', 'create-6', 'style-1', 'style-2', 'style-3', 'style-4', 'style-5', 'live-1', 'live-2', 'live-3', 'live-4', 'share-0', 'share-kit', 'share-1', 'share-page'];
+  const want = ['account-1', 'account-3', 'create-1', 'create-3', 'create-4', 'create-5', 'create-6', 'create-7', 'create-8', 'style-1', 'style-2', 'style-5', 'live-3', 'live-4', 'share-0', 'share-kit', 'share-1', 'share-page'];
   expect('the screenshot list has every frame', want.every((n) => frames.includes(n)), frames);
   expect('only the first frame loads with the page', (await t.ev(`return [...document.querySelectorAll('#howScreen img')].filter((i) => i.getAttribute('src')).length`)) <= 1, await t.ev(`return [...document.querySelectorAll('#howScreen img')].filter((i) => i.getAttribute('src')).map((i) => i.src.split('/').pop())`));
 
@@ -41,10 +41,10 @@ module.exports = async (t) => {
         pageY: (() => { const pg = document.querySelector('#howScreen .hf-page'); return pg ? new DOMMatrix(getComputedStyle(pg).transform).m42 : null; })() }`);
   };
   // Every step, a few points each: [scroll progress, step, frame]
-  const CHECKS = [[0.01, 0, 'account-1'], [0.09, 0, 'create-1'], [0.2, 0, 'create-5'], [0.245, 0, 'create-6'],
-    [0.26, 1, 'style-1'], [0.36, 1, 'style-3'], [0.49, 1, 'style-5'],
-    [0.51, 2, 'live-1'], [0.6, 2, 'live-2'], [0.74, 2, 'live-4'],
-    [0.775, 3, 'share-0'], [0.81, 3, 'share-kit'], [0.855, 3, 'share-1'], [0.9, 3, 'share-page'], [0.99, 3, 'share-page']];
+  const CHECKS = [[0.01, 0, 'account-1'], [0.095, 0, 'create-1'], [0.21, 0, 'create-5'], [0.25, 0, 'create-6'], [0.295, 0, 'create-7'], [0.34, 0, 'create-8'], [0.45, 0, 'create-8'],
+    [0.48, 1, 'style-1'], [0.55, 1, 'style-2'], [0.62, 1, 'style-5'],
+    [0.67, 2, 'live-3'], [0.74, 2, 'live-4'],
+    [0.78, 3, 'share-0'], [0.82, 3, 'share-kit'], [0.86, 3, 'share-1'], [0.9, 3, 'share-page'], [0.99, 3, 'share-page']];
   let tapSeen = 0, tapOut = 0, pageYs = [];
   for (const [p, step, frame] of CHECKS) {
     const r = await at(p);
@@ -53,8 +53,13 @@ module.exports = async (t) => {
     if (r.tap) { tapSeen++; if (!r.tapInside) tapOut++; }
     if (frame === 'share-page') pageYs.push(r.pageY);
   }
+  // Turning a mouse wheel, one click at a time, nobody jumps over the moment the page is theirs (Willy did, 2026-12-28).
+  await at(0.2); let stops = 0;
+  for (let k = 0; k < 8; k++) { await t.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 500, y: 400, deltaX: 0, deltaY: 100 }); await t.sleep(420); stops += await t.ev(`return document.querySelector('#howScreen .hf.is-on').src.includes('create-8') ? 1 : 0`); }
+  expect('a mouse wheel stops on "This is your page" at least once', stops >= 1, stops);
+  await t.sleep(1200); // the wheel's glide is over
   // Taps: the second half of a frame with a tap
-  const tapAt = await at(0.023); // account-1's second half (9 frames in the first quarter)
+  const tapAt = await at(0.03); // account-1's second half
   expect('a tap shows where the next touch lands', tapAt.tap && tapAt.tapInside, tapAt);
   expect('taps always land inside the screen', tapOut === 0, tapOut);
   expect('Share scrolls down his page', pageYs.length === 2 && pageYs[1] < pageYs[0] - 50, pageYs);

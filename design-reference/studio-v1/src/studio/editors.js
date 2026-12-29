@@ -717,12 +717,12 @@
   function gallery() {
     return [
       group('Your photos', 'Drop photos here or add them. Your first photos lead. Uploads are resized for the web and kept on this device for now.', [galleryPhotos()]),
-      group('What stays in frame', 'We find you in each photo. Not right? Pick one and tap what matters most. Layouts crop photos differently, tall on phones and wide on computers.', [
+      group('What stays in frame', 'We find you in each photo. Not right? Pick one and tap what matters most. A tall photo gets a tall print and a wide one a wide print, so only the edges are cut. Visitors see the whole photo when they open it.', [
         focusPicker({
           key: 'gallery-focus',
           items: (p) => p.data.gallery.map((g, i) => ({ i, src: g.src, label: g.caption || `Photo ${i + 1}` })),
           get: (p, i) => p.data.gallery[i],
-          crops: [{ cls: 'crop-45', label: 'Tall' }, { cls: 'crop-169', label: 'Wide' }],
+          crops: [{ cls: 'crop-45', label: 'Tall' }, { cls: 'crop-43', label: 'Wide' }], // the Album's front print, standing and lying
         }),
       ]),
     ];

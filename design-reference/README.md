@@ -29,7 +29,7 @@ this folder is served by the Next.js app (it serves `public/` and `src/app/` onl
 
 | | |
 | --- | --- |
-| Studio lab | `athlesite-design` @ `537a40c` (local design repo, 2026-12-28) |
+| Studio lab | `athlesite-design` @ `ad9998a` (local design repo, 2026-12-28) |
 | Homepage | same lab commit (the homepage chat's commits through `c48d461`) |
 | Product compared against | `main` @ `ef04553` (2026-10-14) |
 

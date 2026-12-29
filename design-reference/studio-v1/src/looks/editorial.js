@@ -87,7 +87,6 @@
       },
 
       // (Function replacements, so a "$" in a title can't act as a replace pattern.)
-      gallery(c, D) { return D.gallery(c).replace(/<h2 class="sec-title" data-reveal>.*?<\/h2>/, () => head(c, 'gallery')); },
       results(c, D) { return D.results(c).replace(/<h2 class="sec-title" data-reveal>.*?<\/h2>/, () => head(c, 'results')); },
 
       milestones(c) {

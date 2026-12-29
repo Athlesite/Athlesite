@@ -181,6 +181,7 @@
     for (const k of ['type', 'palette', 'accent']) if (typeof g[k] !== 'string') g[k] = '';
     if (typeof g.look !== 'string' || (window.Athlesite.LOOKS && Object.keys(window.Athlesite.LOOKS).length && !window.Athlesite.LOOKS[g.look])) g.look = base.design.look;
     for (const k of ['cover', 'stats', 'gallery', 'film']) if (typeof g.layout[k] !== 'string') g.layout[k] = '';
+    if (g.layout.gallery !== 'folio') g.layout.gallery = ''; // v1.16: Album is the Gallery; Strip and Feature are gone
     return { data: d, design: g };
   }
 

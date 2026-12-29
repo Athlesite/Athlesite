@@ -62,7 +62,6 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .nav-links a:hover,.nav-login:hover{opacity:1}
   .nav-menu a:hover{background:var(--bg)}
   .modal-nav:hover{background:#ffffff2e}
-  .footer a:hover{color:#fff}
 }
 
 /* ---------- Nav ---------- */
@@ -82,9 +81,9 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .brand .on-light.mark{left:0;top:50%;translate:0 -50%}
 .brand .on-dark{transition:opacity .35s}
 
-/* On the cream bar the metallic A mark the page opens with stays (Willy, 2026-11-12); only the wordmark turns
-   black, because the silver lettering nearly disappears on cream. */
-.nav.is-light .brand .word.on-light{opacity:1}.nav.is-light .brand .word.on-dark{opacity:0}
+/* On the cream bar the metallic A mark stays (Willy, 2026-11-12), in its cut for light backgrounds: the same metal with a
+   slightly darker rim. The wordmark turns black, because the silver lettering nearly disappears on cream. */
+.nav.is-light .brand .on-light{opacity:1}.nav.is-light .brand .on-dark{opacity:0}
 .brand .wordwrap{position:relative;display:grid}
 .brand .wordwrap img{grid-area:1/1}
 .brand .wordwrap .on-light{position:static}
@@ -471,34 +470,99 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .claim-note{margin-top:16px;min-height:1.5em;color:#ffffff80;font-size:13px}
 .claim-fine{margin:6px 0 0;color:#ffffffb3;font-size:13px}
 @media(max-width:640px){.claim-form .btn{flex:1 1 100%;justify-content:center}} /* full width under the full-width field */
-/* The page closes on the logo: the A mark and the wordmark as a lockup, with plain links beside it and the
-   fine print under it. Sized so the brand files stay sharp: every copy of the logo is a raster image (no
-   vector wordmark exists yet), and stretched across the page the wordmark looked soft (Willy, 2026-11-11). */
-.footer{padding:clamp(48px,8vh,88px) var(--gutter) 28px;background:var(--night);color:#ffffffc2;font-size:15px;border-top:1px solid #ffffff14}
-.footer-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:28px 40px}
-.footer-brand{display:flex;align-items:center;gap:clamp(14px,1.4vw,22px)}
-.footer .footer-brand{margin:0;padding:0}
-.footer-mark{width:auto;height:clamp(56px,5.6vw,84px)}
-.footer-word{width:auto;height:clamp(16px,1.6vw,24px)}
-/* Right side: the page links, and under them a line of their own for the socials, set off by a hairline. */
-.footer-end{display:grid;justify-items:end;gap:clamp(18px,2.2vw,26px)}
-.footer-links{display:flex;flex-wrap:wrap;gap:4px 28px}
-.footer-follow{display:flex;align-items:center;justify-content:flex-end;gap:16px;justify-self:stretch;padding-top:clamp(18px,2.2vw,26px);border-top:1px solid #ffffff14}
-.footer-follow>span{color:#ffffff73;font-size:13px}
-/* The links line up with the middle of the A mark. */
-@media(min-width:641px){.footer-row{align-items:flex-start}.footer-links{margin-top:calc(clamp(56px,5.6vw,84px) / 2 - 12px)}}
-@media(max-width:640px){.footer-end{justify-items:start;justify-self:stretch}.footer-follow{justify-content:flex-start}}
-/* Instagram and TikTok: two quiet round buttons, 44px to tap. */
-.footer-social{display:flex;gap:10px}
-.footer .footer-social a{display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff26;color:#ffffffc2;transition:color .2s,box-shadow .2s,background .2s}
-.footer-social svg{width:20px;height:20px}
-.footer .footer-social a:active{transform:scale(.94)}
-@media(hover:hover) and (pointer:fine){.footer .footer-social a:hover{color:#fff;background:#ffffff0f;box-shadow:inset 0 0 0 1px #ffffff4d}}
-.footer a{margin:-12px 0;padding:12px 0;text-decoration:none} /* a 44px tap target without moving the line */
-.footer-fine{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;margin-top:clamp(40px,7vh,72px);color:#ffffff73;font-size:13px}
-.footer-fine a{color:#ffffffc2}
-.footer-legal{display:flex;flex-wrap:wrap;gap:4px 18px}
-@media(max-width:640px){.footer-row{flex-direction:column;align-items:flex-start}.footer-links{gap:4px 22px}.footer-fine{flex-direction:column}}
+/* The footer (v1.16, Astra's "Refined, final"): quiet, because the claim line right above it is the page's last loud moment.
+   Sized by its own width. The silver A catches the light once, with the login's timing (studio login.css, V6). */
+.end{
+  background:var(--night);color:#e4e6eb;font:450 15px/1.4 var(--sans);
+  container-type:inline-size;border-top:1px solid #ffffff21;
+}
+.end-inner{padding:0 var(--gutter)}
+.end a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;text-decoration:none}
+.end a:focus-visible{outline:2px solid #87b4ff;outline-offset:3px}
+.end svg{display:block;width:20px;height:20px}
+.end-main{
+  display:grid;align-items:center;justify-content:space-between;
+  grid-template-columns:auto auto auto;grid-template-areas:"brand nav start" "brand nav follow";
+  padding:clamp(36px,4cqw,64px) 0;gap:12px 26px;
+}
+.end-brand{grid-area:brand;gap:clamp(10px,1cqw,17px);width:fit-content}
+.end-emblem{position:relative;display:block;flex:none;width:clamp(62px,5.4cqw,90px);height:auto}
+.end-mark{display:block;width:100%;height:auto}
+.end .end-light{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
+.end-ray{visibility:hidden;transform:translateX(-150px) skewX(-17deg)}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  .end-lit .end-ray{animation:end-reflection 700ms cubic-bezier(.31,.16,.36,.96) 1}
+}
+@keyframes end-reflection{
+  from{visibility:visible;transform:translateX(-150px) skewX(-17deg)}
+  to{visibility:visible;transform:translateX(442px) skewX(-17deg)}
+}
+.end-word{width:clamp(161px,15.5cqw,258px);height:auto}
+.end-nav{grid-area:nav;display:flex;gap:clamp(30px,5cqw,98px)}
+.end-nav>div{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.end-start{
+  grid-area:start;justify-content:center;align-self:end;gap:14px;
+  border:1px solid #ffffff52;border-radius:999px;color:white;
+  padding:0 21px;height:48px;font-size:14px;font-weight:600;letter-spacing:-.01em;
+}
+.end-start svg,.end-top svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.end-start svg{color:var(--blue-light);width:18px}
+.end-follow{grid-area:follow;display:flex;align-items:center;justify-content:space-between;align-self:start;gap:8px;padding:0 7px 0 14px;font-size:13px;color:#b5b9c2}
+.end-social{display:flex;align-items:center;color:#f2f3f5}
+.end-social a{justify-content:center;border-radius:50%}
+.end-social svg{width:21px;height:21px}
+.end-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0 19px;border-top:1px solid #ffffff21;font-size:13px;color:#a7acb7}
+.end-bottom a{color:#d4d7df;justify-content:center}
+.end-legal{display:flex;align-items:center;gap:18px}
+.end-top{gap:8px;justify-self:end}
+@container(min-width:1001px){
+  .end-bottom{display:grid;grid-template-columns:1fr auto 1fr}
+}
+.end-top svg{width:16px}
+@media(hover:hover) and (pointer:fine){
+  .end-nav a:hover,.end-legal a:hover,.end-top:hover{color:white;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--blue-light)}
+  .end-social a:hover{background:#ffffff10;color:white}
+  .end-start:hover{background:#fff;color:var(--ink);border-color:white}
+  .end-start:hover svg{color:var(--blue-deep)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .end-start,.end-social a{transition:color .16s,background .16s,border-color .16s,transform .16s var(--ease)}
+  .end-start:active{transform:scale(.97)}
+  .end-social a:active{transform:scale(.94)}
+  .end-start svg,.end-top svg{transition:transform .25s var(--ease)}
+  @media(hover:hover) and (pointer:fine){
+    .end-start:hover svg{transform:translate(2px,-2px)}
+    .end-top:hover svg{transform:translateY(-2px)}
+  }
+}
+@container(max-width:1000px){
+  .end-main{grid-template-columns:1fr auto;grid-template-areas:"brand start" "nav follow";gap:20px 16px;padding:32px 0}
+  .end-nav{gap:clamp(30px,6cqw,56px)}
+  .end-follow{align-self:center}
+  .end-bottom{gap:8px;font-size:12px}
+  .end-legal{gap:12px}
+}
+@container(max-width:690px){
+  .end-main{grid-template-areas:"brand follow" "nav nav" "start start";padding:22px 0;gap:16px 6px}
+  .end-emblem{width:clamp(38px,12cqw,54px)}
+  .end-word{width:clamp(115px,36cqw,176px)}
+  .end-follow{padding:0;margin-right:-9px}
+  .end-follow>span,.end-top span{display:none}
+  .end-nav{justify-content:space-between;gap:10px;font-size:14px}
+  .end-nav>div{gap:4px}
+  .end-start{height:46px;gap:10px}
+  .end-bottom{display:grid;grid-template-columns:1fr auto;gap:0 4px;padding:10px 0 22px}
+  .end-top{grid-column:2;grid-row:1;margin-right:-9px}
+  .end-top svg{width:18px}
+  .end-legal{gap:clamp(7px,3.5cqw,18px)}
+  .end-note{grid-column:1/-1;line-height:1.5}
+}
+@container(max-width:355px){
+  .end-main{row-gap:18px}
+  .end-nav{font-size:13px}
+  .end-nav>div{gap:6px}
+  .end-legal{gap:6px}
+}
 
 /* ---------- Entrance ---------- */
 .js .rise{opacity:0;transform:translateY(28px)}
@@ -574,15 +638,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 .coach-shot figcaption{margin:0;color:#51545a}
 .coach-list li>span,.coach h2 .serif-i{color:var(--blue-deep)}
 .coach h2{font-size:clamp(40px,5.5vw,92px);line-height:1}
-.footer-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
-.footer-end{justify-items:stretch}.footer-links{margin:0;display:grid;grid-template-columns:1fr 1.2fr;gap:16px}
-.footer-links b{display:block;color:#afb7c7;font:500 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px}
-.footer .footer-links a,.footer .footer-fine a{display:flex;align-items:center;width:fit-content;min-height:44px;margin:0;padding:6px 0;color:#fff}
-.footer a:hover{text-decoration:underline}
-.footer .footer-follow>span,.footer .footer-fine{color:#c3c8d1}
-.footer-legal,.footer-fine{align-items:center}
-@media(max-width:860px){.coach-grid,.footer-row{grid-template-columns:1fr}.footer-end{width:100%}.footer-fine{align-items:flex-start}.footer .footer-follow{justify-content:flex-start}.coach .coach-shot{width:min(85%,340px)}}
-@media(max-width:440px){.footer-links{font-size:14px;gap:8px}.footer-legal{gap:4px 12px}}
+@media(max-width:860px){.coach-grid{grid-template-columns:1fr}.coach .coach-shot{width:min(85%,340px)}}
 /* ===== v1.9 phone-first (≤640px). CFul: "a lot of scrolling", "didn't love the scroll animations", "hard to scroll
    through the phone inside the phone". Nothing pins on phones: the hero is one screen, "Five looks" folds into a
    look filter on the examples, examples open as the real page full screen, the walkthrough is four swipe cards.
@@ -652,7 +708,7 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 }
 /* Willy, after v1.9: still "a lot of scrolling … to get all the way through the site" on a phone (6.25 screens).
    Desktop spacing and desktop-only detail come off on phones: tighter sections, the why section is its headline and
-   one paragraph, the FAQ is just the questions, the footer drops the link lists the Menu already has. */
+   one paragraph and the FAQ is just the questions. */
 @media(max-width:640px){
   .section{padding-top:56px;padding-bottom:56px}
   .how-cards{padding-top:48px}
@@ -664,12 +720,6 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
   .qa button{padding:15px 0}
   .faq-ask{margin-top:8px}
   .claim{padding-top:64px;padding-bottom:48px}
-  .footer{padding-top:32px}
-  .footer-links{display:none}
-  .footer-row{gap:20px}
-  .footer-mark{width:44px;height:auto}
-  .footer-word{width:150px;height:auto}
-  .footer-fine{gap:10px;margin-top:22px;padding-top:18px}
 }
 </style>
 </head>
@@ -679,9 +729,9 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 
 <header class="nav" id="nav">
   <a class="brand" href="#top" aria-label="Athlesite home">
-    <img class="mark on-dark" src="assets/brand/athlesite-mark-reference-on-dark.png" alt="" width="264" height="190">
-    <img class="mark on-light" src="assets/brand/athlesite-mark-on-light.svg" alt="" width="150" height="110">
-    <span class="wordwrap"><img class="word on-dark" src="assets/brand/athlesite-wordmark-on-dark.png" alt="" width="369" height="28"><img class="word on-light" src="assets/brand/athlesite-wordmark-on-light.png" alt="" width="369" height="28"></span>
+    <img class="mark on-dark" src="assets/brand/athlesite-mark-metal-on-dark.webp" alt="" width="640" height="460">
+    <img class="mark on-light" src="assets/brand/athlesite-mark-metal-on-light.webp" alt="" width="640" height="460">
+    <span class="wordwrap"><img class="word on-dark" src="assets/brand/athlesite-wordmark-on-dark.svg" alt="" width="1259" height="96"><img class="word on-light" src="assets/brand/athlesite-wordmark-on-light.svg" alt="" width="1259" height="96"></span>
   </a>
   <nav class="nav-links" aria-label="Primary"><a href="#looks">Five looks</a><a href="#styles">Examples</a><a href="#how">How it works</a><a href="#why">Why make one</a><a href="#faq">FAQ</a></nav>
   <div class="nav-end">
@@ -799,8 +849,8 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
     <h2>Four <span class="serif-i">steps.</span></h2>
     <div class="how-row" role="list">
       <figure class="how-card" role="listitem"><img src="assets/img/how/create-4.webp" alt="" loading="lazy" decoding="async"><figcaption><span>01</span><h3>Create</h3><p>Answer a few questions about you and your sport. It takes about a minute.</p></figcaption></figure>
-      <figure class="how-card" role="listitem"><img src="assets/img/how/style-3.webp" alt="" loading="lazy" decoding="async"><figcaption><span>02</span><h3>Personalize</h3><p>Choose a look, then change the colors, fonts and photos until it feels like you.</p></figcaption></figure>
-      <figure class="how-card" role="listitem"><img src="assets/img/how/live-2.webp" alt="" loading="lazy" decoding="async"><figcaption><span>03</span><h3>Publish</h3><p>It stays private until you publish it. You can unpublish it any time.</p></figcaption></figure>
+      <figure class="how-card" role="listitem"><img src="assets/img/how/style-2.webp" alt="" loading="lazy" decoding="async"><figcaption><span>02</span><h3>Personalize</h3><p>Choose a look, then change the colors, fonts and photos until it feels like you.</p></figcaption></figure>
+      <figure class="how-card" role="listitem"><img src="assets/img/how/live-3.webp" alt="" loading="lazy" decoding="async"><figcaption><span>03</span><h3>Publish</h3><p>It stays private until you publish it. You can unpublish it any time.</p></figcaption></figure>
       <figure class="how-card" role="listitem"><img src="assets/img/how/share-page.webp" alt="" loading="lazy" decoding="async"><figcaption><span>04</span><h3>Share</h3><p>Put your link in your bio, your messages and your highlight videos. It opens on any phone.</p></figcaption></figure>
     </div>
   </div>
@@ -864,26 +914,57 @@ em.serif,.serif-i{font-family:var(--serif);font-style:italic;font-weight:400;let
 </section>
 </main>
 
-<footer class="footer">
-  <div class="footer-row">
-    <a class="footer-brand" href="#top" aria-label="Athlesite, back to top">
-      <img class="footer-mark" src="assets/brand/athlesite-mark-on-dark-360.webp" alt="" width="360" height="259" loading="lazy" decoding="async">
-      <img class="footer-word" src="assets/brand/athlesite-wordmark-on-dark-1200.webp" alt="" width="1200" height="92" loading="lazy" decoding="async">
+<footer class="end">
+ <div class="end-inner">
+  <div class="end-main">
+    <a class="end-brand" href="#top" aria-label="Athlesite, back to top">
+      <span class="end-emblem" aria-hidden="true">
+        <img class="end-mark" src="assets/brand/athlesite-mark-metal-on-dark.webp" alt="" width="640" height="460" loading="lazy" decoding="async">
+        <svg class="end-light" viewBox="0 0 360 259" focusable="false">
+          <defs>
+            <!-- Isolate silver from the original image. Blue and transparent pixels stay dark in the mask. -->
+            <filter id="end-silver" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+              <feColorMatrix values="4 0 -2 0 0  4 0 -2 0 0  4 0 -2 0 0  0 0 0 1 0"/>
+            </filter>
+            <mask id="end-metal" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="259" style="mask-type:luminance">
+              <image href="assets/brand/athlesite-mark-metal-on-dark.webp" width="360" height="259" filter="url(#end-silver)"/>
+            </mask>
+            <linearGradient id="end-ray">
+              <stop stop-color="#fcfeff" stop-opacity="0"/>
+              <stop offset=".16" stop-color="#fcfeff" stop-opacity=".05"/>
+              <stop offset=".34" stop-color="#fcfeff" stop-opacity=".15"/>
+              <stop offset=".46" stop-color="#fcfeff" stop-opacity=".32"/>
+              <stop offset=".52" stop-color="#fcfeff" stop-opacity=".43"/>
+              <stop offset=".59" stop-color="#fcfeff" stop-opacity=".27"/>
+              <stop offset=".71" stop-color="#fcfeff" stop-opacity=".11"/>
+              <stop offset=".86" stop-color="#fcfeff" stop-opacity=".04"/>
+              <stop offset="1" stop-color="#fcfeff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <g mask="url(#end-metal)"><rect class="end-ray" x="0" y="0" width="139" height="259" fill="url(#end-ray)"/></g>
+        </svg>
+      </span>
+      <img class="end-word" src="assets/brand/athlesite-wordmark-on-dark.svg" alt="" width="1259" height="96" loading="lazy" decoding="async">
     </a>
-    <div class="footer-end">
-      <nav class="footer-links" aria-label="Footer">
-        <div><b>Explore</b><a href="#looks">Five looks</a><a href="#styles">18 examples</a><a href="#how">How it works</a><a href="#why">Why make one</a></div>
-        <div><b>For athletes</b><a href="../studio-v1/studio.html?start=1">Create your Athlesite</a><a href="../studio-v1/studio.html?login=1">Log in</a><a href="#faq">FAQ</a></div>
-      </nav>
-      <!-- Athlesite's own accounts, as in every earlier homepage draft (Logo Sheet/athlesite-homepage-v2-footer-*.html).
-           On the right (Willy), but on their own line under the page links with a label, not mixed in with them. -->
-      <div class="footer-follow"><span>Follow Athlesite</span><div class="footer-social">
+    <nav class="end-nav" aria-label="Footer">
+      <div><a data-looks href="#looks">Five looks</a><a href="#styles">18 examples</a></div>
+      <div><a href="#how">How it works</a><a href="#why">Why make one</a></div>
+      <div><a href="../studio-v1/studio.html?login=1">Log in</a><a href="#faq">FAQ</a></div>
+    </nav>
+    <a class="end-start" href="../studio-v1/studio.html?start=1">Create your Athlesite
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M7 5h12v12"/></svg>
+    </a>
+    <div class="end-follow"><span>Follow Athlesite</span><div class="end-social">
         <a href="https://www.instagram.com/joinathlesite/" target="_blank" rel="noopener noreferrer" aria-label="Athlesite on Instagram"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.8" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/><circle cx="17.5" cy="6.7" r="1" fill="currentColor"/></svg></a>
         <a href="https://www.tiktok.com/@athlesite" target="_blank" rel="noopener noreferrer" aria-label="Athlesite on TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.2 3c.36 2.33 1.78 3.83 4.05 4.14v2.95a7.3 7.3 0 0 1-4-1.27v6.08a5.1 5.1 0 1 1-5.1-5.1c.25 0 .5.02.74.06v3.04a2.1 2.1 0 1 0 1.36 1.97V3h2.95Z" fill="currentColor"/></svg></a>
       </div></div>
-    </div>
   </div>
-  <div class="footer-fine"><span class="footer-legal">© 2026 Athlesite<a href="terms.html">Terms</a><a href="privacy.html">Privacy</a></span><span>Example athletes on this page are fictional.</span><a href="#top">Back to top ↑</a></div>
+  <div class="end-bottom">
+    <span class="end-legal">© 2026 Athlesite<a href="terms.html">Terms</a><a href="privacy.html">Privacy</a></span>
+    <span class="end-note">Example athletes on this page are fictional.</span>
+    <a class="end-top" href="#top" aria-label="Back to top"><span>Back to top</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V3m-7 7 7-7 7 7"/></svg></a>
+  </div>
+ </div>
 </footer>
 
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -990,6 +1071,9 @@ const win = $('#win'), screenEl = $('#winScreen'), slugEl = $('#urlSlug');
 const siteParts = [...document.querySelectorAll('.site > *')];
 const SLUG = 'jordanbell';
 const claimSec = $('#claim');
+// The bar turns dark as soon as it touches the black: the page can stop right there (a short footer, v1.16), and a cream bar half over black looks muddy.
+let barH = nav.offsetHeight;
+addEventListener('resize', () => { barH = nav.offsetHeight; });
 let geo = null;
 function measure() {
   const s = sticky.getBoundingClientRect(), r = screenEl.getBoundingClientRect();
@@ -1003,7 +1087,7 @@ function heroFrame() {
   if (!innerHeight) return; // a background tab reports a 0×0 viewport; measure once it's visible
   if (phoneMQ.matches) {
     // Phones: the title screen stays as it is; only the bar changes (light past the hero, dark over Claim).
-    const overClaim = claimSec.getBoundingClientRect().top <= 40;
+    const overClaim = claimSec.getBoundingClientRect().top <= barH;
     nav.classList.toggle('is-light', !overClaim && scene.getBoundingClientRect().bottom < 80);
     nav.classList.toggle('is-dark', overClaim);
     return;
@@ -1039,15 +1123,14 @@ function heroFrame() {
   });
   // Light bar as soon as the copy has gone: white links would sit on the cream that opens round the photo.
   // ...and dark again over the black Claim section and footer: the cream bar turned a muddy grey there.
-  const overClaim = claimSec.getBoundingClientRect().top <= 40;
+  const overClaim = claimSec.getBoundingClientRect().top <= barH;
   nav.classList.toggle('is-light', !overClaim && (p > .24 || scene.getBoundingClientRect().bottom < 80));
   // Over the black Claim section and footer the bar gets its own dark backdrop (Astra 3b #1: a transparent bar sat on top of Claim it).
   nav.classList.toggle('is-dark', overClaim);
 }
 
 /* ---------- Scene 3: how it works, on the real Studio and the real page ---------- */
-// Jordan goes through the real setup, changes his look in the real editor, chooses what's public and
-// publishes, then his link opens his real page. Each step's frames share its stretch of the scroll;
+// Jordan goes through the real setup, picks his look and colors in the real editor and publishes, then his link opens his real page. Each step's frames share its stretch of the scroll;
 // a frame with a tap shows where the next touch lands before the next frame comes in.
 const how = $('#how'), steps = [...document.querySelectorAll('.step')], howBar = $('#howBar'), howScreen = $('#howScreen');
 const SHOTS = new Map(((window.ATHLESITE_HOW || {}).frames || []).map(f => [f.name, f]));
@@ -1065,12 +1148,17 @@ function shotEl(name) {
 // Each beat: a frame (weight = its share of the step's scroll), its tap, or the page scrolling.
 const beat = (name, o = {}) => SHOTS.has(name) ? Object.assign({ name, w: 1, tap: SHOTS.get(name).tap }, o) : null;
 const BEATS = [
-  ['account-1', 'account-2', 'account-3', 'create-1', 'create-2', 'create-3', 'create-4', 'create-5', 'create-6'].map(n => beat(n)),
-  ['style-1', 'style-2', 'style-3', 'style-4', 'style-5'].map(n => beat(n)),
-  ['live-1', 'live-2', 'live-3', 'live-4'].map(n => beat(n)),
+  ['account-1', 'account-3', 'create-1', 'create-3', 'create-4', 'create-5', 'create-6'].map(n => beat(n))
+    // …and the moment it's theirs: his name fills the screen, then "This is your page, Jordan."
+    .concat(beat('create-7', { w: 1.5 }), beat('create-8', { w: 3.6 })),
+  ['style-1', 'style-2', 'style-5'].map(n => beat(n)),
+  ['live-3', 'live-4'].map(n => beat(n)),
   // Share starts on the Studio's own "Link copied" (share-0: the Copy link button after it is pressed).
   [beat('share-0') || beat('live-4', { tap: null }), beat('share-kit'), beat('share-1'), beat('share-page', { w: 3, scroll: true })],
 ].map(list => list.filter(Boolean));
+// How much of the scroll each step gets. Create has the most to show, and its last screen has to stay a while: one turn of
+// a mouse wheel is about 100px, and it used to jump clean over it.
+const SHARE = [.46, .18, .12, .24], STARTS = SHARE.map((_, i) => SHARE.slice(0, i).reduce((a, b) => a + b, 0));
 const tapEl = Object.assign(document.createElement('i'), { className: 'tap' });
 howScreen.append(tapEl);
 // The frames load (and decode, off the main thread) once the section is near, not with the page.
@@ -1101,7 +1189,7 @@ function jumpStep(i) {
     return;
   }
   const top = scrollY + how.getBoundingClientRect().top;
-  window.scrollTo({top:top+(how.offsetHeight-innerHeight)*(i+.46)/steps.length,behavior:'instant'});
+  window.scrollTo({top:top+(how.offsetHeight-innerHeight)*(STARTS[i]+SHARE[i]*(i?.46:.3)),behavior:'instant'});
   howFrame();
 }
 steps.forEach((step,i) => {
@@ -1117,7 +1205,7 @@ function howFrame() {
   if (phoneMQ.matches) return; // phones: the walkthrough is four swipe cards
   const total = how.offsetHeight - innerHeight;
   const p = reduced ? .999 : clamp(-how.getBoundingClientRect().top / total, 0, .9999);
-  const i = Math.floor(p * 4), sub = p * 4 - i;
+  const i = STARTS.filter(x => p >= x).length - 1, sub = Math.min((p - STARTS[i]) / SHARE[i], .9999);
   if (i !== howStep) {
     howStep = i;
     steps.forEach((s, k) => {
@@ -1769,6 +1857,62 @@ $('#claimForm').addEventListener('submit', e => {
   // Into the Studio setup; the link name they claimed goes with them onto their new page.
   location.href = `../studio-v1/studio.html?start=1&slug=${encodeURIComponent(v)}`;
 });
+
+// Inside the homepage closure, after the claim submit handler.
+(() => {
+  const end = document.querySelector('footer.end');
+  const create = end.querySelector('.end-start');
+  const defaultHref = create.getAttribute('href');
+  const looksLink = end.querySelector('[data-looks]');
+  const follow = end.querySelector('.end-follow');
+  const brand = end.querySelector('.end-brand');
+  const emblem = end.querySelector('.end-emblem');
+
+  // Match the real Claim it rules, including the suggested-name button.
+  // Never transfer the animated placeholder. No storage or form submission here.
+  function syncName() {
+    const name = slugify(claimInput.value);
+    create.setAttribute('href', slugProblem(name)
+      ? defaultHref
+      : defaultHref + '&slug=' + encodeURIComponent(name));
+  }
+  for (const event of ['input', 'change']) claimInput.addEventListener(event, syncName);
+  claimNote.addEventListener('click', syncName);
+  for (const event of ['focus', 'pointerdown', 'contextmenu', 'click', 'auxclick']) {
+    create.addEventListener(event, syncName);
+  }
+  window.addEventListener('pageshow', syncName);
+  syncName();
+
+  // The homepage switches from the standalone looks section to example filters at 640.
+  const phone = matchMedia('(max-width:640px)');
+  function linkLooks() { looksLink.hash = phone.matches ? 'exp' : 'looks'; }
+  phone.addEventListener('change', linkLooks);
+  linkLooks();
+
+  // Keep Tab order aligned with the social links when they move to the brand row.
+  function orderLinks() {
+    const before = end.clientWidth <= 690 ? brand : create;
+    if (follow.previousElementSibling !== before) before.after(follow);
+  }
+  orderLinks();
+  new ResizeObserver(orderLinks).observe(end);
+
+  // Entry only. A static logo is always present underneath.
+  const canPlay = matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)');
+  if (!canPlay.matches || !('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting || entry.intersectionRatio < .6) return;
+    observer.disconnect();
+    if (canPlay.matches) emblem.classList.add('end-lit');
+  }, {threshold:.6});
+  emblem.addEventListener('animationend', clearLight);
+  emblem.addEventListener('animationcancel', clearLight);
+  function clearLight(event) {
+    if (event.animationName === 'end-reflection') emblem.classList.remove('end-lit');
+  }
+  observer.observe(emblem);
+})();
 
 /* ---------- Phones (v1.9): the examples, filtered by look; each opens as the real page, full screen ---------- */
 (() => {

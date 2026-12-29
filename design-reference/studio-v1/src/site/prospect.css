@@ -79,9 +79,6 @@
 .look-prospect .ms-year{font:500 13px/1.6 var(--mono);color:var(--accent-text)}
 .look-prospect .ms-title{font-weight:600}
 .look-prospect .ms-detail{grid-column:2;color:var(--muted);font-size:14px}
-.look-prospect .gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:10px}
-.look-prospect .gallery-grid img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px}
-.look-prospect .gallery-grid figcaption{margin-top:6px;font-size:13px;color:var(--muted)}
 
 /* Footer: one line */
 .look-prospect .foot{padding:40px 0;border-top:1px solid var(--line)}

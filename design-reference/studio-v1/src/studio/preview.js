@@ -32,6 +32,8 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
 [data-studio-pick].studio-active{outline:2px solid #2563EB;outline-offset:-2px}
 [data-studio-pick] [data-item]{cursor:pointer}
 [data-studio-pick] [data-item]:hover{outline:2px solid rgba(37,99,235,.5);outline-offset:3px}
+[data-studio-pick] .mount[data-item]:hover{outline:none}
+[data-studio-pick] .mount[data-item]:hover .mat{outline:2px solid rgba(37,99,235,.5);outline-offset:3px}
 .studio-empty{padding:clamp(28px,4vw,48px) 0}
 .studio-empty-box{display:grid;gap:6px;padding:clamp(22px,3vw,34px);border:1.5px dashed color-mix(in srgb,var(--ink) 28%,transparent);border-radius:18px;background:color-mix(in srgb,var(--ink) 3%,transparent);color:var(--ink);font:400 15px/1.45 var(--sans,system-ui,sans-serif);transition:border-color .2s,background .2s}
 .studio-empty-box strong{font-size:17px;font-weight:600}
@@ -166,6 +168,9 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       settleDip(); // a jump still under way lands first, so the new page opens at its destination
       restore(frame, playing ? { top: true } : anchorOf(front));
       markActive(frame);
+      // The Album keeps the photo that was in front: an edit to photo 6 doesn't flip it back to the first.
+      const lead = frame !== front && front.contentDocument && front.contentDocument.querySelector('#gallery.album[data-lead]'), next = lead && doc.querySelector('#gallery.album');
+      if (next) next.dispatchEvent(new CustomEvent('album:lead', { detail: lead.dataset.lead }));
       // Undo/Redo of something off screen: the restored page fades in already at that place, one move, not two.
       if (restored) {
         const el = placeOf(frame, restored);
@@ -199,6 +204,15 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       showBack(next);
     }
 
+    /** One item ("gallery:5") on the page. The Album only holds the prints in front, so it's asked to bring that photo up. */
+    function itemIn(doc, item) {
+      if (!doc || !item) return null;
+      const find = () => doc.querySelector(`[data-item="${CSS.escape(item)}"]`), el = find();
+      const album = !el && /^gallery:/.test(item) && doc.querySelector('#gallery.album');
+      if (album) album.dispatchEvent(new CustomEvent('album:show', { detail: item }));
+      return el || (album ? find() : null);
+    }
+
     // — Undo and Redo point at what came back: its row, else its field, else its section (app.js works out which) —
     function placeOf(frame, at) {
       const doc = frame.contentDocument; if (!doc) return null;
@@ -206,6 +220,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       const sec = at.section === 'cover' ? 'hero' : at.section;
       const box = sec && doc.querySelector(`[data-section="${sec}"]`);
       // A stat can also stand on the cover: the one in its own section is the one to show.
+      itemIn(doc, at.item);
       const row = at.item && ((box && box.querySelector(`[data-item="${CSS.escape(at.item)}"]`)) || doc.querySelector(`[data-item="${CSS.escape(at.item)}"]`));
       const field = at.field && box && box.querySelector(`[data-field="${CSS.escape(at.field)}"]`);
       return [row, field, box].find(seen) || null;
@@ -225,7 +240,8 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
       // Drawn by the animation itself, never as a CSS class: a class with its own animation would restart the
       // page's entrance on that element when it came off.
       const o = { outline: '3px solid #2563EB', outlineOffset: el && el.matches('[data-section]') ? '-4px' : '4px', ...(at.item ? { zIndex: 3 } : {}) }; // over its neighbours in a grid
-      outline = el ? el.animate([o, { ...o, offset: 0.6 }, { ...o, outline: '3px solid #2563EB00' }], { duration: 1700, easing: 'linear' }) : null;
+      const ring = el && (el.querySelector(':scope > .mat') || el);
+      outline = el ? ring.animate([o, { ...o, offset: 0.6 }, { ...o, outline: '3px solid #2563EB00' }], { duration: 1700, easing: 'linear' }) : null;
       if (at.done) at.done(!!el);
     }
 
@@ -310,7 +326,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
         if (mode !== 'edit') return;
         if (a) e.preventDefault(); // while editing, links don't leave the page
         const pick = e.target.closest('[data-studio-pick]');
-        if (!pick || e.target.closest('.folio-step')) return; // Folio's arrows move the photos, they don't open the editor
+        if (!pick || e.target.closest('.folio-step,[data-gallery-tool]')) return; // the arrows and "View all" work the photos, they don't open the editor
         const field = e.target.closest('[data-field]'), item = e.target.closest('[data-item]');
         onPick && onPick({ section: pick.dataset.studioPick, field: field ? field.dataset.field : null, item: item ? item.dataset.item : null });
       });
@@ -410,19 +426,21 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
 
     /** v1.10 "See it on your page": bring one item into view and outline it for a moment. True when found. */
     function point(item) {
-      const doc = front.contentDocument, el = doc && item && doc.querySelector(`[data-item="${CSS.escape(item)}"]`);
+      const doc = front.contentDocument, el = itemIn(doc, item);
       if (!el) return false;
       const win = front.contentWindow, r = el.getBoundingClientRect(), H = visibleH(win);
       if (r.top < 8 || r.bottom > H - 8) glideTo(Math.max(0, r.top + win.scrollY - Math.min(H * 0.3, 160)));
-      const was = el.style.outline, off = el.style.outlineOffset;
-      el.style.outline = '3px solid #2563EB'; el.style.outlineOffset = '4px';
-      setTimeout(() => { el.style.outline = was; el.style.outlineOffset = off; }, 1800);
+      const on = el.querySelector('.mat') || el, was = on.style.outline, off = on.style.outlineOffset; // an Album print is tilted: its paper is outlined
+      on.style.outline = '3px solid #2563EB'; on.style.outlineOffset = '4px';
+      setTimeout(() => { on.style.outline = was; on.style.outlineOffset = off; }, 1800);
       return true;
     }
+    /** The photo being worked on in the tools is on the table, so the edit shows (nothing scrolls). */
+    function showPhoto(i) { itemIn(front.contentDocument, 'gallery:' + i); }
     /** Keep one item ("stats:2") in view above the sheet, near the top of what's visible. */
     function reveal(item) {
       const doc = front.contentDocument, win = front.contentWindow;
-      const el = doc && item && doc.querySelector(`[data-item="${CSS.escape(item)}"]`);
+      const el = itemIn(doc, item);
       if (!el) return;
       const r = el.getBoundingClientRect(), H = visibleH(win);
       if (r.top >= 8 && r.bottom <= H - 8) return;
@@ -472,7 +490,7 @@ html.studio-tint *,html.studio-tint *::before,html.studio-tint *::after{transiti
     addEventListener('resize', layout);
     layout();
     return {
-      update, showRestored(at) { restored = at; }, setDevice, setSmallView, setMode, setActive, reveal, point, layout,
+      update, showRestored(at) { restored = at; }, setDevice, setSmallView, setMode, setActive, reveal, point, showPhoto, layout,
       setInset(px) { inset = Math.max(0, px || 0); },
       setTopBar(px) { px = Math.max(0, px || 0); if (px !== topBar) { topBar = px; layout(); } },
       play: () => latest && update(latest, { intro: true }),

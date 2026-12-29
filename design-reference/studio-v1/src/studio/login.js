@@ -39,34 +39,19 @@
       </defs></svg>
       <div class="scene">
         <div class="top">
-          <a class="brand" href="${HOME}" aria-label="Athlesite homepage"><img class="word" src="assets/brand/athlesite-wordmark-on-light.png" width="369" height="28" alt=""></a>
+          <a class="brand" href="${HOME}" aria-label="Athlesite homepage"><img class="word" src="assets/brand/athlesite-wordmark-on-light.svg" width="1259" height="96" alt=""></a>
           <a class="home" href="${HOME}">${icon('arrow')}Home</a>
         </div>
         <div class="main"><div class="auth">
           <div class="crest" aria-hidden="true">
           <svg viewBox="-5 -5 164 125">
           <defs>
-          <linearGradient id="silver" x1=".1" y1="0" x2=".89" y2=".7"><stop stop-color="#273039"/><stop offset=".2" stop-color="#fcffff"/><stop offset=".36" stop-color="#778397"/><stop offset=".5" stop-color="#fdfefe"/><stop offset=".72" stop-color="#c8cfda"/><stop offset="1" stop-color="#4c5365"/></linearGradient>
-          <linearGradient id="edge" x2=".15" y2=".83"><stop stop-color="#fff"/><stop offset=".5" stop-color="#bdc7d7"/><stop offset=".65" stop-color="#505765"/><stop offset=".72" stop-color="#f4f9ff"/><stop offset="1" stop-color="#606980"/></linearGradient>
-          <linearGradient id="blue" x1="0" y1=".5" x2="1" y2=".2"><stop stop-color="#244ef4"/><stop offset=".32" stop-color="#0969ff"/><stop offset=".54" stop-color="#aedbff"/><stop offset=".7" stop-color="#2b73ff"/><stop offset=".96" stop-color="#0047ec"/></linearGradient>
-          <clipPath id="silverFacets"><path d="M3 106 91 3 80 26 47 70 31 91Z"/>
-          <path d="M3 106 91 3 84 19 20 96Z"/>
-          <path d="m91 3 12 44-16 6-7-27Z"/>
-          <path d="m47 70 33-44 4 15-22 27Z"/>
-          <path d="m89 62 20-7 9 47-21-10Z"/></clipPath>
+          <!-- The silver of the mark, in the picture's own 2048 by 1473 pixels: the light crosses it and leaves the blue alone. -->
+          <clipPath id="silverFacets"><path transform="translate(2 .5) scale(.0725)" d="M20 1455 1282 14 1418 622 1184 702 1148 420 684 962 1067 808 1400 680 1200 800 1055 886 711 1090 222 1352ZM1474 862 1598 1408 1322 1286 1264 968Z"/></clipPath>
           <linearGradient id="reflectedLight" x1="0%" x2="100%" y1="0%" y2="0%" stop-color="#fcfeff"><stop offset="0" stop-color="#fcfeff" stop-opacity="0"/><stop offset="0.16" stop-color="#fcfeff" stop-opacity="0.05"/><stop offset="0.34" stop-color="#fcfeff" stop-opacity="0.15"/><stop offset="0.46" stop-color="#fcfeff" stop-opacity="0.32"/><stop offset="0.52" stop-color="#fcfeff" stop-opacity="0.43"/><stop offset="0.59" stop-color="#fcfeff" stop-opacity="0.27"/><stop offset="0.71" stop-color="#fcfeff" stop-opacity="0.11"/><stop offset="0.86" stop-color="#fcfeff" stop-opacity="0.04"/><stop offset="1" stop-color="#fcfeff" stop-opacity="0"/></linearGradient>
           </defs>
-          <g transform="translate(1 3)" fill="#1f283c"><path d="M3 106 91 3 103 47 87 53 84 41 62 68 31 91ZM89 62l20-7 9 47-21-10Z"/></g>
-          <path d="M3 106 91 3 80 26 47 70 31 91Z" fill="url(#silver)"/>
-          <path d="M3 106 91 3 84 19 20 96Z" fill="url(#edge)"/>
-          <path d="m91 3 12 44-16 6-7-27Z" fill="url(#silver)"/>
-          <path d="m47 70 33-44 4 15-22 27Z" fill="url(#edge)"/>
-          <path d="m89 62 20-7 9 47-21-10Z" fill="url(#silver)"/>
-          <path d="m91 3-11 23 7 27m2 9 8 30 21 10" stroke="white" stroke-width=".65" fill="none"/>
+          <image href="assets/brand/athlesite-mark-metal-on-light.webp" x="2" y=".5" width="148.5" height="106.8"/>
           <g clip-path="url(#silverFacets)"><rect class="reflection" fill="url(#reflectedLight)" x="-29" width="58" y="-5" height="125"/></g>
-          <path d="M2 107c54-24 110-52 144-67-40 26-88 52-136 66Z" fill="#0B3FBF"/>
-          <path d="M2 104c55-26 105-51 148-69-41 22-83 44-136 66Z" fill="url(#blue)"/>
-          <path d="M23 95c47-21 87-41 118-53-30 18-65 36-101 50Z" fill="#8dc7ff" opacity=".8"/>
           </svg></div>
           <div class="successIcon" aria-hidden="true"><svg class="icon"><use href="#check"/></svg></div>
           <h1 id="heading" tabindex="-1">Log in</h1>

@@ -37,3 +37,6 @@
 .sh-story .sh-url{font-size:64px;background:none;color:var(--ink);border-radius:0;padding:0}
 .sh-story .sh-mark{font-size:30px;color:var(--ink)}
 .sh-story .sh-mark img{height:34px}
+/* v1.16: the official lettering beside the mark, not typed text */
+.shimg .sh-mark .sh-word{height:15px}
+.sh-story .sh-mark .sh-word{height:17px}

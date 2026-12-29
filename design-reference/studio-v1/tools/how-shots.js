@@ -1,7 +1,7 @@
 // Steps for drive.js: the screenshots behind homepage Section 03 ("From athlete to Athlesite"), taken
 // from the real Studio and the real athlete page on a phone, so the homepage shows the real thing.
 // Jordan Bell (the homepage's athlete) goes through the real setup, then his real example page in the
-// editor, the visibility and publish controls, and his page as a visitor opens the link.
+// editor, Publish, and his page as a visitor opens the link.
 // Writes WebP files + how.js (the frame list and where each tap lands, which the homepage loads) into OUT
 // (default ../homepage-v2/assets/img/how).
 // Run at the phone size, 2× pixels (v1.10: at 1.5× headless Chrome drew a stale piece of the dock's pill,
@@ -16,7 +16,9 @@ module.exports = async (t) => {
   const frames = [];
   const problems = [];
   const shot = async (name, tap) => {
-    await t.sleep(80);
+    // Phones have no pointer resting on things: it waits in an empty corner of the bar, so nothing shows as hovered.
+    await t.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 389, y: 1 });
+    await t.sleep(260);
     const s = await t.send('Page.captureScreenshot', { format: 'webp', quality: 86 });
     fs.writeFileSync(path.join(OUT, name + '.webp'), Buffer.from(s.result.data, 'base64'));
     // tap: where the next tap lands (CSS px of the 390×844 screen), so the homepage can show it.
@@ -41,6 +43,11 @@ module.exports = async (t) => {
   // pictures of the product (the "Prototype: …" notes, and "Open a page file", which won't ship).
   const calm = () => t.ev(`if (!document.getElementById('how-calm')) document.head.insertAdjacentHTML('beforeend', '<style id="how-calm">*{caret-color:transparent!important}:focus-visible{outline:none!important}.pub-proto,.fr-proto,.fr-open{display:none!important}</style>'); return 1`);
 
+  // The invented examples have no video links. A real athlete does, so in these pictures his do too: the editor counts his
+  // videos and his page says where they play. (Pictures only: nobody can press them.)
+  const LINKS = `const HOW = window.Athlesite.EXAMPLES['jordan-bell']; HOW.data.highlightLinks.forEach((x, i) => { x.url = 'https://www.hudl.com/video/3/10' + i + '/example'; });`;
+  const withLinks = () => t.ev(`${LINKS} const s = window.Athlesite.studio.store; s.commit((p) => { p.data.highlightLinks.forEach((x, i) => { x.url = HOW.data.highlightLinks[i].url; }); }, { kind: 'content' }); return 1`);
+
   // ———— 1 · Create: the account first (date of birth, email, the code), then the real setup ————
   await t.ev(`localStorage.clear(); indexedDB.deleteDatabase('athlesite-studio-photos'); setTimeout(() => location.href = location.pathname + '?start=1', 50); return 1`);
   await t.sleep(3200);
@@ -51,7 +58,6 @@ module.exports = async (t) => {
   await shot('account-1', '.fr-form .btn-go');
   await t.clickSel('.fr-form .btn-go'); await t.sleep(900);
   await fill('.fr-form input[name=email]', 'jordan.bell@example.com');
-  await shot('account-2', '.fr-form .btn-go');
   await t.clickSel('.fr-form .btn-go'); await t.sleep(1300);
   await fill('.fr-form input[name=code]', '204819');
   await t.ev(`const c = document.querySelector('.fr-form input[name=terms]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); return 1`);
@@ -63,7 +69,6 @@ module.exports = async (t) => {
   await t.clickSel('.fr-chip[data-y="2027"]'); await t.sleep(800);
   await calm();
   await type('Jordan'); await t.sleep(150);
-  await shot('create-2');
   await t.clickSel('.fr-form input[name=last]');
   await type('Bell'); await t.sleep(150);
   await shot('create-3', '.fr-form .btn-go');
@@ -79,6 +84,16 @@ module.exports = async (t) => {
   await t.sleep(1800);
   await t.ev(`await document.querySelector('.fr-drop-shot img').decode().catch(() => {}); return 1`);
   await shot('create-6', '.fr-next');
+  // The moment it's theirs: his name fills the screen, then "This is your page, Jordan."
+  await t.clickSel('.fr-next');
+  for (let i = 0; i < 60 && !(await t.ev(`const f = document.querySelector('.pv-frame.is-front'), d = f && f.contentDocument, n = d && d.querySelector('.intro'); return !!n && n.classList.contains('is-p3')`).catch(() => false)); i++) await t.sleep(60);
+  await calm();
+  await shot('create-7');
+  // The card has to be all the way in, over the settled page.
+  for (let i = 0; i < 60 && !(await t.ev(`const c = document.querySelector('.reveal-card.is-up'); return !!c && getComputedStyle(c).opacity === '1'`)); i++) await t.sleep(150);
+  await t.sleep(1800);
+  if (!(await t.ev(`return /This is your page, Jordan/.test(document.body.innerText)`))) problems.push('"This is your page, Jordan" never came up');
+  await shot('create-8', '.reveal-go');
 
   // ———— 2 · Personalize: his real example page in the editor ————
   await t.ev(`localStorage.clear(); setTimeout(() => location.href = location.pathname + '?ex=jordan-bell', 50); return 1`);
@@ -86,34 +101,20 @@ module.exports = async (t) => {
   await calm();
   // v1.9+ phones: My page (his cover, name, look and address) with the dock; Design is the dock's middle tab.
   const noHints = () => t.ev(`document.querySelector('.panel-hint')?.querySelector('[data-act=x]')?.click(); document.querySelector('.next-edit .next-hide')?.click(); document.querySelector('.dock-tip')?.setAttribute('hidden', ''); return 1`);
-  await noHints(); await t.sleep(400);
+  await withLinks();
+  await noHints(); await t.sleep(1200);
   await shot('style-1', '.dock [data-tab=design]');
   await t.clickSel('.dock [data-tab=design]'); await t.sleep(1200);
   await toView('.look-cards'); await t.sleep(400);
-  await shot('style-2', '.look-cards [data-v=editorial]');
-  // Editorial, Highlight, then back to Cinematic (the look of his page everywhere else on the homepage),
-  // with its colors in view.
-  for (const [i, look, next] of [[3, 'editorial', 'highlight'], [4, 'highlight', 'cinematic']]) {
-    await t.clickSel(`.look-cards [data-v=${look}]`); await t.sleep(1600);
-    await toView('.look-cards'); await t.sleep(300);
-    await shot('style-' + i, `.look-cards [data-v=${next}]`);
-  }
-  await t.clickSel('.look-cards [data-v=cinematic]'); await t.sleep(1600);
+  // One look, picked once: the one his page has everywhere else on the homepage. Then its colors and fonts, and straight to
+  // Publish from there (Willy, 2026-12-28: no trying on of other looks, no hiding of Details).
+  await shot('style-2', '.look-cards [data-v=cinematic]');
+  await t.clickSel('.look-cards [data-v=cinematic]'); await t.sleep(700);
   await t.ev(`const s = document.querySelector('.screen'), c = document.querySelector('.swatch-list'); s.scrollTop += c.getBoundingClientRect().top - s.getBoundingClientRect().top - 56; return 1`);
   await t.sleep(500);
-  await shot('style-5');
+  await shot('style-5', '#publish-btn');
 
-  // ———— 3 · Publish: what's public, then going live ————
-  await t.ev(`localStorage.clear(); setTimeout(() => location.href = location.pathname + '?ex=jordan-bell', 50); return 1`);
-  await t.sleep(4200);
-  await calm();
-  await noHints();
-  // Scroll the sections list so the last ones (NIL, Details & contact) are in view, above the dock.
-  await t.ev(`const s = [...document.querySelectorAll('.panel .screen')].pop(); s.scrollTop = s.scrollHeight; return 1`);
-  await t.sleep(500);
-  await shot('live-1', '.sec-row[data-key=details] .eye');
-  await t.clickSel('.sec-row[data-key=details] .eye'); await t.sleep(1400);
-  await shot('live-2', '#publish-btn');
+  // ———— 3 · Publish: his link, what's going public, live ————
   // The Studio's real Publish (publish.js): choose the link, see what visitors get, publish. The prototype
   // counts every example's link as taken, his own included; this is his page, so his link is freed for the
   // picture (the product checks names against other athletes, not the page being published).
@@ -136,8 +137,9 @@ module.exports = async (t) => {
 
   // ———— 4 · Share: his link, opened on someone else's phone ————
   // The opening, held where his name fills the screen, then the settled page (the homepage scrolls it).
-  // The public page, exactly what a coach opens at launch (the full example showed private things like his number).
+  // The public page, exactly what a coach opens, with his videos' links.
   const site = 'file:///' + path.join(STUDIO, 'site.html').split(path.sep).join('/') + '?ex=jordan-bell&embed=1&view=public';
+  await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.Athlesite = window.Athlesite || {}; { let all; Object.defineProperty(window.Athlesite, 'EXAMPLES', { configurable: true, enumerable: true, get: () => all, set: (v) => { all = v; ${LINKS} } }); }` });
   await t.send('Page.navigate', { url: site + '&introAt=p3' });
   // Wait until the held intro is really drawn (fonts in, name placed): a fixed wait caught a black frame.
   for (let i = 0; i < 40 && !(await t.ev(`return !!document.querySelector('.intro.is-p3') && document.fonts.status === 'loaded'`).catch(() => false)); i++) await t.sleep(200);
@@ -147,6 +149,8 @@ module.exports = async (t) => {
   await t.sleep(2600);
   await t.ev(`document.querySelectorAll('img').forEach((i) => (i.loading = 'eager')); await Promise.race([Promise.all([...document.images].map((i) => i.decode().catch(() => {}))), new Promise((r) => setTimeout(r, 4000))]); return 1`);
   // The top of the page, about three screens tall, as one picture.
+  const said = await t.ev(`return document.body.innerText`);
+  if (/Example video/i.test(said) || !/Watch on\s+Hudl/i.test(said)) problems.push('his film doesn’t show where it plays');
   const H = await t.ev(`return Math.min(document.documentElement.scrollHeight, innerHeight * 3.2)`);
   const s = await t.send('Page.captureScreenshot', { format: 'webp', quality: 82, captureBeyondViewport: true, clip: { x: 0, y: 0, width: 390, height: H, scale: 1 } });
   fs.writeFileSync(path.join(OUT, 'share-page.webp'), Buffer.from(s.result.data, 'base64'));

@@ -50,7 +50,7 @@ module.exports = async (t) => {
     expect('phone: Escape closes it too', !(await t.ev(`return document.querySelector('.ex-full').classList.contains('is-in')`)), null);
     // Astra v1.9 #6: everything behind the dialog is out of reach (the bar and footer too), so Tab stays inside it.
     await t.ev(`document.querySelectorAll('.exp-card')[2].click(); return 1`); await t.sleep(900);
-    const trap = await t.ev(`return {nav:document.getElementById('nav').inert, foot:document.querySelector('.footer').inert, main:document.getElementById('main').inert}`);
+    const trap = await t.ev(`return {nav:document.getElementById('nav').inert, foot:document.querySelector('footer').inert, main:document.getElementById('main').inert}`);
     expect('phone: the bar, page and footer are all out of reach behind an open example', trap.nav && trap.foot && trap.main, trap);
     await t.key('Tab'); await t.sleep(150);
     const tab1 = await t.ev(`const a=document.activeElement; return {inside:!!a.closest('.ex-full') || a.tagName==='IFRAME' || a===document.body, what:a.className||a.tagName}`);

@@ -47,7 +47,7 @@
           cover: pick(look.covers || [{ id: '' }], rng).id,
           // Variations that need content only come up when the athlete has it.
           stats: pick(stats >= 3 ? ['', 'spotlight', 'ledger'] : stats >= 1 ? ['', 'ledger'] : [''], rng),
-          gallery: pick(photos >= 3 ? ['', 'strip', 'feature', 'folio'] : photos >= 2 ? ['', 'strip', 'feature'] : [''], rng),
+          gallery: pick(photos >= 3 ? ['', '', 'folio'] : [''], rng),
           film: '', // one Film design since v1.15; the look, colors, font and name make it theirs
           mirror: rng() < 0.5,
           shade: current.layout?.shade !== false, // their own choice about their photo: a remix leaves it alone
